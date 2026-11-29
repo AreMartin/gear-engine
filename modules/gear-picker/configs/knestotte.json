@@ -1,0 +1,553 @@
+{
+	"id": "knestotte",
+	"label": "Knestøtte og Kneskinne",
+	"match": {
+		"include": [
+			"knestøtte",
+			"knebandasje",
+			"kneortose",
+			"kneskinne",
+			"knestrømpe",
+			"patellastropp",
+			"patellabånd",
+			"genutrain",
+			"knee sleeve",
+			"knee brace",
+			"knee support"
+		],
+		"include_category": [
+			"knestøtter",
+			"knebandasjer",
+			"ortoser",
+			"støttebandasjer",
+			"rehab",
+			"rehabilitering"
+		],
+		"exclude": [
+			"reservedel",
+			"tilbehør",
+			"vaskepose",
+			"arbeidsklær",
+			"arbeidsbukse",
+			"rulleskøyte",
+			"skateboard"
+		],
+		"exclude_title": [
+			"tredemølle",
+			"ergometersykkel",
+			"romaskin",
+			"balansepute",
+			"knebøystativ",
+			"ankelstøtte",
+			"ankelbandasje",
+			"ryggstøtte",
+			"ryggbelte",
+			"håndleddsstøtte",
+			"albuestøtte",
+			"skulderstøtte",
+			"lårstøtte",
+			"leggstøtte",
+			"leggstrømpe",
+			"kompresjonssokk",
+			"arbeidsbukse",
+			"flislegger",
+			"volleyball"
+		],
+		"exclude_patterns": [
+			"/(reim|stropp|pute|trekk|pose|ekstra|underlag)\\s+(til|for)\\b/iu"
+		],
+		"min_price": 149
+	},
+	"specs": {
+		"hinged": {
+			"type": "flag",
+			"keywords": [
+				"hengsel",
+				"hengslet",
+				"hengsler",
+				"hinge",
+				"hinged",
+				"kneskinne",
+				"leddskinne",
+				"kneortose",
+				"metallskinne",
+				"metallskinner",
+				"aluminiumsskinne",
+				"aluminiumsskinner",
+				"ekstensjonsstopp",
+				"fleksjonsstopp",
+				"rom-ortose",
+				"rom ortose",
+				"korsbånd",
+				"acl",
+				"mcl",
+				"lcl",
+				"faste skinner",
+				"stive skinner"
+			],
+			"patterns": [
+				"/(?:med|avtakbare|stive|faste|mekaniske)\\s*(?:side)?skinner/iu",
+				"/(?:hengsl|ledd)(?:et|ede)/iu",
+				"/\\brom\\b.*(?:stopp|begrens|juster)/iu"
+			],
+			"estimate": [
+				{
+					"gte": 1400,
+					"value": true
+				}
+			]
+		},
+		"side_support": {
+			"type": "flag",
+			"keywords": [
+				"sideavstiver",
+				"sideavstivere",
+				"sidestabilisator",
+				"sidestøtte",
+				"fjærstøtte",
+				"spiralfjær",
+				"spiler",
+				"silikonring",
+				"gelring",
+				"patellaring",
+				"åpen patella",
+				"kryssbånd",
+				"strammestropp",
+				"stabiliserende",
+				"aktiv støtte",
+				"genutrain"
+			],
+			"patterns": [
+				"/(?:fleksible|myke|integrerte)\\s*(?:side)?(?:skinner|spiler|fjærer|staver)/iu",
+				"/(?:silikon|gel)[-\\s]?(?:ring|pute|innlegg)/iu"
+			],
+			"estimate": [
+				{
+					"gte": 550,
+					"value": true
+				}
+			]
+		},
+		"sleeve": {
+			"type": "flag",
+			"keywords": [
+				"sleeve",
+				"kompresjon",
+				"kompresjons",
+				"strikket",
+				"elastisk",
+				"pustende",
+				"aktiv støtte",
+				"genutrain",
+				"neopren",
+				"varme",
+				"knestrømpe",
+				"rehband"
+			],
+			"estimate": [
+				{
+					"gte": 149,
+					"value": true
+				}
+			]
+		},
+		"patella": {
+			"type": "flag",
+			"keywords": [
+				"patella",
+				"kneskål",
+				"silikonring",
+				"gelring",
+				"patellastropp",
+				"patellabånd",
+				"patellasene",
+				"osgood",
+				"schlatter",
+				"hopperkne",
+				"løperkne",
+				"pfss"
+			]
+		},
+		"wrap": {
+			"type": "flag",
+			"keywords": [
+				"omslag",
+				"omslags",
+				"wrap",
+				"borrelås",
+				"velcro",
+				"åpnes helt",
+				"justerbare stropper",
+				"justerbar lukking"
+			]
+		}
+	},
+	"pills": [
+		{
+			"field": "hinged",
+			"text": "Hengslet kneskinne (sidestabilitet)"
+		},
+		{
+			"field": "side_support",
+			"text": "Sideavstivere / stabiliserende støtte"
+		},
+		{
+			"field": "sleeve",
+			"text": "Elastisk kompresjon (sleeve)"
+		},
+		{
+			"field": "patella",
+			"text": "Kneskål- / patellastøtte"
+		},
+		{
+			"field": "wrap",
+			"text": "Justerbar omslagsmodell (borrelås)"
+		}
+	],
+	"limit": 4,
+	"intro": {
+		"eyebrow": "Rehab & Helse",
+		"title": "Finn riktig knestøtte for ditt kne.",
+		"desc": "Svar på 4 raske spørsmål om plage, stabilitetsbehov og passform, så skiller vi mellom enkel kompresjon, fleksible sideavstivere og hengslede kneskinner.",
+		"benefits": [
+			"Skiller når hengslet skinne trengs og når en sleeve holder",
+			"Tilpasset korsbånd, menisk, artrose og fremre knesmerter",
+			"Viser beste dagspriser og modeller på lager"
+		],
+		"start": "Finn riktig knestøtte"
+	},
+	"steps": [
+		{
+			"id": "condition",
+			"type": "choice",
+			"title": "Hva er hovedårsaken til at du trenger knestøtte?",
+			"options": [
+				{
+					"val": "ligament",
+					"title": "Leddbåndsskade eller ustabilitet (ACL, MCL, LCL)",
+					"desc": "Kneet føles løst, gir etter ved vendinger, eller du er i opptrening etter korsbånd-/sidebåndskade.",
+					"bonus": [
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": true,
+							"points": 6
+						}
+					]
+				},
+				{
+					"val": "meniscus_oa",
+					"title": "Meniskplager, kneartrose eller slitasje",
+					"desc": "Murring, stivhet, lett hevelse eller behov for trygghet og avlastning i hverdagen.",
+					"bonus": [
+						{
+							"field": "side_support",
+							"op": "is",
+							"value": true,
+							"points": 5
+						}
+					]
+				},
+				{
+					"val": "patella",
+					"title": "Smerter foran på kneet / rundt kneskålen",
+					"desc": "Løperkne, hopperkne eller ubehag i trapper og knebøy.",
+					"bonus": [
+						{
+							"field": "patella",
+							"op": "is",
+							"value": true,
+							"points": 8
+						}
+					]
+				},
+				{
+					"val": "prevention",
+					"title": "Lett støtte, varme og kompresjon til trening",
+					"desc": "Ønsker bedre leddfølelse og varme uten at støtten hemmer bevegelsen.",
+					"require": [
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": false
+						}
+					],
+					"bonus": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true,
+							"points": 6
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": "instability",
+			"type": "choice",
+			"title": "Hvordan oppleves stabiliteten i kneet?",
+			"options": [
+				{
+					"val": "high",
+					"title": "Kneet svikter eller er ustabilt sideveis",
+					"desc": "Krever mekanisk sidestabilitet – en hengslet kneskinne anbefales.",
+					"require": [
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": true
+						}
+					],
+					"bonus": [
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": true,
+							"points": 10
+						}
+					]
+				},
+				{
+					"val": "moderate",
+					"title": "Litt usikkert ved belastning, men svikter ikke",
+					"desc": "En mellomting med fleksible sideavstivere, stropper eller silikonring – uten stive metallhengsler.",
+					"require": [
+						{
+							"field": "side_support",
+							"op": "is",
+							"value": true
+						},
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": false
+						}
+					],
+					"bonus": [
+						{
+							"field": "side_support",
+							"op": "is",
+							"value": true,
+							"points": 8
+						}
+					]
+				},
+				{
+					"val": "none",
+					"title": "Kneet er stabilt – ønsker kompresjon og smertelindring",
+					"desc": "En smidig sleeve-type gir varme, hevelseskontroll og bedre leddfølelse.",
+					"require": [
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": false
+						}
+					],
+					"bonus": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true,
+							"points": 8
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": "fit",
+			"type": "choice",
+			"title": "Hvordan vil du helst ta på og bruke støtten?",
+			"options": [
+				{
+					"val": "pull_on",
+					"title": "Sømløs strømpe (dras på over foten)",
+					"desc": "Sitter tett og jevnt under bukse eller treningstøy uten borrelås.",
+					"bonus": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true,
+							"points": 5
+						}
+					]
+				},
+				{
+					"val": "wrap",
+					"title": "Omslagsmodell med borrelås",
+					"desc": "Enkel å ta av og på uten å måtte bøye kneet mye – praktisk ved hevelse.",
+					"bonus": [
+						{
+							"field": "wrap",
+							"op": "is",
+							"value": true,
+							"points": 8
+						}
+					]
+				},
+				{
+					"val": "any",
+					"title": "Spiller ingen rolle",
+					"desc": "Velg løsningen som gir best støtte for behovet mitt."
+				}
+			]
+		},
+		{
+			"id": "b",
+			"type": "slider",
+			"title": "Maks budsjett?",
+			"min": 200,
+			"max": 3000,
+			"step": 100,
+			"default": 1200,
+			"unit": "kr",
+			"format": true,
+			"rules": [
+				{
+					"field": "price",
+					"op": "lte",
+					"ref": "b"
+				}
+			]
+		}
+	],
+	"fallback": [
+		{
+			"field": "hinged",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "instability",
+				"op": "is",
+				"value": "high"
+			}
+		},
+		{
+			"field": "price",
+			"op": "lte",
+			"ref": "b",
+			"mul": 1.5
+		}
+	],
+	"scoring": {
+		"base": 78,
+		"fallback_score": 68,
+		"price_margin": {
+			"ref": "b",
+			"factor": 8
+		},
+		"margins": [],
+		"min_offer_discount": 5
+	},
+	"notes": {
+		"best_match": "Vår toppanbefaling som matcher ditt behov for stabilitet, passform og avlastning.",
+		"best_offer": "Godt dagstilbud på en solid knestøtte som passer dine kriterier.",
+		"pool": [
+			{
+				"when": {
+					"field": "hinged",
+					"op": "is",
+					"value": true
+				},
+				"text": "Hengslede skinner gir mekanisk sidestabilitet når kneet trenger ekstra sikring mot vridning."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"field": "side_support",
+							"op": "is",
+							"value": true
+						},
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "Fleksibel sidestøtte gir god trygghet rundt leddet uten at stive skinner tar for mye plass."
+			},
+			{
+				"when": {
+					"field": "patella",
+					"op": "is",
+					"value": true
+				},
+				"text": "Avlastende støtte rundt kneskålen kan dempe drag og irritasjon foran på kneet."
+			},
+			{
+				"when": {
+					"field": "wrap",
+					"op": "is",
+					"value": true
+				},
+				"text": "Omslagsmodell med borrelås lar deg justere kompresjonen selv og er enkel å ta på."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true
+						},
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "Smidig kompresjonssleeve som gir varme, sirkulasjon og bedre leddfølelse i aktivitet."
+			}
+		],
+		"generic": [
+			"Et gjennomtenkt valg som gir trygg støtte uten unødvendig volum.",
+			"God balanse mellom komfort, stabilitet og pris.",
+			"Egnet for både opptrening og gradvis tilbakegang til aktivitet."
+		]
+	},
+	"presets": [
+		{
+			"key": "acl_hinged",
+			"label": "Hengslet kneskinne (Korsbånd / Ustabilt kne)",
+			"icon": "shield",
+			"lead": "Maksimal mekanisk sidestabilitet når kneet svikter eller etter leddbåndsskade.",
+			"badge": "Høy støtte",
+			"answers": {
+				"condition": "ligament",
+				"instability": "high",
+				"fit": "any",
+				"b": 2500
+			}
+		},
+		{
+			"key": "active_mid",
+			"label": "Mellomting med sideavstivere (Menisk / Artrose)",
+			"icon": "medical",
+			"lead": "Fleksible spiler og stabiliserende støtte uten tunge metallhengsler.",
+			"badge": "Mest allsidig",
+			"answers": {
+				"condition": "meniscus_oa",
+				"instability": "moderate",
+				"fit": "any",
+				"b": 1200
+			}
+		},
+		{
+			"key": "sleeve_run",
+			"label": "Kompresjonssleeve (Løping / Lett støtte)",
+			"icon": "zap",
+			"lead": "Smidig og pustende strømpe for varme, kompresjon og fremre knesmerter.",
+			"badge": "Lett & smidig",
+			"answers": {
+				"condition": "patella",
+				"instability": "none",
+				"fit": "pull_on",
+				"b": 800
+			}
+		}
+	]
+}

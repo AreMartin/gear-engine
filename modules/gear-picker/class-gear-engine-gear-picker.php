@@ -668,6 +668,18 @@ class Gear_Engine_Gear_Picker {
 				'available'     => in_array( 'rehab-guide', $available_types, true ),
 			),
 			array(
+				'slug'          => 'knestotte',
+				'category'      => 'rehab',
+				'category_name' => __( 'Rehab og Helse', 'gear-engine' ),
+				'title'         => __( 'Knestøtte og Kneskinne', 'gear-engine' ),
+				'desc'          => __( 'Skiller mellom kompresjonssleeve, sideavstivere og hengslede skinner.', 'gear-engine' ),
+				'badge'         => __( 'Leddstøtte', 'gear-engine' ),
+				'time'          => __( '1 min test', 'gear-engine' ),
+				'image'         => '',
+				'icon'          => 'shield',
+				'available'     => in_array( 'knestotte', $available_types, true ),
+			),
+			array(
 				'slug'          => 'skaansom-kondisjon',
 				'category'      => 'rehab',
 				'category_name' => __( 'Rehab og Helse', 'gear-engine' ),
