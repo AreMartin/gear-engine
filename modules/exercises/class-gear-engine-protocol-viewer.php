@@ -586,6 +586,129 @@ class Gear_Engine_Protocol_Viewer {
 	}
 
 	/**
+	 * Return a Norwegian label for a session role slug, or an empty string if unknown.
+	 *
+	 * @param string $role Session role slug.
+	 * @return string
+	 */
+	public static function get_role_label( string $role ): string {
+		$labels = array(
+			'mobility'   => __( 'Oppvarming', 'gear-engine' ),
+			'activation' => __( 'Aktivering', 'gear-engine' ),
+			'strength'   => __( 'Styrke', 'gear-engine' ),
+			'stability'  => __( 'Stabilitet', 'gear-engine' ),
+			'recovery'   => __( 'Nedtrapping', 'gear-engine' ),
+		);
+
+		return $labels[ strtolower( trim( $role ) ) ] ?? '';
+	}
+
+	/**
+	 * Parse an exercise description or summary into numbered step strings.
+	 *
+	 * @param array<string, mixed> $exercise Exercise data array.
+	 * @return array<int, string>
+	 */
+	public static function parse_instruction_steps( array $exercise ): array {
+		$raw_desc  = '' !== (string) ( $exercise['description'] ?? '' )
+			? (string) $exercise['description']
+			: (string) ( $exercise['summary'] ?? '' );
+		$raw_lines = preg_split( '/(?:\r\n|\r|\n)+/', $raw_desc );
+		$lines     = array_values( array_filter( array_map( 'trim', is_array( $raw_lines ) ? $raw_lines : array( $raw_desc ) ) ) );
+
+		if ( 1 === count( $lines ) && strlen( $lines[0] ) > 45 ) {
+			$sentences = preg_split( '/(?<=[.!?])\s+(?=[A-ZÆØÅ0-9])/u', $lines[0] );
+			if ( is_array( $sentences ) ) {
+				$filtered_sentences = array_values( array_filter( array_map( 'trim', $sentences ) ) );
+				if ( count( $filtered_sentences ) > 1 ) {
+					$lines = $filtered_sentences;
+				}
+			}
+		}
+
+		$steps = array();
+		foreach ( $lines as $line ) {
+			$clean = trim( (string) preg_replace( '/^[-*•\d\.]+\s*/u', '', $line ) );
+			if ( '' !== $clean ) {
+				$steps[] = $clean;
+			}
+		}
+
+		return $steps;
+	}
+
+	/**
+	 * Whether an equipment record points to an existing, relevant gear picker.
+	 *
+	 * @param array<string, mixed> $gear_item Equipment metadata entry.
+	 * @return bool
+	 */
+	public static function has_relevant_picker( array $gear_item ): bool {
+		$picker_url = trim( (string) ( $gear_item['picker_url'] ?? '' ) );
+		if ( '' === $picker_url ) {
+			return false;
+		}
+
+		$picker_type = sanitize_key( (string) ( $gear_item['picker_type'] ?? '' ) );
+		if ( '' === $picker_type ) {
+			$parts = wp_parse_url( $picker_url );
+			$query = array();
+			if ( is_array( $parts ) && ! empty( $parts['query'] ) ) {
+				parse_str( (string) $parts['query'], $query );
+			}
+			$picker_type = sanitize_key( (string) ( $query['type'] ?? '' ) );
+		}
+
+		if ( '' === $picker_type ) {
+			return false;
+		}
+
+		if ( class_exists( 'Gear_Engine_Gear_Picker' ) ) {
+			return Gear_Engine_Gear_Picker::has_products( $picker_type );
+		}
+
+		return defined( 'GEAR_ENGINE_PATH' ) && is_readable( GEAR_ENGINE_PATH . 'modules/gear-picker/configs/' . $picker_type . '.json' );
+	}
+
+	/**
+	 * Collect and deduplicate non-bodyweight equipment across all phases and exercises.
+	 *
+	 * @param array<int, array<string, mixed>> $groups Phase groups from the protocol viewer.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function collect_program_equipment( array $groups ): array {
+		$collected = array();
+
+		foreach ( $groups as $group ) {
+			if ( empty( $group['exercises'] ) || ! is_array( $group['exercises'] ) ) {
+				continue;
+			}
+			foreach ( $group['exercises'] as $exercise ) {
+				if ( empty( $exercise['equipment_details'] ) || ! is_array( $exercise['equipment_details'] ) ) {
+					continue;
+				}
+				foreach ( $exercise['equipment_details'] as $gear_item ) {
+					if ( ! is_array( $gear_item ) || ! empty( $gear_item['is_bodyweight'] ) || ! self::has_relevant_picker( $gear_item ) ) {
+						continue;
+					}
+					$title = trim( (string) ( $gear_item['title'] ?? '' ) );
+					if ( '' === $title ) {
+						continue;
+					}
+					$key = ! empty( $gear_item['key'] )
+						? (string) $gear_item['key']
+						: mb_strtolower( $title, 'UTF-8' );
+					if ( ! isset( $collected[ $key ] ) ) {
+						$collected[ $key ] = $gear_item;
+					}
+				}
+			}
+		}
+
+		return array_values( $collected );
+	}
+
+	/**
 	 * Canonical anatomical body areas in top-to-toe order.
 	 *
 	 * @return array<string, string>
@@ -732,6 +855,14 @@ class Gear_Engine_Protocol_Viewer {
 			$data['area_slug']      = $area['slug'];
 			$data['area_label']     = $area['label'];
 			$data['exercise_count'] = count( $exercises );
+			$phase_terms            = get_terms(
+				array(
+					'taxonomy'   => Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY,
+					'hide_empty' => true,
+					'parent'     => (int) $term->term_id,
+				)
+			);
+			$data['phase_count']    = is_array( $phase_terms ) ? count( $phase_terms ) : 0;
 			$list[]                 = $data;
 		}
 

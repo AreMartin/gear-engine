@@ -13,6 +13,9 @@
 		if ( ! ALLOWED.test( src ) ) {
 			return;
 		}
+		if ( ! box._gepPlayNodes ) {
+			box._gepPlayNodes = Array.prototype.slice.call( box.childNodes );
+		}
 		var frame = document.createElement( 'iframe' );
 		frame.src = src;
 		frame.title = box.getAttribute( 'data-title' ) || '';
@@ -21,6 +24,24 @@
 		frame.setAttribute( 'referrerpolicy', 'strict-origin-when-cross-origin' );
 		box.textContent = '';
 		box.appendChild( frame );
+	}
+
+	function stopVideosIn( container ) {
+		if ( ! container ) {
+			return;
+		}
+		var boxes = container.querySelectorAll( '.gear-engine-program__video' );
+		boxes.forEach( function ( box ) {
+			if ( ! box.querySelector( 'iframe' ) ) {
+				return;
+			}
+			box.textContent = '';
+			if ( Array.isArray( box._gepPlayNodes ) ) {
+				box._gepPlayNodes.forEach( function ( node ) {
+					box.appendChild( node );
+				} );
+			}
+		} );
 	}
 
 	function syncRadioSelection( radio ) {
@@ -40,11 +61,28 @@
 		} );
 	}
 
+	function markPrintAncestors( root ) {
+		if ( ! root || ! root.querySelector( '.gear-engine-program__list-view' ) ) {
+			return;
+		}
+		document.documentElement.classList.add( 'gear-engine-print-page' );
+		if ( document.body ) {
+			document.body.classList.add( 'gear-engine-print-page' );
+		}
+		var parent = root.parentElement;
+		while ( parent && parent !== document.documentElement ) {
+			parent.classList.add( 'gear-engine-print-ancestor' );
+			parent = parent.parentElement;
+		}
+	}
+
 	function initStepper( root ) {
 		var activePhase = 0;
+		markPrintAncestors( root );
 
-		function setPhase( phaseIndex ) {
+		function setPhase( phaseIndex, shouldScroll ) {
 			activePhase = phaseIndex;
+			stopVideosIn( root );
 
 			// Update phase tab buttons.
 			var phaseTabs = root.querySelectorAll( '.gear-engine-program__phase-tab' );
@@ -64,15 +102,18 @@
 				sp.classList.toggle( 'gear-engine-program__stepper-phase--active', isActive );
 			} );
 
-			setStep( phaseIndex, 0 );
+			setStep( phaseIndex, 0, Boolean( shouldScroll ) );
 		}
 
-		function setStep( phaseIndex, stepIndex ) {
+		function setStep( phaseIndex, stepIndex, shouldScroll ) {
 			var phaseEl = root.querySelector( '.gear-engine-program__stepper-phase[data-phase="' + phaseIndex + '"]' );
 			if ( ! phaseEl ) {
 				return;
 			}
 
+			stopVideosIn( root );
+
+			var tabsContainer = phaseEl.querySelector( '.gear-engine-program__stepper-tabs' );
 			var tabs = phaseEl.querySelectorAll( '.gear-engine-program__stepper-tab' );
 			var cards = phaseEl.querySelectorAll( '.gear-engine-program__step-card' );
 			var completionCard = phaseEl.querySelector( '.gear-engine-program__completion-card' );
@@ -80,6 +121,8 @@
 			var navPrev = phaseEl.querySelector( '[data-nav="prev"]' );
 			var navNext = phaseEl.querySelector( '[data-nav="next"]' );
 			var navFinish = phaseEl.querySelector( '[data-nav="finish"]' );
+			var stepCounter = phaseEl.querySelector( '.gear-engine-program__step-counter' );
+			var progressFill = phaseEl.querySelector( '.gear-engine-program__progress-fill' );
 			var totalSteps = cards.length;
 
 			if ( completionCard ) {
@@ -92,7 +135,7 @@
 			if ( stepIndex < 0 ) {
 				stepIndex = 0;
 			}
-			if ( stepIndex >= totalSteps ) {
+			if ( totalSteps > 0 && stepIndex >= totalSteps ) {
 				stepIndex = totalSteps - 1;
 			}
 
@@ -103,10 +146,20 @@
 				var isActive = ( idx === stepIndex );
 				tab.classList.toggle( 'gear-engine-program__stepper-tab--active', isActive );
 				tab.setAttribute( 'aria-selected', isActive ? 'true' : 'false' );
-				if ( isActive && typeof tab.scrollIntoView === 'function' ) {
-					tab.scrollIntoView( { behavior: 'smooth', block: 'nearest', inline: 'center' } );
+				if ( isActive && shouldScroll && tabsContainer && typeof tabsContainer.scrollTo === 'function' ) {
+					var targetLeft = tab.offsetLeft - ( tabsContainer.clientWidth - tab.offsetWidth ) / 2;
+					tabsContainer.scrollTo( { left: Math.max( 0, targetLeft ), behavior: 'smooth' } );
 				}
 			} );
+
+			// Update step counter & progress bar.
+			if ( stepCounter && totalSteps > 0 ) {
+				var tpl = stepCounter.getAttribute( 'data-template' ) || 'Øvelse %1$d av %2$d';
+				stepCounter.textContent = tpl.replace( '%1$d', String( stepIndex + 1 ) ).replace( '%2$d', String( totalSteps ) );
+			}
+			if ( progressFill && totalSteps > 0 ) {
+				progressFill.style.width = Math.round( ( ( stepIndex + 1 ) / totalSteps ) * 100 ) + '%';
+			}
 
 			// Update exercise cards.
 			cards.forEach( function ( card, idx ) {
@@ -135,6 +188,7 @@
 			if ( ! phaseEl ) {
 				return;
 			}
+			stopVideosIn( root );
 			var cards = phaseEl.querySelectorAll( '.gear-engine-program__step-card' );
 			cards.forEach( function ( card ) {
 				card.style.display = 'none';
@@ -143,6 +197,10 @@
 			if ( nav ) {
 				nav.style.display = 'none';
 			}
+			var progressFill = phaseEl.querySelector( '.gear-engine-program__progress-fill' );
+			if ( progressFill ) {
+				progressFill.style.width = '100%';
+			}
 			var completionCard = phaseEl.querySelector( '.gear-engine-program__completion-card' );
 			if ( completionCard ) {
 				completionCard.style.display = 'block';
@@ -150,6 +208,7 @@
 		}
 
 		function setViewMode( mode ) {
+			stopVideosIn( root );
 			root.setAttribute( 'data-active-mode', mode );
 			var modeBtns = root.querySelectorAll( '.gear-engine-program__mode-btn' );
 			modeBtns.forEach( function ( btn ) {
@@ -209,7 +268,7 @@
 			if ( phaseTab ) {
 				var pIdx = parseInt( phaseTab.getAttribute( 'data-phase-index' ), 10 );
 				if ( ! isNaN( pIdx ) ) {
-					setPhase( pIdx );
+					setPhase( pIdx, true );
 				}
 				return;
 			}
@@ -219,7 +278,7 @@
 			if ( stepTab ) {
 				var sIdx = parseInt( stepTab.getAttribute( 'data-step' ), 10 );
 				if ( ! isNaN( sIdx ) ) {
-					setStep( activePhase, sIdx );
+					setStep( activePhase, sIdx, true );
 				}
 				return;
 			}
@@ -231,9 +290,9 @@
 				var currentPhaseEl = root.querySelector( '.gear-engine-program__stepper-phase[data-phase="' + activePhase + '"]' );
 				var currentStep = currentPhaseEl ? parseInt( currentPhaseEl.getAttribute( 'data-active-step' ) || '0', 10 ) : 0;
 				if ( 'next' === action ) {
-					setStep( activePhase, currentStep + 1 );
+					setStep( activePhase, currentStep + 1, true );
 				} else if ( 'prev' === action ) {
-					setStep( activePhase, currentStep - 1 );
+					setStep( activePhase, currentStep - 1, true );
 				} else if ( 'finish' === action ) {
 					showCompletion( activePhase );
 				}
@@ -242,7 +301,13 @@
 
 			// Restart workout.
 			if ( target.closest( '[data-action="restart-workout"]' ) ) {
-				setStep( activePhase, 0 );
+				setStep( activePhase, 0, true );
+				return;
+			}
+
+			// Show full overview list from completion card.
+			if ( target.closest( '[data-action="show-list"]' ) ) {
+				setViewMode( 'list' );
 				return;
 			}
 
@@ -251,7 +316,7 @@
 			if ( nextPhaseBtn ) {
 				var targetPhase = parseInt( nextPhaseBtn.getAttribute( 'data-target-phase' ), 10 );
 				if ( ! isNaN( targetPhase ) ) {
-					setPhase( targetPhase );
+					setPhase( targetPhase, true );
 				}
 				return;
 			}
@@ -263,17 +328,54 @@
 				var js = parseInt( jumpBtn.getAttribute( 'data-jump-step' ), 10 );
 				setViewMode( 'stepper' );
 				if ( ! isNaN( jp ) ) {
-					setPhase( jp );
+					setPhase( jp, true );
 					if ( ! isNaN( js ) ) {
-						setStep( jp, js );
+						setStep( jp, js, true );
 					}
 				}
 				return;
 			}
 		} );
 
-		// Initial activation.
-		setPhase( 0 );
+		// Arrow-key navigation between exercises in stepper mode.
+		root.addEventListener( 'keydown', function ( event ) {
+			if ( 'stepper' !== root.getAttribute( 'data-active-mode' ) ) {
+				return;
+			}
+			if ( event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ) {
+				return;
+			}
+			if ( 'ArrowLeft' !== event.key && 'ArrowRight' !== event.key ) {
+				return;
+			}
+			var target = event.target;
+			if ( target instanceof Element ) {
+				var tag = target.tagName;
+				if ( 'INPUT' === tag || 'TEXTAREA' === tag || 'SELECT' === tag || target.isContentEditable ) {
+					return;
+				}
+			}
+			var currentPhaseEl = root.querySelector( '.gear-engine-program__stepper-phase[data-phase="' + activePhase + '"]' );
+			if ( ! currentPhaseEl ) {
+				return;
+			}
+			var completionCard = currentPhaseEl.querySelector( '.gear-engine-program__completion-card' );
+			if ( completionCard && 'none' !== completionCard.style.display ) {
+				return;
+			}
+			var totalSteps = currentPhaseEl.querySelectorAll( '.gear-engine-program__step-card' ).length;
+			var currentStep = parseInt( currentPhaseEl.getAttribute( 'data-active-step' ) || '0', 10 );
+			if ( 'ArrowLeft' === event.key && currentStep > 0 ) {
+				event.preventDefault();
+				setStep( activePhase, currentStep - 1, true );
+			} else if ( 'ArrowRight' === event.key && currentStep < totalSteps - 1 ) {
+				event.preventDefault();
+				setStep( activePhase, currentStep + 1, true );
+			}
+		} );
+
+		// Initial activation without scrolling.
+		setPhase( 0, false );
 	}
 
 	// Global event listeners.

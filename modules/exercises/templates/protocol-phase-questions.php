@@ -44,12 +44,18 @@ $gear_engine_questions = array(
 		),
 	),
 );
+$gear_engine_hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit' ) && function_exists( 'get_option' ) )
+	? trailingslashit( home_url( Gear_Engine_Protocol_Viewer::get_page_path() ) )
+	: '/treningsprogram/';
 ?>
 <div class="gear-engine-program">
 	<header class="gear-engine-program__head">
+		<a class="gear-engine-program__back-link gear-engine-program__noprint" href="<?php echo esc_url( $gear_engine_hub_url ); ?>">
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+			<span><?php esc_html_e( 'Alle treningsprogrammer', 'gear-engine' ); ?></span>
+		</a>
 		<div class="gear-engine-program__badge">
-			<span class="gear-engine-program__badge-dot"></span>
-			<?php esc_html_e( 'Fasetilpasning · 30 sekunder', 'gear-engine' ); ?>
+			<?php esc_html_e( 'Tilpass nivå · 4 spørsmål', 'gear-engine' ); ?>
 		</div>
 		<h2 class="gear-engine-program__title"><?php echo esc_html( $question_title ); ?></h2>
 		<p class="gear-engine-program__summary"><?php esc_html_e( 'Svar på fire korte spørsmål, så velger vi øvelser som passer der du er i rehabiliteringsløpet akkurat nå.', 'gear-engine' ); ?></p>

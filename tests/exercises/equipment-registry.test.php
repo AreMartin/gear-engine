@@ -58,6 +58,9 @@ t( 'registry: has foam_roller', isset( $reg['foam_roller'] ) );
 t( 'registry: has manualer', isset( $reg['manualer'] ) );
 t( 'registry: strikk has free alternative', ! empty( $reg['strikk']['free_alt'] ) );
 t( 'registry: strikk has picker url', false !== strpos( $reg['strikk']['picker_url'], 'rehab-guide' ) );
+t( 'registry: matte has no picker url or type', '' === $reg['matte']['picker_type'] && '' === $reg['matte']['picker_url'] );
+t( 'registry: balansepute maps to balanse picker', 'balanse' === $reg['balansepute']['picker_type'] && false !== strpos( $reg['balansepute']['picker_url'], 'type=balanse' ) );
+t( 'registry: pedaltrener maps to pedaltrener picker', 'pedaltrener' === $reg['pedaltrener']['picker_type'] && false !== strpos( $reg['pedaltrener']['picker_url'], 'type=pedaltrener' ) );
 
 // 2. Term resolution & alias matching
 $miniband = Gear_Engine_Equipment_Registry::resolve_term( 'miniband' );

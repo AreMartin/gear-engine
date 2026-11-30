@@ -69,10 +69,12 @@ $groups = array(
 				'equipment'         => array( 'matte' ),
 				'equipment_details' => array(
 					array(
+						'key'           => 'matte',
 						'title'         => 'Treningsmatte / Yogamatte',
 						'free_alt'      => 'Et mykt teppe på gulvet',
-						'picker_url'    => 'http://example.com/matter/',
-						'picker_label'  => 'Se treningsmatter i Styrkeguiden',
+						'picker_type'   => '',
+						'picker_url'    => '',
+						'picker_label'  => '',
 						'is_bodyweight' => false,
 					),
 				),
@@ -89,7 +91,17 @@ $groups = array(
 				'summary'           => 'Målrettet styrke for hoftens utadrotatorer.',
 				'dosage'            => '12 repetisjoner × 3 sett',
 				'equipment'         => array( 'strikk' ),
-				'equipment_details' => array(),
+				'equipment_details' => array(
+					array(
+						'key'           => 'strikk',
+						'title'         => 'Treningsstrikk / Miniband',
+						'free_alt'      => 'Oppklippet strømpebukse eller elastisk skjerf',
+						'picker_type'   => 'rehab-guide',
+						'picker_url'    => 'http://example.com/utstyrsvelgere/?type=rehab-guide',
+						'picker_label'  => 'Se treningsstrikker i Rehab-guiden',
+						'is_bodyweight' => false,
+					),
+				),
 				'video_url'         => 'https://www.youtube.com/watch?v=npkG0n2Q3Qk',
 				'exorlive_id'       => '',
 				'attribution_text'  => '',
@@ -148,25 +160,82 @@ assert_test( false !== strpos( $html, 'Øvelse 2' ), 'Exercise 2 tab is rendered
 assert_test( false !== strpos( $html, 'www.youtube-nocookie.com/embed/B7bV4mK4WbY' ), 'Exercise 1 has valid youtube-nocookie embed iframe' );
 assert_test( false !== strpos( $html, 'www.youtube-nocookie.com/embed/npkG0n2Q3Qk' ), 'Exercise 2 has valid youtube-nocookie embed iframe' );
 
-// 6. Step counter badge exists.
-assert_test( false !== strpos( $html, 'Øvelse 1 av 2' ), 'Step counter badge Øvelse 1 av 2 is rendered' );
+// 6. Step counter label exists (and floating video overlay counter is removed).
+assert_test( false !== strpos( $html, 'Øvelse 1 av 2' ), 'Step counter label Øvelse 1 av 2 is rendered' );
+assert_test( false === strpos( $html, 'gear-engine-program__step-counter-tag' ), 'Floating video overlay counter tag is removed' );
 
 // 7. Navigation buttons exist.
 assert_test( false !== strpos( $html, 'data-nav="prev"' ), 'Previous exercise button exists' );
 assert_test( false !== strpos( $html, 'data-nav="next"' ), 'Next exercise button exists' );
 assert_test( false !== strpos( $html, 'data-nav="finish"' ), 'Finish workout button exists' );
 
-// 8. Completion celebration screen exists.
-assert_test( false !== strpos( $html, 'gear-engine-program__completion-card' ), 'Completion celebration card is present' );
-assert_test( false !== strpos( $html, 'Flott gjennomført!' ), 'Celebration message is present' );
+// 8. Completion screen exists with grounded clinical copy.
+assert_test( false !== strpos( $html, 'gear-engine-program__completion-card' ), 'Completion card is present' );
+assert_test( false !== strpos( $html, 'Økten er fullført' ), 'Completion message is present' );
 
-// 9. Equipment recommendation card with free alternative and shop button.
-assert_test( false !== strpos( $html, 'Gratis hjemme:' ), 'Gratis hjemme tip is present' );
-assert_test( false !== strpos( $html, 'Se treningsmatter i Styrkeguiden' ), 'Equipment buying guide button is present' );
+// 9. Translated Norwegian role labels are rendered and raw English role slugs are absent.
+assert_test( false !== strpos( $html, 'Aktivering' ) && false !== strpos( $html, 'Styrke' ), 'Norwegian role labels are rendered' );
+assert_test( false === strpos( $html, 'Activation' ), 'Raw English role label Activation is not rendered' );
 
-// 10. List view container exists (for print and list toggle).
+// 10. AI-boilerplate badge and decorative status dots are removed.
+assert_test( false === strpos( $html, 'Kvalitetssikret treningsprogram' ), 'Boilerplate badge text is removed' );
+assert_test( false === strpos( $html, 'gear-engine-program__badge-dot' ), 'Header badge dot is removed' );
+assert_test( false === strpos( $html, 'gear-engine-program__phase-tab-dot' ), 'Phase tab decorative dot is removed' );
+
+// 11. Discreet consolidated equipment section at program level, gated on relevant gear pickers.
+assert_test( false !== strpos( $html, 'Gratis alternativ:' ), 'Gratis alternativ label is present' );
+assert_test( false === strpos( $html, 'Gratis hjemme:' ), 'Old Gratis hjemme label is removed' );
+assert_test( false !== strpos( $html, 'Se treningsstrikker i Rehab-guiden' ), 'Equipment with relevant picker is present' );
+assert_test( false === strpos( $html, 'Treningsmatte / Yogamatte' ), 'Equipment without relevant picker is omitted' );
+assert_test( 1 === substr_count( $html, 'gear-engine-program__gear-section' ), 'Equipment section appears once at program level' );
+assert_test( false === strpos( $html, 'M6 5v14' ), 'Dumbbell icon is removed everywhere' );
+
+$collected_equipment = Gear_Engine_Protocol_Viewer::collect_program_equipment(
+	array(
+		array(
+			'exercises' => array(
+				array(
+					'equipment_details' => array(
+						array( 'key' => 'matte', 'title' => 'Treningsmatte', 'picker_type' => '', 'picker_url' => '', 'is_bodyweight' => false ),
+						array( 'key' => 'kategori', 'title' => 'Kategori-lenke', 'picker_type' => '', 'picker_url' => 'http://example.com/utstyrsvelgere/?kategori=styrke', 'is_bodyweight' => false ),
+						array( 'key' => 'ukjent', 'title' => 'Ukjent', 'picker_type' => 'finnes-ikke', 'picker_url' => 'http://example.com/utstyrsvelgere/?type=finnes-ikke', 'is_bodyweight' => false ),
+						array( 'key' => 'egenvekt', 'title' => 'Egenvekt', 'picker_type' => '', 'picker_url' => '', 'is_bodyweight' => true ),
+					),
+				),
+				array(
+					'equipment_details' => array(
+						array( 'key' => 'strikk', 'title' => 'Treningsstrikk', 'picker_type' => 'rehab-guide', 'picker_url' => 'http://example.com/utstyrsvelgere/?type=rehab-guide', 'is_bodyweight' => false ),
+						array( 'key' => 'strikk', 'title' => 'Treningsstrikk', 'picker_type' => 'rehab-guide', 'picker_url' => 'http://example.com/utstyrsvelgere/?type=rehab-guide', 'is_bodyweight' => false ),
+						array( 'key' => 'balansepute', 'title' => 'Balansepute', 'picker_type' => 'balanse', 'picker_url' => 'http://example.com/utstyrsvelgere/?type=balanse', 'is_bodyweight' => false ),
+					),
+				),
+			),
+		),
+	)
+);
+assert_test( 2 === count( $collected_equipment ) && 'strikk' === $collected_equipment[0]['key'] && 'balansepute' === $collected_equipment[1]['key'], 'collect_program_equipment deduplicates equipment and only keeps items with existing gear pickers' );
+
+// 12. List view container exists (for print and list toggle) and renders numbered instruction steps too.
 assert_test( false !== strpos( $html, 'gear-engine-program__list-view' ), 'List view container is present' );
 assert_test( false !== strpos( $html, 'data-jump-step' ), 'Start step button from list view is present' );
+assert_test( substr_count( $html, 'gear-engine-program__m3-steps' ) >= 6, 'Numbered step lists are rendered in both stepper and list views' );
+
+// 13. Shared step parser handles both multiline and single-paragraph descriptions cleanly.
+$multiline_steps = Gear_Engine_Protocol_Viewer::parse_instruction_steps(
+	array(
+		'description' => "1. Ligg på siden.\n- Løft benet rolig.",
+		'summary'     => '',
+	)
+);
+assert_test( array( 'Ligg på siden.', 'Løft benet rolig.' ) === $multiline_steps, 'parse_instruction_steps strips prefixes on multiline descriptions' );
+
+$sentence_steps = Gear_Engine_Protocol_Viewer::parse_instruction_steps(
+	array(
+		'description' => 'Plasser en stol bak deg. Bøy knærne kontrollert og reis deg opp.',
+		'summary'     => '',
+	)
+);
+assert_test( array( 'Plasser en stol bak deg.', 'Bøy knærne kontrollert og reis deg opp.' ) === $sentence_steps, 'parse_instruction_steps splits long single-paragraph sentences' );
 
 echo "========================================================\n";
 echo "ALL STEPPER TESTS PASSED ({$tests_passed}/{$tests_passed})!\n";

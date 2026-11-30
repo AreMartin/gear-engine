@@ -48,12 +48,8 @@ if ( ! empty( $area_counts['annet'] ) ) {
 ?>
 <div class="gear-engine-program gear-engine-program--hub" data-initial-area="all">
 	<header class="gear-engine-program__hub-header">
-		<div class="gear-engine-program__hub-badge">
-			<span class="gear-engine-program__hub-badge-dot"></span>
-			<?php esc_html_e( 'Fysioterapeutisk øvelsesbibliotek', 'gear-engine' ); ?>
-		</div>
-		<h1 class="gear-engine-program__hub-title"><?php esc_html_e( 'Treningsprogrammer & Rehabprotokoller', 'gear-engine' ); ?></h1>
-		<p class="gear-engine-program__hub-ingress"><?php esc_html_e( 'Strukturerte opptreningsforløp utarbeidet etter kliniske retningslinjer for trygg fremgang.', 'gear-engine' ); ?></p>
+		<h1 class="gear-engine-program__hub-title"><?php esc_html_e( 'Treningsprogrammer', 'gear-engine' ); ?></h1>
+		<p class="gear-engine-program__hub-ingress"><?php esc_html_e( 'Øvelsesprogrammer med video og dosering, sortert etter kroppsområde og fase.', 'gear-engine' ); ?></p>
 
 		<?php if ( count( $filter_tabs ) > 1 ) : ?>
 			<div class="gear-engine-program__chips" role="group" aria-label="<?php esc_attr_e( 'Filtrer etter kroppsområde', 'gear-engine' ); ?>">
@@ -77,16 +73,34 @@ if ( ! empty( $area_counts['annet'] ) ) {
 		<ul class="gear-engine-program__index">
 			<?php foreach ( $protocols as $protocol ) : ?>
 				<?php
-				$area_slug  = (string) ( $protocol['area_slug'] ?? 'annet' );
-				$area_label = (string) ( $protocol['area_label'] ?? __( 'Opptreningsprogram', 'gear-engine' ) );
-				$ex_count   = (int) ( $protocol['exercise_count'] ?? 0 );
-				$sub_text   = $ex_count > 0
-					? sprintf(
-						/* translators: %d: number of exercises */
-						__( '%d øvelser · 3 faser', 'gear-engine' ),
-						$ex_count
-					)
-					: __( '3 faser · Videoveiledet', 'gear-engine' );
+				$area_slug   = (string) ( $protocol['area_slug'] ?? 'annet' );
+				$area_label  = (string) ( $protocol['area_label'] ?? __( 'Opptreningsprogram', 'gear-engine' ) );
+				$ex_count    = (int) ( $protocol['exercise_count'] ?? 0 );
+				$phase_count = (int) ( $protocol['phase_count'] ?? 0 );
+				if ( $ex_count > 0 && $phase_count > 1 ) {
+					$sub_text = sprintf(
+						/* translators: 1: number of exercises, 2: number of phases */
+						__( '%1$d øvelser · %2$d faser', 'gear-engine' ),
+						$ex_count,
+						$phase_count
+					);
+				} elseif ( $ex_count > 0 ) {
+					$sub_text = 1 === $ex_count
+						? __( '1 øvelse', 'gear-engine' )
+						: sprintf(
+							/* translators: %d: number of exercises */
+							__( '%d øvelser', 'gear-engine' ),
+							$ex_count
+						);
+				} elseif ( $phase_count > 1 ) {
+					$sub_text = sprintf(
+						/* translators: %d: number of phases */
+						__( '%d faser', 'gear-engine' ),
+						$phase_count
+					);
+				} else {
+					$sub_text = __( 'Videoveiledet program', 'gear-engine' );
+				}
 				?>
 				<li class="gear-engine-program__index-item" data-area="<?php echo esc_attr( $area_slug ); ?>">
 					<a class="gear-engine-program__card" href="<?php echo esc_url( Gear_Engine_Protocol_Viewer::get_program_url( $protocol['slug'] ) ); ?>">

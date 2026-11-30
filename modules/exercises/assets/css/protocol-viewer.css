@@ -40,7 +40,7 @@
 	--gep-shadow-2:          var(--ge-shadow-2, 0 6px 16px -4px rgba(12, 35, 64, 0.08), 0 2px 6px rgba(12, 35, 64, 0.04));
 
 	box-sizing: border-box;
-	max-width: 760px;
+	max-width: 800px;
 	margin: 0 auto;
 	padding: 0 16px 48px;
 	color: var(--gep-text);
@@ -53,6 +53,10 @@
 .gear-engine-program *::before,
 .gear-engine-program *::after {
 	box-sizing: border-box;
+}
+
+.gear-engine-program button {
+	font-family: inherit;
 }
 
 .gear-engine-program :focus-visible {
@@ -115,14 +119,6 @@
 	text-transform: uppercase;
 	box-shadow: none;
 	margin-bottom: 6px;
-}
-
-.gear-engine-program__badge-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--gep-green);
-	display: inline-block;
 }
 
 .gear-engine-program__title {
@@ -222,13 +218,6 @@
 	margin-bottom: 6px;
 }
 
-.gear-engine-program__phase-pill-indicator {
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--gep-navy);
-}
-
 .gear-engine-program__phase-title {
 	margin: 0;
 	color: var(--gep-heading);
@@ -265,15 +254,6 @@
 	box-shadow: var(--gep-shadow-1);
 	counter-increment: gep;
 	break-inside: avoid;
-	transition: border-color 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
-	            box-shadow 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
-	            transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.gear-engine-program__exercise:hover {
-	border-color: var(--ge-navy-200, #CBD7E6);
-	box-shadow: var(--gep-shadow-2);
-	transform: translateY(-2px);
 }
 
 .gear-engine-program__exercise-header {
@@ -348,21 +328,49 @@
 	white-space: nowrap;
 }
 
+.gear-engine-program__exercise-body {
+	margin-top: 14px;
+	padding-top: 14px;
+	border-top: 1px solid var(--ge-grey-100, #F0F2F5);
+}
+
+.gear-engine-program__exercise-body .gear-engine-program__m3-steps {
+	gap: 10px;
+}
+
 .gear-engine-program__exercise-body p {
-	margin: 8px 0 0;
+	margin: 0;
 	color: var(--gep-text);
 	font-size: 0.95rem;
 	line-height: 1.6;
 }
 
 /* =========================================================
-   4b. Contextual Equipment Box (M3 Outlined Tone)
+   4b. Discreet Program Equipment Summary
    ========================================================= */
 .gear-engine-program__gear-section {
-	margin-top: 14px;
+	margin: 24px 0 0;
+	padding: 16px 20px;
+	border-radius: var(--gep-radius-md);
+	background: var(--ge-grey-50, #F5F7FA);
+	border: 1px solid var(--gep-border);
+}
+
+.gear-engine-program__gear-heading {
+	margin: 0 0 12px;
+	font-size: 12px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--gep-muted);
+}
+
+.gear-engine-program__gear-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
 }
 
 .gear-engine-program__gear-item {
@@ -371,15 +379,17 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	padding: 12px 14px;
-	border-radius: var(--gep-radius-md, 12px);
-	background: var(--ge-offwhite, #F8FAFC);
-	border: 1px solid var(--gep-border, #E2E8F0);
-	transition: border-color 0.15s ease;
+	padding: 12px 0;
+	border-top: 1px solid var(--gep-border);
 }
 
-.gear-engine-program__gear-item:hover {
-	border-color: var(--ge-navy-200, #CBD7E6);
+.gear-engine-program__gear-item:first-child {
+	padding-top: 0;
+	border-top: 0;
+}
+
+.gear-engine-program__gear-item:last-child {
+	padding-bottom: 0;
 }
 
 .gear-engine-program__gear-details {
@@ -387,29 +397,24 @@
 	min-width: 220px;
 }
 
-.gear-engine-program__gear-header {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--gep-heading, #1A2A3A);
-	font-size: 0.88rem;
-}
-
-.gear-engine-program__gear-header svg {
-	color: var(--ge-navy-500, #2C4257);
-	flex-shrink: 0;
+.gear-engine-program__gear-title {
+	display: block;
+	font-size: 14.5px;
+	font-weight: 600;
+	color: var(--gep-heading);
+	line-height: 1.35;
 }
 
 .gear-engine-program__gear-free {
-	margin: 4px 0 0;
-	font-size: 0.82rem;
-	color: var(--gep-text-muted, #4A5A6A);
+	margin: 3px 0 0;
+	font-size: 13px;
+	color: var(--gep-muted);
 	line-height: 1.45;
 }
 
 .gear-engine-program__gear-free-label {
 	font-weight: 600;
-	color: var(--ge-green-800, #046A38);
+	color: var(--gep-green);
 	margin-right: 4px;
 }
 
@@ -420,32 +425,24 @@
 .gear-engine-program__gear-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 6px 12px;
-	border-radius: var(--gep-radius-full, 9999px);
-	background: var(--ge-surface, #FFFFFF);
-	border: 1px solid var(--ge-navy-200, #CBD7E6);
-	color: var(--ge-navy-700, #1A2A3A);
-	font-size: 0.78rem;
+	gap: 4px;
+	height: 34px;
+	padding: 0 13px;
+	border-radius: var(--gep-radius-full);
+	background: var(--gep-surface);
+	border: 1px solid var(--gep-border);
+	color: var(--gep-navy);
+	font-size: 13px;
 	font-weight: 600;
 	text-decoration: none;
-	transition: all 0.15s ease;
+	transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .gear-engine-program__gear-btn:hover {
-	background: var(--ge-navy-900, #1A2A3A);
-	color: #FFFFFF;
-	border-color: var(--ge-navy-900, #1A2A3A);
+	background: var(--ge-grey-100, #F0F2F5);
+	border-color: var(--ge-grey-300, #D0D5DD);
+	color: var(--gep-navy);
 	text-decoration: none;
-}
-
-@media print {
-	.gear-engine-program__gear-section {
-		break-inside: avoid;
-	}
-	.gear-engine-program__gear-btn {
-		display: none !important;
-	}
 }
 
 /* =========================================================
@@ -461,7 +458,7 @@
 	aspect-ratio: 16 / 9;
 	border: 0;
 	border-radius: var(--gep-radius-sm);
-	background: #000;
+	background: var(--ge-navy-950, #050E1A);
 	box-shadow: var(--gep-shadow-1);
 }
 
@@ -531,8 +528,12 @@
 
 .gear-engine-program__credit {
 	margin: 8px 0 0;
-	font-size: 0.78rem;
+	font-size: 12px;
 	color: var(--gep-muted);
+}
+
+.gear-engine-program__media-block .gear-engine-program__credit {
+	text-align: right;
 }
 
 .gear-engine-program__credit a {
@@ -546,15 +547,23 @@
 .gear-engine-program__disclaimer {
 	display: flex;
 	align-items: flex-start;
-	gap: 12px;
-	margin: 36px 0 20px;
-	padding: 16px 20px;
-	border-radius: var(--gep-radius-md);
-	background: var(--gep-bg);
-	border: 1px solid var(--gep-border);
+	gap: 10px;
+	margin: 28px 0 0;
+	padding: 16px 0 0;
+	border: none;
+	border-top: 1px solid var(--gep-border);
+	border-radius: 0;
+	background: transparent;
 	color: var(--gep-muted);
-	font-size: 0.88rem;
+	font-size: 13px;
 	line-height: 1.5;
+}
+
+.gear-engine-program__disclaimer svg {
+	flex-shrink: 0;
+	margin-top: 1px;
+	width: 16px;
+	height: 16px;
 }
 
 .gear-engine-program__disclaimer p {
@@ -565,6 +574,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 12px;
+	margin-top: 16px;
 }
 
 .gear-engine-program__empty {
@@ -588,26 +598,6 @@
 	box-shadow: none;
 	margin-bottom: 8px;
 	text-align: left;
-}
-
-.gear-engine-program__hub-badge {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	font-size: 12px;
-	font-weight: 700;
-	letter-spacing: 0.6px;
-	text-transform: uppercase;
-	color: var(--gep-navy);
-	margin-bottom: 6px;
-}
-
-.gear-engine-program__hub-badge-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--gep-green);
-	display: inline-block;
 }
 
 .gear-engine-program__hub-title {
@@ -806,36 +796,6 @@
 	color: var(--gep-navy);
 }
 
-/* Trust Signals Footer (Harmonized with Triage & Gear Picker Hubs) */
-.gear-engine-program__trust-banner {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 32px;
-	margin-top: 36px;
-	padding-top: 24px;
-	border-top: 1px solid var(--gep-border);
-	flex-wrap: wrap;
-}
-
-.gear-engine-program__trust-item {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-size: 13.5px;
-	color: var(--gep-muted);
-}
-
-.gear-engine-program__trust-item strong {
-	color: var(--gep-heading);
-	font-weight: 600;
-}
-
-.gear-engine-program__trust-item svg {
-	color: var(--gep-green);
-	flex-shrink: 0;
-}
-
 /* =========================================================
    8. Phase Questions (Interactive Triage Adaptor)
    ========================================================= */
@@ -979,42 +939,12 @@
 		font-size: 15px;
 	}
 
-	.gear-engine-program__trust-banner {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 12px;
-	}
-
 	.gear-engine-program__actions {
 		flex-direction: column;
 	}
 
 	.gear-engine-program__btn {
 		width: 100%;
-	}
-}
-
-@media print {
-	.gear-engine-program__noprint,
-	.gear-engine-program__stepper-view,
-	.gear-engine-program__toolbar,
-	.gear-engine-program__phase-tabs {
-		display: none !important;
-	}
-
-	.gear-engine-program__list-view {
-		display: block !important;
-	}
-
-	.gear-engine-program {
-		max-width: none;
-		padding: 0;
-	}
-
-	.gear-engine-program__exercise {
-		box-shadow: none;
-		border: 1px solid #ccc;
-		page-break-inside: avoid;
 	}
 }
 
@@ -1026,12 +956,12 @@
 	justify-content: space-between;
 	align-items: center;
 	gap: 12px;
-	margin-bottom: 20px;
+	margin-bottom: 16px;
 }
 
 .gear-engine-program__view-modes {
 	display: inline-flex;
-	background: #EEF2F6;
+	background: var(--ge-grey-100, #F0F2F5);
 	padding: 4px;
 	border-radius: var(--gep-radius-full);
 	border: 1px solid var(--gep-border);
@@ -1047,10 +977,11 @@
 	border: none;
 	background: transparent;
 	color: var(--gep-muted);
+	font-family: inherit;
 	font-size: 13px;
 	font-weight: 600;
 	cursor: pointer;
-	transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+	transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .gear-engine-program__mode-btn:hover {
@@ -1063,6 +994,34 @@
 	box-shadow: 0 1px 3px rgba(12, 35, 64, 0.08);
 }
 
+.gear-engine-program__card-print-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	height: 38px;
+	padding: 0 14px;
+	border-radius: var(--gep-radius-full);
+	background: var(--gep-surface);
+	border: 1px solid var(--gep-border);
+	color: var(--gep-navy);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	box-shadow: none;
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.gear-engine-program__card-print-btn:hover {
+	background: var(--ge-grey-100, #F0F2F5);
+	border-color: var(--ge-grey-300, #D0D5DD);
+}
+
+.gear-engine-program[data-active-mode="list"] .gear-engine-program__phase-tabs {
+	display: none;
+}
+
 .gear-engine-program__phase-tabs {
 	display: flex;
 	flex-wrap: wrap;
@@ -1073,13 +1032,14 @@
 .gear-engine-program__phase-tab {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
+	gap: 8px;
 	height: 36px;
 	padding: 0 16px;
 	border-radius: var(--gep-radius-full);
-	background: #FFFFFF;
+	background: var(--gep-surface);
 	border: 1px solid var(--gep-border);
 	color: var(--gep-heading);
+	font-family: inherit;
 	font-size: 13.5px;
 	font-weight: 500;
 	cursor: pointer;
@@ -1088,14 +1048,14 @@
 }
 
 .gear-engine-program__phase-tab:hover:not(.gear-engine-program__phase-tab--active) {
-	background: #F2F4F7;
+	background: var(--ge-grey-100, #F0F2F5);
 	border-color: var(--gep-border);
 	color: var(--gep-heading);
 }
 
 .gear-engine-program__phase-tab--active {
-	background: var(--gep-green-bg, #DCF5E8);
-	color: var(--gep-green, #005236);
+	background: var(--gep-green-bg);
+	color: var(--gep-green);
 	border-color: transparent;
 	font-weight: 600;
 	box-shadow: none;
@@ -1103,36 +1063,26 @@
 
 .gear-engine-program__phase-tab--active:hover {
 	background: #D5F1E2;
-	color: var(--gep-green, #005236);
-}
-
-.gear-engine-program__phase-tab-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: currentColor;
-	opacity: 0.45;
-	display: inline-block;
-}
-
-.gear-engine-program__phase-tab--active .gear-engine-program__phase-tab-dot {
-	background: var(--gep-green, #005236);
-	opacity: 1;
+	color: var(--gep-green);
 }
 
 .gear-engine-program__phase-count {
-	display: none;
+	display: inline-flex;
+	font-size: 12px;
+	font-weight: 600;
+	opacity: 0.7;
+	font-variant-numeric: tabular-nums;
 }
 
 .gear-engine-program__phase-callout {
 	display: flex;
 	align-items: flex-start;
 	gap: 10px;
-	background: #F8FAFC;
-	border: 1px solid #EAECF0;
+	background: var(--ge-grey-50, #F5F7FA);
+	border: 1px solid var(--gep-border);
 	border-radius: 12px;
 	padding: 11px 14px;
-	margin-bottom: 18px;
+	margin-bottom: 16px;
 }
 
 .gear-engine-program__phase-callout-icon {
@@ -1148,86 +1098,53 @@
 	line-height: 1.5;
 }
 
-/* App-style Workout Card Container (Aligned 1:1 with AI Chat Modal) */
+/* Full-width Workout Card Container */
 .gear-engine-program__workout-card {
-	max-width: 500px;
-	margin: 0 auto 32px;
-	background: #FFFFFF;
-	border-radius: 28px;
-	border: 1px solid #E5E7EB;
-	box-shadow: 0 12px 36px -4px rgba(12, 35, 64, 0.08), 0 4px 14px rgba(12, 35, 64, 0.03);
+	max-width: none;
+	width: 100%;
+	margin: 0 0 28px;
+	background: var(--gep-surface);
+	border-radius: 20px;
+	border: 1px solid var(--gep-border);
+	box-shadow: var(--gep-shadow-1);
 	overflow: hidden;
 	position: relative;
-	transition: all 0.25s ease;
 }
 
-/* Card Top Header */
-.gear-engine-program__card-header {
-	padding: 22px 24px 16px;
-	display: flex;
-	justify-content: space-between;
-	align-items: flex-start;
-	gap: 16px;
-	border-bottom: 1px solid #F1F5F9;
-	background: #FFFFFF;
-}
-
-.gear-engine-program__card-header-main {
-	flex: 1;
-	min-width: 0;
-}
-
-.gear-engine-program__card-badge {
-	font-size: 10px;
-	font-weight: 700;
-	text-transform: uppercase;
-	letter-spacing: 0.1em;
-	color: #00A878;
-	display: block;
-	margin-bottom: 4px;
-}
-
-.gear-engine-program__card-title {
-	font-size: 19px;
-	font-weight: 700;
-	color: #1A2A3A;
-	margin: 0;
-	line-height: 1.25;
+.gear-engine-program__progress-track {
+	width: 100%;
+	height: 3px;
+	background: var(--ge-grey-100, #F0F2F5);
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
-.gear-engine-program__card-print-btn {
-	width: 36px;
-	height: 36px;
-	min-width: 36px;
-	border-radius: 50%;
-	background: #FFFFFF;
-	border: 1px solid #E2E8F0;
-	color: #1A2A3A;
+.gear-engine-program__progress-fill {
+	height: 100%;
+	background: var(--gep-navy);
+	transition: width 0.25s var(--ge-ease, ease);
+}
+
+/* Stepper Top Bar (Exercise Pills + Counter) */
+.gear-engine-program__stepper-bar {
 	display: flex;
 	align-items: center;
-	justify-content: center;
-	cursor: pointer;
-	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-	transition: all 0.15s ease;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 24px;
+	background: var(--gep-surface);
+	border-bottom: 1px solid var(--gep-border);
 }
 
-.gear-engine-program__card-print-btn:hover {
-	background: #F8FAFC;
-	border-color: #CBD5E1;
-	transform: scale(1.04);
-}
-
-/* Stepper Tabs (Exercise Pills Row) */
 .gear-engine-program__stepper-tabs {
+	position: relative;
 	display: flex;
 	gap: 8px;
 	overflow-x: auto;
-	padding: 12px 20px;
-	background: #FFFFFF;
-	border-bottom: 1px solid #F1F5F9;
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	background: transparent;
+	border-bottom: none;
 	scrollbar-width: none;
 	-ms-overflow-style: none;
 }
@@ -1239,44 +1156,53 @@
 .gear-engine-program__stepper-tab {
 	display: inline-flex;
 	align-items: center;
-	padding: 7px 16px;
+	height: 34px;
+	padding: 0 14px;
 	border-radius: var(--gep-radius-full);
 	border: none;
-	background: #F3F4F6;
-	color: #4B5563;
+	background: var(--ge-grey-100, #F0F2F5);
+	color: var(--gep-text);
+	font-family: inherit;
 	font-size: 13px;
 	font-weight: 600;
 	cursor: pointer;
 	white-space: nowrap;
-	transition: all 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+	transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .gear-engine-program__stepper-tab:hover {
-	background: #E5E7EB;
-	color: #1A2A3A;
+	background: var(--ge-grey-200, #E4E7EC);
+	color: var(--gep-navy);
 }
 
 .gear-engine-program__stepper-tab--active {
-	background: #1A2A3A !important;
-	color: #FFFFFF !important;
-	font-weight: 700;
-	box-shadow: 0 2px 6px rgba(26, 42, 58, 0.2);
+	background: var(--gep-navy);
+	color: #FFFFFF;
 }
 
 .gear-engine-program__stepper-tab--active:hover {
-	background: #111C27 !important;
-	color: #FFFFFF !important;
+	background: var(--ge-navy-800, #143154);
+	color: #FFFFFF;
+}
+
+.gear-engine-program__step-counter {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--gep-muted);
+	white-space: nowrap;
+	flex-shrink: 0;
+	font-variant-numeric: tabular-nums;
 }
 
 /* Step Card (Active Item inside Workout Card) */
 .gear-engine-program__step-card {
-	background: #F9FAFB;
-	padding: 20px 24px 16px;
+	background: var(--gep-surface);
+	padding: 24px 28px 26px;
 	border: none;
 	box-shadow: none;
 	position: relative;
 	margin: 0;
-	animation: gepFadeIn 0.25s ease-out;
+	animation: gepFadeIn 0.2s ease-out;
 }
 
 @keyframes gepFadeIn {
@@ -1284,32 +1210,20 @@
 	to   { opacity: 1; transform: translateY(0); }
 }
 
+.gear-engine-program__media-block {
+	margin-bottom: 20px;
+}
+
 .gear-engine-program__stepper-media {
 	width: 100%;
 	aspect-ratio: 16 / 9;
 	border-radius: 14px;
 	overflow: hidden;
-	background: #000000;
-	margin-bottom: 16px;
+	background: linear-gradient(155deg, #10253E 0%, #0A192B 100%);
+	margin: 0;
 	position: relative;
-	border: 1px solid #E5E7EB;
-	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-}
-
-.gear-engine-program__step-counter-tag {
-	position: absolute;
-	top: 10px;
-	right: 12px;
-	font-size: 11px;
-	font-weight: 700;
-	color: #64748B;
-	background: rgba(255, 255, 255, 0.9);
-	backdrop-filter: blur(4px);
-	padding: 3px 8px;
-	border-radius: 6px;
-	z-index: 10;
-	letter-spacing: 0.05em;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+	border: 1px solid rgba(12, 35, 64, 0.1);
+	box-shadow: none;
 }
 
 .gear-engine-program__video-wrapper {
@@ -1318,13 +1232,79 @@
 	position: relative;
 }
 
-.gear-engine-program__iframe {
+.gear-engine-program__stepper-media .gear-engine-program__video {
+	margin-top: 0;
 	width: 100%;
 	height: 100%;
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.gear-engine-program__stepper-media .gear-engine-program__video iframe {
 	position: absolute;
-	top: 0;
-	left: 0;
-	border: none;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	aspect-ratio: auto;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.gear-engine-program__play--stage {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	padding: 24px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: #FFFFFF;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	cursor: pointer;
+	transition: background-color 0.18s ease;
+}
+
+.gear-engine-program__play--stage:hover {
+	background: rgba(255, 255, 255, 0.04);
+	border-color: transparent;
+	color: #FFFFFF;
+	transform: none;
+}
+
+.gear-engine-program__play-circle {
+	width: 60px;
+	height: 60px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.96);
+	color: var(--gep-navy);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-shadow: 0 8px 24px rgba(5, 14, 26, 0.35);
+	transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.gear-engine-program__play-circle svg {
+	margin-left: 2px;
+}
+
+.gear-engine-program__play--stage:hover .gear-engine-program__play-circle {
+	transform: scale(1.06);
+	background: #FFFFFF;
+}
+
+.gear-engine-program__play-label {
+	font-size: 14px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	color: rgba(255, 255, 255, 0.92);
 }
 
 .gear-engine-program__video-placeholder {
@@ -1334,7 +1314,7 @@
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	background: #F8FAFC;
+	background: var(--ge-grey-50, #F5F7FA);
 	color: var(--gep-muted);
 	gap: 12px;
 	padding: 20px;
@@ -1353,18 +1333,18 @@
 }
 
 .gear-engine-program__step-title {
-	margin: 0 0 10px;
-	color: #1A2A3A;
-	font-size: 20px;
+	margin: 0 0 12px;
+	color: var(--gep-heading);
+	font-size: 21px;
 	font-weight: 700;
-	line-height: 1.25;
+	line-height: 1.3;
 }
 
 .gear-engine-program__step-pills {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	margin-bottom: 16px;
+	margin-bottom: 18px;
 	align-items: center;
 }
 
@@ -1372,13 +1352,15 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	background: #E8F5E9;
-	color: #00A878;
+	height: 30px;
+	padding: 0 12px;
+	border-radius: var(--gep-radius-full);
+	background: var(--gep-green-bg);
+	border: 1px solid var(--gep-green-border);
+	color: var(--gep-green);
 	font-size: 13px;
-	font-weight: 700;
-	padding: 6px 14px;
-	border-radius: 8px;
-	border: 1px solid #C8E6C9;
+	font-weight: 600;
+	white-space: nowrap;
 }
 
 .gear-engine-program__role-pill {
@@ -1387,112 +1369,94 @@
 	height: 28px;
 	padding: 0 10px;
 	border-radius: var(--gep-radius-full);
-	background: var(--gep-navy-selected-bg);
-	border: 1px solid var(--gep-navy-border);
-	color: var(--gep-navy);
-	font-size: 0.78rem;
-	font-weight: 600;
+	background: var(--ge-grey-100, #F0F2F5);
+	border: 1px solid var(--gep-border);
+	color: var(--gep-muted);
+	font-size: 12.5px;
+	font-weight: 500;
 	white-space: nowrap;
 }
 
 .gear-engine-program__instructions-card {
-	background: #FFFFFF;
-	border: 1px solid #E5E7EB;
-	border-radius: 16px;
-	padding: 16px 18px;
-	margin-bottom: 16px;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+	background: transparent;
+	border: none;
+	border-top: 1px solid var(--gep-border);
+	border-radius: 0;
+	padding: 18px 0 0;
+	margin: 18px 0 0;
+	box-shadow: none;
 }
 
 .gear-engine-program__instructions-title {
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 700;
 	text-transform: uppercase;
-	letter-spacing: 0.1em;
-	color: #64748B;
-	margin: 0 0 10px;
+	letter-spacing: 0.06em;
+	color: var(--gep-muted);
+	margin: 0 0 12px;
 }
 
-/* Material 3 Styled Step-by-Step Instruction List */
+/* Clean Numbered Step-by-Step Instruction List */
 .gear-engine-program__m3-steps {
 	list-style: none;
 	padding: 0;
 	margin: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: 12px;
 }
 
 .gear-engine-program__m3-step {
 	display: flex;
 	align-items: flex-start;
 	gap: 12px;
-	padding: 8px 12px;
-	background: #F8FAFC;
-	border-radius: 12px;
-	border: 1px solid #F1F5F9;
-	transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.gear-engine-program__m3-step:hover {
-	background: #F1F5F9;
-	border-color: #E2E8F0;
 }
 
 .gear-engine-program__m3-step-num {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 22px;
-	height: 22px;
-	min-width: 22px;
+	width: 24px;
+	height: 24px;
+	min-width: 24px;
 	border-radius: 50%;
-	background: #1A2A3A;
+	background: var(--gep-navy);
 	color: #FFFFFF;
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 700;
 	line-height: 1;
 	margin-top: 1px;
-	box-shadow: 0 1px 3px rgba(26, 42, 58, 0.2);
+	box-shadow: none;
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
 }
 
 .gear-engine-program__m3-step-text {
 	flex: 1;
-	font-size: 13.5px;
-	color: #334155;
-	line-height: 1.5;
-	font-weight: 500;
+	font-size: 15px;
+	color: var(--gep-text);
+	line-height: 1.6;
+	font-weight: 400;
 }
 
 .gear-engine-program__instructions-body p {
 	margin: 0;
-	font-size: 14px;
+	font-size: 15px;
 	line-height: 1.6;
-	color: #374151;
-}
-
-.gear-engine-program__instructions-list {
-	margin: 0;
-	padding-left: 18px;
-	color: #374151;
-	font-size: 14px;
-	line-height: 1.65;
-}
-
-.gear-engine-program__instructions-list li {
-	margin-bottom: 6px;
+	color: var(--gep-text);
 }
 
 /* Stepper Bottom Navigation Bar */
 .gear-engine-program__stepper-nav {
-	padding: 14px 24px 20px;
-	border-top: 1px solid #F1F5F9;
-	background: #FFFFFF;
+	padding: 16px 28px;
+	border-top: 1px solid var(--gep-border);
+	background: var(--ge-grey-25, #FAFBFC);
 	margin: 0;
 }
 
 .gear-engine-program__stepper-nav-inner {
 	display: flex;
+	justify-content: space-between;
 	gap: 12px;
 	align-items: center;
 }
@@ -1502,91 +1466,82 @@
 	align-items: center;
 	justify-content: center;
 	gap: 8px;
-	font-weight: 700;
+	font-family: inherit;
+	font-weight: 600;
 	font-size: 14px;
 	border-radius: var(--gep-radius-full);
 	cursor: pointer;
-	border: none;
-	transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+	border: 1px solid transparent;
+	transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
 .gear-engine-program__nav-btn--prev {
-	width: 48px;
-	height: 48px;
-	min-width: 48px;
-	padding: 0;
-	border-radius: 50%;
-	background: #F3F4F6;
-	color: #1A2A3A;
-	border: none;
+	width: auto;
+	min-width: 0;
+	height: 44px;
+	padding: 0 18px;
+	border-radius: var(--gep-radius-full);
+	background: var(--gep-surface);
+	color: var(--gep-navy);
+	border: 1px solid var(--gep-border);
 }
 
 .gear-engine-program__nav-btn--prev:hover:not(:disabled) {
-	background: #E5E7EB;
-	color: #1A2A3A;
+	background: var(--ge-grey-100, #F0F2F5);
+	border-color: var(--ge-grey-300, #D0D5DD);
+	color: var(--gep-navy);
 }
 
 .gear-engine-program__nav-btn--prev:disabled {
-	opacity: 0.3;
+	opacity: 0.38;
 	cursor: not-allowed;
 }
 
 .gear-engine-program__nav-btn--next {
-	flex: 1;
-	height: 48px;
-	border-radius: 9999px;
-	background: #1A2A3A;
+	flex: 0 0 auto;
+	min-width: 150px;
+	height: 44px;
+	padding: 0 22px;
+	border-radius: var(--gep-radius-full);
+	background: var(--gep-navy);
 	color: #FFFFFF;
-	border: none;
-	font-size: 14px;
-	font-weight: 700;
-	letter-spacing: 0.02em;
-	box-shadow: 0 2px 8px rgba(26, 42, 58, 0.18);
 }
 
 .gear-engine-program__nav-btn--next:hover {
-	background: #111C27;
-	box-shadow: 0 4px 12px rgba(26, 42, 58, 0.28);
-	transform: translateY(-1px);
+	background: var(--ge-navy-800, #143154);
 }
 
 .gear-engine-program__nav-btn--finish {
-	flex: 1;
-	height: 48px;
-	border-radius: 9999px;
-	background: #00A878;
+	flex: 0 0 auto;
+	min-width: 150px;
+	height: 44px;
+	padding: 0 22px;
+	border-radius: var(--gep-radius-full);
+	background: var(--gep-green);
 	color: #FFFFFF;
-	border: none;
-	font-size: 14px;
-	font-weight: 700;
-	letter-spacing: 0.02em;
-	box-shadow: 0 2px 8px rgba(0, 168, 120, 0.25);
 }
 
 .gear-engine-program__nav-btn--finish:hover {
-	background: #008F66;
-	box-shadow: 0 4px 12px rgba(0, 168, 120, 0.35);
-	transform: translateY(-1px);
-}
-	transform: translateY(-1px);
+	background: var(--ge-green-900, #002B1C);
 }
 
 .gear-engine-program__completion-card {
 	background: var(--gep-surface);
-	border: 1px solid #DCFCE7;
-	border-radius: var(--gep-radius-xl);
-	padding: 36px 28px;
+	border: none;
+	border-radius: 0;
+	padding: 40px 28px;
 	text-align: center;
-	box-shadow: var(--gep-shadow-2);
-	margin-bottom: 24px;
-	animation: gepFadeIn 0.3s ease-out;
+	box-shadow: none;
+	margin: 0;
+	animation: gepFadeIn 0.25s ease-out;
 }
 
 .gear-engine-program__completion-circle {
-	width: 64px;
-	height: 64px;
+	width: 52px;
+	height: 52px;
 	border-radius: 50%;
-	background: #DCFCE7;
+	background: var(--gep-green-bg);
+	color: var(--gep-green);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1594,7 +1549,7 @@
 }
 
 .gear-engine-program__completion-title {
-	font-size: 1.45rem;
+	font-size: 22px;
 	font-weight: 700;
 	color: var(--gep-heading);
 	margin: 0 0 8px;
@@ -1602,8 +1557,8 @@
 
 .gear-engine-program__completion-desc {
 	font-size: 15px;
-	color: var(--gep-text);
-	max-width: 440px;
+	color: var(--gep-muted);
+	max-width: 420px;
 	margin: 0 auto 24px;
 	line-height: 1.55;
 }
@@ -1619,18 +1574,251 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	font-family: inherit;
 	font-size: 12px;
 	font-weight: 700;
-	color: var(--ge-green-800, #005236);
-	background: var(--ge-green-100, #DCF5E8);
-	border: 1px solid var(--ge-green-200, #BEE3D0);
+	color: var(--gep-green);
+	background: var(--gep-green-bg);
+	border: 1px solid var(--gep-green-border);
 	border-radius: var(--gep-radius-full);
 	padding: 5px 12px;
 	cursor: pointer;
-	transition: all 0.15s ease;
+	transition: background-color 0.15s ease;
 }
 
 .gear-engine-program__start-step-btn:hover {
-	background: #c8edd8;
-	transform: translateY(-1px);
+	background: #CBEFD9;
+}
+
+@media (max-width: 640px) {
+	.gear-engine-program__stepper-bar {
+		padding: 10px 16px;
+		gap: 10px;
+	}
+
+	.gear-engine-program__step-card {
+		padding: 18px 16px 20px;
+	}
+
+	.gear-engine-program__stepper-nav {
+		padding: 14px 16px;
+	}
+
+	.gear-engine-program__nav-prev-label {
+		display: none;
+	}
+
+	.gear-engine-program__nav-btn--prev {
+		width: 44px;
+		min-width: 44px;
+		padding: 0;
+	}
+
+	.gear-engine-program__nav-btn--next,
+	.gear-engine-program__nav-btn--finish {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.gear-engine-program__completion-card {
+		padding: 32px 18px;
+	}
+}
+
+@media (max-width: 520px) {
+	.gear-engine-program__print-label {
+		display: none;
+	}
+
+	.gear-engine-program__card-print-btn {
+		width: 38px;
+		height: 38px;
+		padding: 0;
+	}
+}
+
+/* =========================================================
+   11. Print Layout (Top-aligned, unsplit exercise cards)
+   ========================================================= */
+@media print {
+	@page {
+		margin: 14mm 15mm;
+	}
+
+	html.gear-engine-print-page,
+	body.gear-engine-print-page {
+		margin: 0 !important;
+		padding: 0 !important;
+		background: #FFFFFF !important;
+	}
+
+	.gear-engine-print-ancestor {
+		display: block !important;
+		margin: 0 !important;
+		padding: 0 !important;
+		max-width: none !important;
+		width: 100% !important;
+		min-height: 0 !important;
+		border: 0 !important;
+		box-shadow: none !important;
+		background: transparent !important;
+		float: none !important;
+		overflow: visible !important;
+	}
+
+	.gear-engine-print-ancestor > :not(.gear-engine-print-ancestor):not(.gear-engine-program) {
+		display: none !important;
+	}
+
+	.gear-engine-program__noprint,
+	.gear-engine-program__stepper-view,
+	.gear-engine-program__toolbar,
+	.gear-engine-program__phase-tabs,
+	.gear-engine-program__progress-track,
+	.gear-engine-program__stepper-bar,
+	.gear-engine-program__video,
+	.gear-engine-program__gear-btn {
+		display: none !important;
+	}
+
+	.gear-engine-program__list-view {
+		display: block !important;
+	}
+
+	.gear-engine-program {
+		max-width: none !important;
+		width: 100% !important;
+		margin: 0 !important;
+		padding: 0 !important;
+	}
+
+	.gear-engine-program__head {
+		padding: 0 0 12px !important;
+		margin: 0 0 12px !important;
+		break-inside: avoid !important;
+		page-break-inside: avoid !important;
+	}
+
+	.gear-engine-program__title {
+		font-size: 22px !important;
+		line-height: 1.25 !important;
+		margin: 0 0 6px !important;
+	}
+
+	.gear-engine-program__summary {
+		max-width: none !important;
+		font-size: 13.5px !important;
+		line-height: 1.45 !important;
+	}
+
+	.gear-engine-program__dosage {
+		margin-top: 8px !important;
+		font-size: 12.5px !important;
+	}
+
+	.gear-engine-program__warning {
+		margin-top: 8px !important;
+		padding: 8px 12px !important;
+		break-inside: avoid !important;
+		page-break-inside: avoid !important;
+	}
+
+	.gear-engine-program__phase {
+		margin-top: 18px !important;
+	}
+
+	.gear-engine-program__phase:first-child {
+		margin-top: 12px !important;
+	}
+
+	.gear-engine-program__phase-header {
+		break-inside: avoid !important;
+		page-break-inside: avoid !important;
+		break-after: avoid !important;
+		page-break-after: avoid !important;
+		margin-bottom: 10px !important;
+	}
+
+	.gear-engine-program__list {
+		display: block !important;
+	}
+
+	.gear-engine-program__exercise {
+		display: block !important;
+		break-inside: avoid !important;
+		page-break-inside: avoid !important;
+		box-shadow: none !important;
+		border: 1px solid #D0D5DD !important;
+		border-radius: 10px !important;
+		padding: 14px 16px !important;
+		margin: 0 0 12px !important;
+		background: #FFFFFF !important;
+	}
+
+	.gear-engine-program__exercise-header {
+		margin-bottom: 10px !important;
+	}
+
+	.gear-engine-program__exercise-body {
+		margin-top: 10px !important;
+		padding-top: 10px !important;
+	}
+
+	.gear-engine-program__m3-steps {
+		display: block !important;
+	}
+
+	.gear-engine-program__m3-step {
+		break-inside: avoid !important;
+		page-break-inside: avoid !important;
+		margin-bottom: 6px !important;
+	}
+
+	.gear-engine-program__m3-step:last-child {
+		margin-bottom: 0 !important;
+	}
+
+	.gear-engine-program__gear-section {
+		break-inside: avoid !important;
+		page-break-inside: avoid !important;
+		margin-top: 14px !important;
+		padding: 12px 14px !important;
+		background: transparent !important;
+		border-color: #D0D5DD !important;
+	}
+
+	.gear-engine-program__gear-list {
+		display: block !important;
+	}
+
+	.gear-engine-program__gear-item {
+		display: block !important;
+		break-inside: avoid !important;
+		page-break-inside: avoid !important;
+		padding: 8px 0 !important;
+	}
+
+	.gear-engine-program__gear-item:first-child {
+		padding-top: 0 !important;
+	}
+
+	.gear-engine-program__gear-item:last-child {
+		padding-bottom: 0 !important;
+	}
+
+	.gear-engine-program__disclaimer {
+		margin-top: 14px !important;
+		padding-top: 10px !important;
+		font-size: 11.5px !important;
+		break-inside: avoid !important;
+		page-break-inside: avoid !important;
+	}
+
+	.gear-engine-program__m3-step-num,
+	.gear-engine-program__exercise-num,
+	.gear-engine-program__reps,
+	.gear-engine-program__equip-pill {
+		print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+	}
 }

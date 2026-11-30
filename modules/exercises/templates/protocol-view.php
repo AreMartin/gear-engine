@@ -29,10 +29,6 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
 			<span><?php esc_html_e( 'Alle treningsprogrammer', 'gear-engine' ); ?></span>
 		</a>
-		<div class="gear-engine-program__badge">
-			<span class="gear-engine-program__badge-dot"></span>
-			<?php esc_html_e( 'Kvalitetssikret treningsprogram', 'gear-engine' ); ?>
-		</div>
 		<h2 class="gear-engine-program__title"><?php echo esc_html( $protocol['name'] ); ?></h2>
 		<?php if ( '' !== $protocol['summary'] ) : ?>
 			<p class="gear-engine-program__summary"><?php echo esc_html( $protocol['summary'] ); ?></p>
@@ -69,7 +65,8 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 			</button>
 		</div>
 		<button type="button" data-action="print" class="gear-engine-program__card-print-btn" title="<?php esc_attr_e( 'Skriv ut øvelser', 'gear-engine' ); ?>" aria-label="<?php esc_attr_e( 'Skriv ut øvelser', 'gear-engine' ); ?>">
-			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+			<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+			<span class="gear-engine-program__print-label"><?php esc_html_e( 'Skriv ut', 'gear-engine' ); ?></span>
 		</button>
 	</div>
 
@@ -78,7 +75,6 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 		<div class="gear-engine-program__phase-tabs gear-engine-program__noprint" role="tablist" aria-label="<?php esc_attr_e( 'Rehabiliteringsfaser', 'gear-engine' ); ?>">
 			<?php foreach ( $groups as $p_idx => $grp ) : ?>
 				<button type="button" class="gear-engine-program__phase-tab <?php echo 0 === $p_idx ? 'gear-engine-program__phase-tab--active' : ''; ?>" data-phase-index="<?php echo esc_attr( (string) $p_idx ); ?>" role="tab" aria-selected="<?php echo 0 === $p_idx ? 'true' : 'false'; ?>">
-					<span class="gear-engine-program__phase-tab-dot"></span>
 					<span class="gear-engine-program__phase-tab-title"><?php echo esc_html( '' !== $grp['name'] ? $grp['name'] : sprintf( __( 'Fase %d', 'gear-engine' ), $p_idx + 1 ) ); ?></span>
 					<span class="gear-engine-program__phase-count"><?php echo esc_html( (string) count( $grp['exercises'] ) ); ?></span>
 				</button>
@@ -102,15 +98,28 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 					</div>
 				<?php endif; ?>
 
-				<!-- App-style Workout Card Container -->
+				<!-- Workout Card Container -->
+				<?php
+				$phase_exercise_count = count( $group['exercises'] );
+				$initial_progress     = $phase_exercise_count > 0 ? (int) round( 100 / $phase_exercise_count ) : 100;
+				?>
 				<div class="gear-engine-program__workout-card">
-					<!-- Horizontal Exercise Navigation Tabs -->
-					<div class="gear-engine-program__stepper-tabs no-scrollbar" role="tablist">
-						<?php foreach ( $group['exercises'] as $ex_idx => $exercise ) : ?>
-							<button type="button" class="gear-engine-program__stepper-tab <?php echo 0 === $ex_idx ? 'gear-engine-program__stepper-tab--active' : ''; ?>" data-step="<?php echo esc_attr( (string) $ex_idx ); ?>" role="tab" aria-selected="<?php echo 0 === $ex_idx ? 'true' : 'false'; ?>">
-								<span><?php echo esc_html( sprintf( __( 'Øvelse %d', 'gear-engine' ), $ex_idx + 1 ) ); ?></span>
-							</button>
-						<?php endforeach; ?>
+					<div class="gear-engine-program__progress-track" aria-hidden="true">
+						<div class="gear-engine-program__progress-fill" style="width: <?php echo esc_attr( (string) $initial_progress ); ?>%;"></div>
+					</div>
+
+					<!-- Horizontal Exercise Navigation Bar -->
+					<div class="gear-engine-program__stepper-bar">
+						<div class="gear-engine-program__stepper-tabs no-scrollbar" role="tablist">
+							<?php foreach ( $group['exercises'] as $ex_idx => $exercise ) : ?>
+								<button type="button" class="gear-engine-program__stepper-tab <?php echo 0 === $ex_idx ? 'gear-engine-program__stepper-tab--active' : ''; ?>" data-step="<?php echo esc_attr( (string) $ex_idx ); ?>" role="tab" aria-selected="<?php echo 0 === $ex_idx ? 'true' : 'false'; ?>">
+									<span><?php echo esc_html( sprintf( __( 'Øvelse %d', 'gear-engine' ), $ex_idx + 1 ) ); ?></span>
+								</button>
+							<?php endforeach; ?>
+						</div>
+						<div class="gear-engine-program__step-counter" data-template="<?php echo esc_attr( __( 'Øvelse %1$d av %2$d', 'gear-engine' ) ); ?>" aria-live="polite">
+							<?php echo esc_html( sprintf( __( 'Øvelse %1$d av %2$d', 'gear-engine' ), 1, $phase_exercise_count ) ); ?>
+						</div>
 					</div>
 
 					<!-- Step Cards (One Active at a Time) -->
@@ -120,31 +129,32 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 							<div class="gear-engine-program__step-card <?php echo 0 === $ex_idx ? 'gear-engine-program__step-card--active' : ''; ?>" data-step-card="<?php echo esc_attr( (string) $ex_idx ); ?>" <?php echo 0 !== $ex_idx ? 'style="display:none;"' : ''; ?>>
 								
 								<!-- Video / Media Player Container -->
-								<div class="gear-engine-program__stepper-media">
-									<div class="gear-engine-program__step-counter-tag">
-										<?php echo esc_html( sprintf( '%1$d/%2$d', $ex_idx + 1, count( $group['exercises'] ) ) ); ?>
-									</div>
-									<?php if ( '' !== $embed ) : ?>
-										<div class="gear-engine-program__video-wrapper gear-engine-program__video" data-embed="<?php echo esc_url( $embed ); ?>" data-title="<?php echo esc_attr( $exercise['title'] ); ?>">
-											<button type="button" class="gear-engine-program__play gear-engine-program__noprint">
-												<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-												<span><?php esc_html_e( 'Se video', 'gear-engine' ); ?></span>
-											</button>
-										</div>
-										<?php if ( '' !== $exercise['attribution_text'] && '' !== $exercise['attribution_url'] ) : ?>
-											<p class="gear-engine-program__credit gear-engine-program__noprint">
-												<a href="<?php echo esc_url( $exercise['attribution_url'] ); ?>" target="_blank" rel="noopener noreferrer">
-													<?php echo esc_html( $exercise['attribution_text'] ); ?>
-												</a>
-											</p>
-										<?php endif; ?>
-									<?php else : ?>
-										<div class="gear-engine-program__video-placeholder">
-											<div class="gear-engine-program__placeholder-icon">
-												<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+								<div class="gear-engine-program__media-block">
+									<div class="gear-engine-program__stepper-media">
+										<?php if ( '' !== $embed ) : ?>
+											<div class="gear-engine-program__video-wrapper gear-engine-program__video" data-embed="<?php echo esc_url( $embed ); ?>" data-title="<?php echo esc_attr( $exercise['title'] ); ?>">
+												<button type="button" class="gear-engine-program__play gear-engine-program__play--stage gear-engine-program__noprint" aria-label="<?php echo esc_attr( sprintf( __( 'Spill av video: %s', 'gear-engine' ), $exercise['title'] ) ); ?>">
+													<span class="gear-engine-program__play-circle" aria-hidden="true">
+														<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="7 4 20 12 7 20 7 4"/></svg>
+													</span>
+													<span class="gear-engine-program__play-label"><?php esc_html_e( 'Se øvelsesvideo', 'gear-engine' ); ?></span>
+												</button>
 											</div>
-											<span class="gear-engine-program__placeholder-title"><?php echo esc_html( $exercise['title'] ); ?></span>
-										</div>
+										<?php else : ?>
+											<div class="gear-engine-program__video-placeholder">
+												<div class="gear-engine-program__placeholder-icon">
+													<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+												</div>
+												<span class="gear-engine-program__placeholder-title"><?php echo esc_html( $exercise['title'] ); ?></span>
+											</div>
+										<?php endif; ?>
+									</div>
+									<?php if ( '' !== $embed && '' !== $exercise['attribution_text'] && '' !== $exercise['attribution_url'] ) : ?>
+										<p class="gear-engine-program__credit gear-engine-program__noprint">
+											<a href="<?php echo esc_url( $exercise['attribution_url'] ); ?>" target="_blank" rel="noopener noreferrer">
+												<?php echo esc_html( $exercise['attribution_text'] ); ?>
+											</a>
+										</p>
 									<?php endif; ?>
 								</div>
 
@@ -162,85 +172,35 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 									<?php if ( ! empty( $exercise['equipment'] ) && is_array( $exercise['equipment'] ) ) : ?>
 										<?php foreach ( $exercise['equipment'] as $item ) : ?>
 											<span class="gear-engine-program__equip-pill">
-												<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="var(--ge-icon-stroke, 1.75px)" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg>
 												<?php echo esc_html( $item ); ?>
 											</span>
 										<?php endforeach; ?>
 									<?php endif; ?>
-									<?php if ( ! empty( $exercise['role'] ) ) : ?>
+									<?php
+									$role_label = Gear_Engine_Protocol_Viewer::get_role_label( (string) ( $exercise['role'] ?? '' ) );
+									if ( '' !== $role_label ) :
+									?>
 										<span class="gear-engine-program__role-pill">
-											<?php echo esc_html( ucfirst( (string) $exercise['role'] ) ); ?>
+											<?php echo esc_html( $role_label ); ?>
 										</span>
 									<?php endif; ?>
 								</div>
 
-								<!-- Step-by-Step Instructions (M3 Styled Numbered List) -->
-								<div class="gear-engine-program__instructions-card">
-									<h4 class="gear-engine-program__instructions-title"><?php esc_html_e( 'Slik gjør du:', 'gear-engine' ); ?></h4>
-									<div class="gear-engine-program__instructions-body">
-										<?php
-										$raw_desc = '' !== $exercise['description'] ? $exercise['description'] : $exercise['summary'];
-										// Split lines by linebreaks or existing bullet prefixes.
-										$raw_lines = preg_split( '/(?:\r\n|\r|\n)+/', $raw_desc );
-										$lines     = array_filter( array_map( 'trim', is_array( $raw_lines ) ? $raw_lines : array( $raw_desc ) ) );
-
-										// If paragraph without newlines, split cleanly on sentences for M3 step readability.
-										if ( 1 === count( $lines ) && strlen( $lines[0] ) > 75 ) {
-											$sentences = preg_split( '/(?<=[.!?])\s+(?=[A-ZÆØÅ0-9])/', $lines[0] );
-											if ( is_array( $sentences ) && count( $sentences ) > 1 ) {
-												$lines = array_filter( array_map( 'trim', $sentences ) );
-											}
-										}
-										?>
-										<ol class="gear-engine-program__m3-steps">
-											<?php foreach ( array_values( $lines ) as $step_idx => $line ) : ?>
-												<?php $clean_line = preg_replace( '/^[-*•\d\.]+\s*/', '', $line ); ?>
-												<li class="gear-engine-program__m3-step">
-													<span class="gear-engine-program__m3-step-num"><?php echo esc_html( (string) ( $step_idx + 1 ) ); ?></span>
-													<span class="gear-engine-program__m3-step-text"><?php echo esc_html( $clean_line ); ?></span>
-												</li>
-											<?php endforeach; ?>
-										</ol>
-									</div>
-								</div>
-
-								<!-- Equipment Recommendation Box -->
-								<?php
-								$non_bodyweight_gear = array();
-								if ( ! empty( $exercise['equipment_details'] ) && is_array( $exercise['equipment_details'] ) ) {
-									foreach ( $exercise['equipment_details'] as $gear_item ) {
-										if ( empty( $gear_item['is_bodyweight'] ) ) {
-											$non_bodyweight_gear[] = $gear_item;
-										}
-									}
-								}
-								?>
-								<?php if ( ! empty( $non_bodyweight_gear ) ) : ?>
-									<div class="gear-engine-program__gear-section">
-										<?php foreach ( $non_bodyweight_gear as $gear ) : ?>
-											<div class="gear-engine-program__gear-item">
-												<div class="gear-engine-program__gear-details">
-													<div class="gear-engine-program__gear-header">
-														<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="var(--ge-icon-stroke, 1.75px)" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg>
-														<strong><?php echo esc_html( $gear['title'] ); ?></strong>
-													</div>
-													<?php if ( ! empty( $gear['free_alt'] ) ) : ?>
-														<p class="gear-engine-program__gear-free">
-															<span class="gear-engine-program__gear-free-label"><?php esc_html_e( 'Gratis hjemme:', 'gear-engine' ); ?></span>
-															<?php echo esc_html( $gear['free_alt'] ); ?>
-														</p>
-													<?php endif; ?>
-												</div>
-												<?php if ( ! empty( $gear['picker_url'] ) ) : ?>
-													<div class="gear-engine-program__gear-action gear-engine-program__noprint">
-														<a href="<?php echo esc_url( $gear['picker_url'] ); ?>" class="gear-engine-program__gear-btn" target="_blank" rel="noopener">
-															<span><?php echo esc_html( ! empty( $gear['picker_label'] ) ? $gear['picker_label'] : __( 'Se veileder', 'gear-engine' ) ); ?></span>
-															<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-														</a>
-													</div>
-												<?php endif; ?>
-											</div>
-										<?php endforeach; ?>
+								<!-- Step-by-Step Instructions -->
+								<?php $steps = Gear_Engine_Protocol_Viewer::parse_instruction_steps( $exercise ); ?>
+								<?php if ( ! empty( $steps ) ) : ?>
+									<div class="gear-engine-program__instructions-card">
+										<h4 class="gear-engine-program__instructions-title"><?php esc_html_e( 'Slik gjør du', 'gear-engine' ); ?></h4>
+										<div class="gear-engine-program__instructions-body">
+											<ol class="gear-engine-program__m3-steps">
+												<?php foreach ( $steps as $step_idx => $step_text ) : ?>
+													<li class="gear-engine-program__m3-step">
+														<span class="gear-engine-program__m3-step-num"><?php echo esc_html( (string) ( $step_idx + 1 ) ); ?></span>
+														<span class="gear-engine-program__m3-step-text"><?php echo esc_html( $step_text ); ?></span>
+													</li>
+												<?php endforeach; ?>
+											</ol>
+										</div>
 									</div>
 								<?php endif; ?>
 
@@ -252,27 +212,28 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 					<div class="gear-engine-program__stepper-nav gear-engine-program__noprint">
 						<div class="gear-engine-program__stepper-nav-inner">
 							<button type="button" class="gear-engine-program__nav-btn gear-engine-program__nav-btn--prev" data-nav="prev" disabled aria-label="<?php esc_attr_e( 'Forrige øvelse', 'gear-engine' ); ?>">
-								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+								<span class="gear-engine-program__nav-prev-label"><?php esc_html_e( 'Forrige', 'gear-engine' ); ?></span>
 							</button>
 							<button type="button" class="gear-engine-program__nav-btn gear-engine-program__nav-btn--next" data-nav="next">
 								<span><?php esc_html_e( 'Neste', 'gear-engine' ); ?></span>
-								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
 							</button>
 							<button type="button" class="gear-engine-program__nav-btn gear-engine-program__nav-btn--finish" data-nav="finish" style="display: none;">
-								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
 								<span><?php esc_html_e( 'Fullfør økten', 'gear-engine' ); ?></span>
 							</button>
 						</div>
 					</div>
 
-					<!-- Workout Completion Celebration Screen -->
+					<!-- Workout Completion Screen -->
 					<div class="gear-engine-program__completion-card" style="display: none;">
 						<div class="gear-engine-program__completion-circle">
-							<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#00A878" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+							<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
 						</div>
-						<h3 class="gear-engine-program__completion-title"><?php esc_html_e( 'Flott gjennomført!', 'gear-engine' ); ?></h3>
+						<h3 class="gear-engine-program__completion-title"><?php esc_html_e( 'Økten er fullført', 'gear-engine' ); ?></h3>
 						<p class="gear-engine-program__completion-desc">
-							<?php esc_html_e( 'Du har fullført alle øvelsene i denne økten. God rehabilitering bygger på jevn belastning over tid.', 'gear-engine' ); ?>
+							<?php esc_html_e( 'Du har gått gjennom alle øvelsene i denne fasen.', 'gear-engine' ); ?>
 						</p>
 						<div class="gear-engine-program__completion-actions">
 							<button type="button" class="gear-engine-program__btn gear-engine-program__btn--secondary" data-action="restart-workout">
@@ -285,6 +246,9 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
 								</button>
 							<?php endif; ?>
+							<button type="button" class="gear-engine-program__btn gear-engine-program__btn--secondary" data-action="show-list">
+								<span><?php esc_html_e( 'Se full oversikt', 'gear-engine' ); ?></span>
+							</button>
 						</div>
 					</div>
 
@@ -303,7 +267,6 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 				<div class="gear-engine-program__phase-header">
 					<?php if ( '' !== $group['name'] ) : ?>
 						<div class="gear-engine-program__phase-pill">
-							<span class="gear-engine-program__phase-pill-indicator"></span>
 							<h3 class="gear-engine-program__phase-title"><?php echo esc_html( $group['name'] ); ?></h3>
 						</div>
 					<?php endif; ?>
@@ -330,7 +293,6 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 										<?php if ( ! empty( $exercise['equipment'] ) && is_array( $exercise['equipment'] ) ) : ?>
 											<?php foreach ( $exercise['equipment'] as $item ) : ?>
 												<span class="gear-engine-program__equip-pill">
-													<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="var(--ge-icon-stroke, 1.75px)" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg>
 													<?php echo esc_html( $item ); ?>
 												</span>
 											<?php endforeach; ?>
@@ -345,50 +307,17 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 								</div>
 							</div>
 
-							<div class="gear-engine-program__exercise-body">
-								<?php if ( '' !== $exercise['description'] ) : ?>
-									<p><?php echo esc_html( $exercise['description'] ); ?></p>
-								<?php elseif ( '' !== $exercise['summary'] ) : ?>
-									<p><?php echo esc_html( $exercise['summary'] ); ?></p>
-								<?php endif; ?>
-							</div>
-
-							<?php
-							$non_bodyweight_gear = array();
-							if ( ! empty( $exercise['equipment_details'] ) && is_array( $exercise['equipment_details'] ) ) {
-								foreach ( $exercise['equipment_details'] as $gear_item ) {
-									if ( empty( $gear_item['is_bodyweight'] ) ) {
-										$non_bodyweight_gear[] = $gear_item;
-									}
-								}
-							}
-							?>
-							<?php if ( ! empty( $non_bodyweight_gear ) ) : ?>
-								<div class="gear-engine-program__gear-section">
-									<?php foreach ( $non_bodyweight_gear as $gear ) : ?>
-										<div class="gear-engine-program__gear-item">
-											<div class="gear-engine-program__gear-details">
-												<div class="gear-engine-program__gear-header">
-													<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="var(--ge-icon-stroke, 1.75px)" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg>
-													<strong><?php echo esc_html( $gear['title'] ); ?></strong>
-												</div>
-												<?php if ( ! empty( $gear['free_alt'] ) ) : ?>
-													<p class="gear-engine-program__gear-free">
-														<span class="gear-engine-program__gear-free-label"><?php esc_html_e( 'Gratis hjemme:', 'gear-engine' ); ?></span>
-														<?php echo esc_html( $gear['free_alt'] ); ?>
-													</p>
-												<?php endif; ?>
-											</div>
-											<?php if ( ! empty( $gear['picker_url'] ) ) : ?>
-												<div class="gear-engine-program__gear-action gear-engine-program__noprint">
-													<a href="<?php echo esc_url( $gear['picker_url'] ); ?>" class="gear-engine-program__gear-btn" target="_blank" rel="noopener">
-														<span><?php echo esc_html( ! empty( $gear['picker_label'] ) ? $gear['picker_label'] : __( 'Se veileder', 'gear-engine' ) ); ?></span>
-														<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-													</a>
-												</div>
-											<?php endif; ?>
-										</div>
-									<?php endforeach; ?>
+							<?php $list_steps = Gear_Engine_Protocol_Viewer::parse_instruction_steps( $exercise ); ?>
+							<?php if ( ! empty( $list_steps ) ) : ?>
+								<div class="gear-engine-program__exercise-body">
+									<ol class="gear-engine-program__m3-steps">
+										<?php foreach ( $list_steps as $step_idx => $step_text ) : ?>
+											<li class="gear-engine-program__m3-step">
+												<span class="gear-engine-program__m3-step-num"><?php echo esc_html( (string) ( $step_idx + 1 ) ); ?></span>
+												<span class="gear-engine-program__m3-step-text"><?php echo esc_html( $step_text ); ?></span>
+											</li>
+										<?php endforeach; ?>
+									</ol>
 								</div>
 							<?php endif; ?>
 
@@ -414,21 +343,47 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 		<?php endforeach; ?>
 	</div>
 
+	<?php $program_equipment = Gear_Engine_Protocol_Viewer::collect_program_equipment( $groups ); ?>
+	<?php if ( ! empty( $program_equipment ) ) : ?>
+		<aside class="gear-engine-program__gear-section" aria-label="<?php esc_attr_e( 'Utstyr i dette programmet', 'gear-engine' ); ?>">
+			<h3 class="gear-engine-program__gear-heading"><?php esc_html_e( 'Utstyr i dette programmet', 'gear-engine' ); ?></h3>
+			<ul class="gear-engine-program__gear-list">
+				<?php foreach ( $program_equipment as $gear ) : ?>
+					<li class="gear-engine-program__gear-item">
+						<div class="gear-engine-program__gear-details">
+							<strong class="gear-engine-program__gear-title"><?php echo esc_html( $gear['title'] ); ?></strong>
+							<?php if ( ! empty( $gear['free_alt'] ) ) : ?>
+								<p class="gear-engine-program__gear-free">
+									<span class="gear-engine-program__gear-free-label"><?php esc_html_e( 'Gratis alternativ:', 'gear-engine' ); ?></span>
+									<?php echo esc_html( $gear['free_alt'] ); ?>
+								</p>
+							<?php endif; ?>
+						</div>
+						<?php if ( ! empty( $gear['picker_url'] ) ) : ?>
+							<div class="gear-engine-program__gear-action gear-engine-program__noprint">
+								<a href="<?php echo esc_url( $gear['picker_url'] ); ?>" class="gear-engine-program__gear-btn" target="_blank" rel="noopener">
+									<span><?php echo esc_html( ! empty( $gear['picker_label'] ) ? $gear['picker_label'] : __( 'Se veileder', 'gear-engine' ) ); ?></span>
+									<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+								</a>
+							</div>
+						<?php endif; ?>
+					</li>
+				<?php endforeach; ?>
+			</ul>
+		</aside>
+	<?php endif; ?>
+
 	<div class="gear-engine-program__disclaimer">
 		<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="var(--ge-icon-stroke, 1.75px)" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8.5" r="0.75" fill="currentColor"/></svg>
 		<p><?php esc_html_e( 'Programmet er generell veiledning og erstatter ikke undersøkelse av helsepersonell. Stopp og kontakt lege ved økende smerter eller nye symptomer.', 'gear-engine' ); ?></p>
 	</div>
 
-	<div class="gear-engine-program__actions gear-engine-program__noprint">
-		<button type="button" class="gear-engine-program__btn gear-engine-program__btn--secondary" data-action="print">
-			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="var(--ge-icon-stroke, 1.75px)" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6m-12 9H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2m-12-4h12v7H6z"/></svg>
-			<span><?php esc_html_e( 'Skriv ut', 'gear-engine' ); ?></span>
-		</button>
-		<?php if ( ! empty( $change_url ) ) : ?>
+	<?php if ( ! empty( $change_url ) ) : ?>
+		<div class="gear-engine-program__actions gear-engine-program__noprint">
 			<a class="gear-engine-program__btn gear-engine-program__btn--secondary" href="<?php echo esc_url( $change_url ); ?>">
 				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="var(--ge-icon-stroke, 1.75px)" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
 				<span><?php esc_html_e( 'Endre svar', 'gear-engine' ); ?></span>
 			</a>
-		<?php endif; ?>
-	</div>
+		</div>
+	<?php endif; ?>
 </div>
