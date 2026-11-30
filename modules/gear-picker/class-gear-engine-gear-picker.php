@@ -937,6 +937,18 @@ class Gear_Engine_Gear_Picker {
 				'available'     => in_array( 'knestotte', $available_types, true ),
 			),
 			array(
+				'slug'          => 'ankelstotte',
+				'category'      => 'rehab',
+				'category_name' => __( 'Rehab og Helse', 'gear-engine' ),
+				'title'         => __( 'Ankelstøtte og Ankelbandasje', 'gear-engine' ),
+				'desc'          => __( 'Skiller mellom elastisk kompresjon, strapstøtte og halvstive skinner.', 'gear-engine' ),
+				'badge'         => __( 'Leddstøtte', 'gear-engine' ),
+				'time'          => __( '1 min test', 'gear-engine' ),
+				'image'         => '',
+				'icon'          => 'shield',
+				'available'     => in_array( 'ankelstotte', $available_types, true ),
+			),
+			array(
 				'slug'          => 'skaansom-kondisjon',
 				'category'      => 'rehab',
 				'category_name' => __( 'Rehab og Helse', 'gear-engine' ),

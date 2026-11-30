@@ -13,6 +13,9 @@
 			"holdningsvest",
 			"ankelstøtte",
 			"ankelbandasje",
+			"håndleddsstøtte",
+			"albuestøtte",
+			"skulderstøtte",
 			"balansepute",
 			"balansebrett",
 			"pedaltrener",
@@ -27,6 +30,8 @@
 			"varmepute",
 			"treningsstrikk",
 			"minibands",
+			"kompresjon",
+			"kompressjon",
 			"ortose"
 		],
 		"include_category": [
@@ -59,7 +64,7 @@
 			"manualer 40kg"
 		],
 		"exclude_patterns": [
-			"/(reim|stropp|lader|adapter|kabel|koffert|veske)\\s+(til|for)\\b/iu"
+			"/(?:^|[^\\p{L}])\\s*(reim|stropp|lader|adapter|kabel|koffert|veske)\\s+(til|for)\\b/iu"
 		],
 		"min_price": 99
 	},
@@ -69,6 +74,7 @@
 			"min": 40,
 			"max": 250,
 			"patterns": [
+				"/(?:brukervekt|maks\\s*vekt|personvekt|maksimal\\s*vekt|tåler|belaster)[:\\s]*opp\\s*til[^0-9]{0,15}?(\\d{2,3})\\s*kg/iu",
 				"/(?:brukervekt|maks\\s*vekt|personvekt|maksimal\\s*vekt|tåler)[^0-9]{0,25}?(\\d{2,3})\\s*kg/iu"
 			],
 			"estimate": [
@@ -90,10 +96,14 @@
 				"ryggbelte",
 				"ankelstøtte",
 				"ankelbandasje",
+				"håndleddsstøtte",
+				"albuestøtte",
+				"skulderstøtte",
 				"leddstøtte",
 				"støttebandasje",
 				"ortose",
-				"kompresjon"
+				"kompresjon",
+				"kompressjon"
 			]
 		},
 		"pedal": {
@@ -138,6 +148,20 @@
 				"myk såle"
 			]
 		},
+		"heat_cold": {
+			"type": "flag",
+			"keywords": [
+				"kuldepakning",
+				"ispose",
+				"varmepute",
+				"varmekilde",
+				"kjøle",
+				"kulde",
+				"cold pack",
+				"hot pack",
+				"gelé"
+			]
+		},
 		"area_knee": {
 			"type": "flag",
 			"keywords": [
@@ -145,7 +169,8 @@
 				"kneledd",
 				"patella",
 				"menisk",
-				"kneartrose"
+				"kneartrose",
+				"korsbånd"
 			]
 		},
 		"area_back": {
@@ -154,19 +179,21 @@
 				"rygg",
 				"korsrygg",
 				"lumbal",
-				"ryggvirvel",
-				"holdning"
+				"holdning",
+				"setepute"
 			]
 		},
 		"area_ankle": {
 			"type": "flag",
 			"keywords": [
 				"ankel",
-				"fot",
-				"hæl",
-				"plantar",
 				"overtråkk",
-				"akilles"
+				"hæl",
+				"akilles",
+				"plantar",
+				"fotbue",
+				"fotsåle",
+				"føtter"
 			]
 		}
 	},
@@ -188,8 +215,8 @@
 			"text": "Egenbehandling"
 		},
 		{
-			"field": "cushion",
-			"text": "Demping & Avlastning"
+			"field": "heat_cold",
+			"text": "Varme & Kulde"
 		},
 		{
 			"field": "area_knee",
@@ -207,11 +234,11 @@
 	"limit": 4,
 	"intro": {
 		"eyebrow": "Rehab & Hjelpemidler",
-		"title": "Finn riktig utstyr for dine ledd og smerter.",
-		"desc": "Svar på noen enkle spørsmål om hvor du har plager og hva slags hjelp du trenger, så finner vi de best tilpassede hjelpemidlene for deg.",
+		"title": "Finn riktig hjelpemiddel for din plage.",
+		"desc": "Fortell hva du trenger hjelp til, hvor i kroppen og når plagene melder seg — så plukker vi hjelpemidlene som faktisk treffer behovet ditt.",
 		"benefits": [
-			"Sorterer etter kroppsdel og type støtte",
-			"Fokuserer på leddvennlig avlastning og trygghet",
+			"Kroppsdelen din styrer hvilke produkter som vises",
+			"Vekt og budsjett filtrerer bort det som ikke passer",
 			"Viser dagspriser og tilgjengelige modeller"
 		],
 		"start": "Finn riktig hjelpemiddel"
@@ -220,12 +247,13 @@
 		{
 			"id": "goal",
 			"type": "choice",
-			"title": "Hva slags hjelpemiddel eller løsning leter du etter?",
+			"title": "Hva slags hjelp leter du etter?",
 			"options": [
 				{
 					"val": "support",
-					"title": "Leddavlastning & Støttebandasje",
-					"desc": "Støtte for kne, rygg eller ankel ved artrose, overtråkk eller belastningssmerter.",
+					"title": "Støtte og avlastning for et bestemt ledd",
+					"desc": "Støttebandasje eller ortose for kne, rygg, ankel, håndledd eller skulder.",
+					"icon": "shield",
 					"require": [
 						{
 							"field": "support",
@@ -236,32 +264,45 @@
 				},
 				{
 					"val": "movement",
-					"title": "Skånsom sirkulasjon & Sittende mosjon",
-					"desc": "Pedaltrener eller lette apparater for å smøre leddene uten fallrisiko eller støt.",
+					"title": "Sittende mosjon og sirkulasjon",
+					"desc": "Pedaltrener foran TV-en eller sofaen — bevegelse uten støt og fallrisiko.",
+					"icon": "activity",
 					"require": [
 						{
 							"field": "pedal",
 							"op": "is",
 							"value": true
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"ref": "w"
 						}
 					]
 				},
 				{
 					"val": "balance",
-					"title": "Balanse & Koordinasjon",
-					"desc": "Balansepute eller brett for å trene opp dype støttemuskler og stabilitet.",
+					"title": "Balanse, koordinasjon og fallforebygging",
+					"desc": "Balansepute eller brett som trener opp dype stabiliserende muskler.",
+					"icon": "target",
 					"require": [
 						{
 							"field": "balance",
 							"op": "is",
 							"value": true
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"ref": "w"
 						}
 					]
 				},
 				{
 					"val": "massage",
-					"title": "Muskelavspenning & Massasje",
-					"desc": "Massasjepistol, triggerball eller skumrulle for å løse opp stive muskler.",
+					"title": "Løsne opp og behandle egne muskler",
+					"desc": "Massasjepistol, triggerball eller skumrulle for stive og ømte partier.",
+					"icon": "flame",
 					"require": [
 						{
 							"field": "massage",
@@ -272,8 +313,8 @@
 				},
 				{
 					"val": "any",
-					"title": "Åpen for flere typer",
-					"desc": "Vis meg de beste hjelpemidlene uavhengig av type."
+					"title": "Usikker — vis det beste samlet",
+					"desc": "Vi rangerer tvers av alle hjelpemiddeltyper etter svarene dine."
 				}
 			]
 		},
@@ -285,44 +326,166 @@
 				{
 					"val": "knee",
 					"title": "Kne",
-					"desc": "Plager rundt kneskål, menisk, artrose eller leddbånd."
+					"desc": "Kneskål, menisk, artrose eller korsbånd.",
+					"require": [
+						{
+							"field": "area_knee",
+							"op": "is",
+							"value": true,
+							"if": {
+								"step": "goal",
+								"op": "is",
+								"value": "support"
+							}
+						}
+					],
+					"bonus": [
+						{
+							"field": "area_knee",
+							"op": "is",
+							"value": true,
+							"points": 10
+						}
+					]
 				},
 				{
 					"val": "back",
 					"title": "Korsrygg / Rygg",
-					"desc": "Stivhet, hekseskudd eller støtte ved sitting og løft."
+					"desc": "Stivhet, hekseskudd eller behov for støtte ved sitting og løft.",
+					"require": [
+						{
+							"field": "area_back",
+							"op": "is",
+							"value": true,
+							"if": {
+								"step": "goal",
+								"op": "is",
+								"value": "support"
+							}
+						}
+					],
+					"bonus": [
+						{
+							"field": "area_back",
+							"op": "is",
+							"value": true,
+							"points": 10
+						}
+					]
 				},
 				{
 					"val": "ankle",
 					"title": "Ankel / Fot",
-					"desc": "Overtråkk, leddbånd, plantar fascitt eller hælsmerter."
+					"desc": "Overtråkk, leddbånd, plantar fascitt eller hælsmerter.",
+					"require": [
+						{
+							"field": "area_ankle",
+							"op": "is",
+							"value": true,
+							"if": {
+								"step": "goal",
+								"op": "is",
+								"value": "support"
+							}
+						}
+					],
+					"bonus": [
+						{
+							"field": "area_ankle",
+							"op": "is",
+							"value": true,
+							"points": 10
+						}
+					]
 				},
 				{
 					"val": "general",
 					"title": "Generelt / Hele kroppen",
-					"desc": "Allsidig egentrening eller sirkulasjon for hele kroppen."
+					"desc": "Allsidig trening, sirkulasjon eller egenbehandling.",
+					"bonus": [
+						{
+							"field": "pedal",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "massage",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "balance",
+							"op": "is",
+							"value": true,
+							"points": 4
+						}
+					]
 				}
 			]
 		},
 		{
 			"id": "situation",
 			"type": "choice",
-			"title": "Når oppstår plagene eller behovet mest?",
+			"title": "Når merker du behovet mest?",
 			"options": [
 				{
 					"val": "daily",
-					"title": "I hverdagen (gange, stå, sitte på jobb)",
-					"desc": "Trenger diskret støtte eller avlastning gjennom dagen."
+					"title": "I hverdagen — gåing, ståing, sitting",
+					"desc": "Trenger diskret støtte eller avlastning gjennom dagen.",
+					"bonus": [
+						{
+							"field": "support",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "cushion",
+							"op": "is",
+							"value": true,
+							"points": 3
+						}
+					]
 				},
 				{
 					"val": "activity",
-					"title": "Under trening, løping eller tyngre belastning",
-					"desc": "Trenger ekstra stabilitet og beskyttelse ved aktivitet."
+					"title": "Under trening og tyngre belastning",
+					"desc": "Trenger ekstra stabilitet og beskyttelse i aktivitet.",
+					"bonus": [
+						{
+							"field": "support",
+							"op": "is",
+							"value": true,
+							"points": 6
+						}
+					]
 				},
 				{
 					"val": "rest",
-					"title": "I hvile og restitusjon etter aktivitet",
-					"desc": "Fokus på massasje, sirkulasjon og smertelindring."
+					"title": "I hvile og restitusjon",
+					"desc": "Fokus på massasje, varme/kulde og smertelindring etter belastning.",
+					"bonus": [
+						{
+							"field": "massage",
+							"op": "is",
+							"value": true,
+							"points": 6
+						},
+						{
+							"field": "heat_cold",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "pedal",
+							"op": "is",
+							"value": true,
+							"points": 3
+						}
+					]
 				}
 			]
 		},
@@ -330,18 +493,13 @@
 			"id": "w",
 			"type": "slider",
 			"title": "Hva er din omtrentlige vekt?",
+			"subtitle": "Brukes kun der maks belastning er viktig — pedaltrenere og balanseputer.",
 			"min": 50,
 			"max": 180,
 			"step": 5,
 			"default": 80,
 			"unit": "kg",
-			"rules": [
-				{
-					"field": "weight",
-					"op": "gte",
-					"ref": "w"
-				}
-			]
+			"rules": []
 		},
 		{
 			"id": "b",
@@ -375,7 +533,7 @@
 		"fallback_score": 65,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 5
 		},
 		"margins": [
 			{
@@ -390,8 +548,95 @@
 		"min_offer_discount": 5
 	},
 	"notes": {
-		"best_match": "Vår toppanbefaling tilpasset ditt ledd og dine behov. Skånsom og dokumentert løsning.",
+		"best_match": "Vår toppanbefaling basert på hva du trenger hjelp til, hvor i kroppen og når plagene melder seg.",
+		"best_match_rules": [
+			{
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "support"
+						},
+						{
+							"step": "area",
+							"op": "is",
+							"value": "knee"
+						}
+					]
+				},
+				"text": "Anbefales fordi støtte rundt kneleddet avlaster sliteflater og gir trygghet ved gange og belastning."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "support"
+						},
+						{
+							"step": "area",
+							"op": "is",
+							"value": "back"
+						}
+					]
+				},
+				"text": "Anbefales fordi korsryggstøtten avlaster diskene og holder holdningen stabil gjennom sitting og løft."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "support"
+						},
+						{
+							"step": "area",
+							"op": "is",
+							"value": "ankle"
+						}
+					]
+				},
+				"text": "Anbefales fordi ankelstøtten sikrer leddbåndene etter overtråkk og forebygger nye vridninger."
+			},
+			{
+				"when": {
+					"step": "goal",
+					"op": "is",
+					"value": "movement"
+				},
+				"text": "Anbefales fordi sittende pedaltrening smører leddene og holder i gang sirkulasjonen helt uten støt og fallrisiko."
+			},
+			{
+				"when": {
+					"step": "goal",
+					"op": "is",
+					"value": "balance"
+				},
+				"text": "Anbefales fordi balansetrening aktiverer de dype stabiliserende musklene og styrker leddsansen din."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "massage"
+						},
+						{
+							"step": "situation",
+							"op": "is",
+							"value": "rest"
+						}
+					]
+				},
+				"text": "Anbefales fordi egenbehandling med massasje og varme/kulde løser opp stive muskler og demper smerter i hvile."
+			}
+		],
 		"best_offer": "Et svært godt tilbud på et anerkjent hjelpemiddel akkurat nå.",
+		"fallback_notice": "Budsjettet eller kroppvekten din var utenfor det som matchet behovet ditt presist. Vi viser nærliggende alternativer — sjekk produktets maks belastning før kjøp.",
 		"pool": [
 			{
 				"when": {
@@ -399,7 +644,7 @@
 					"op": "is",
 					"value": true
 				},
-				"text": "Gir målrettet støtte og avlastning for leddet ved bevegelse og belastning."
+				"text": "Målrettet støtte og avlastning for leddet ved bevegelse og belastning."
 			},
 			{
 				"when": {
@@ -407,7 +652,7 @@
 					"op": "is",
 					"value": true
 				},
-				"text": "Tillater leddvennlig sirkulasjonstrening sittende i godstolen uten støt."
+				"text": "Leddvennlig sirkulasjonstrening sittende, uten støt."
 			},
 			{
 				"when": {
@@ -415,7 +660,7 @@
 					"op": "is",
 					"value": true
 				},
-				"text": "Trener opp dype støttemuskler og leddsans for bedre balanse og trygghet."
+				"text": "Trener dype stabiliserende muskler og leddsans for bedre balanse."
 			},
 			{
 				"when": {
@@ -427,11 +672,19 @@
 			},
 			{
 				"when": {
+					"field": "heat_cold",
+					"op": "is",
+					"value": true
+				},
+				"text": "Varme og kulde demper smerter og støtter restitusjonen."
+			},
+			{
+				"when": {
 					"field": "area_knee",
 					"op": "is",
 					"value": true
 				},
-				"text": "Spesielt godt egnet for avlastning og stabilitet rundt kneleddet."
+				"text": "Godt egnet for avlastning og stabilitet rundt kneleddet."
 			},
 			{
 				"when": {
@@ -439,7 +692,7 @@
 					"op": "is",
 					"value": true
 				},
-				"text": "Utviklet for å gi optimal støtte og holdning for korsryggen."
+				"text": "Støtter korsrygg og holdning ved sitting, ståing og løft."
 			},
 			{
 				"when": {
@@ -447,55 +700,16 @@
 					"op": "is",
 					"value": true
 				},
-				"text": "Gir god leddbåndsstøtte og stabilitet for ankel og fotbue."
+				"text": "Leddbandstøtte og stabilitet for ankel og fotbue."
 			}
 		],
 		"generic": [
-			"Et utmerket alternativ som gir deg skikkelig valuta for pengene.",
 			"Et solid og ergonomisk hjelpemiddel tilpasset hjemmebruk.",
-			"Et meget sterkt valg som matcher dine viktigste kriterier."
+			"God balanse mellom komfort, støtte og pris.",
+			"Egnet for både opptrening og gradvis tilbakegang til aktivitet."
 		]
 	},
-	"presets": [
-		{
-			"key": "knee_support",
-			"label": "Kneleddsavlastning & Artrose",
-			"icon": "shield",
-			"lead": "Støttebandasje og avlastning for såre knær ved gange og aktivitet.",
-			"badge": "Mest etterspurt",
-			"answers": {
-				"goal": "support",
-				"area": "knee",
-				"w": 80,
-				"b": 1200
-			}
-		},
-		{
-			"key": "circulation",
-			"label": "Sittende sirkulasjonstrener",
-			"icon": "activity",
-			"lead": "Skånsom pedaltrener foran stol eller sofa for stive ledd.",
-			"badge": "Leddvennlig",
-			"answers": {
-				"goal": "movement",
-				"area": "general",
-				"w": 80,
-				"b": 2000
-			}
-		},
-		{
-			"key": "balance",
-			"label": "Balanse & Fallforebygging",
-			"icon": "target",
-			"lead": "Balansepute og koordinasjon for stabilitet i ankler og ben.",
-			"badge": "Opptrening",
-			"answers": {
-				"goal": "balance",
-				"area": "ankle",
-				"w": 75,
-				"b": 800
-			}
-		}
-	]
+	"presets": {
+		"from": "goal"
+	}
 }
-

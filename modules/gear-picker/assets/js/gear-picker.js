@@ -87,8 +87,25 @@
 		check:    '<path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>'
 	};
 
-	function tileMeta( pr ) {
-		var key = ( pr && pr.key ) || '';
+	function resolvePresets( config ) {
+		var presets = config.presets;
+		if ( Array.isArray( presets ) ) {
+			return presets;
+		}
+		if ( presets && presets.from ) {
+			var step = ( config.steps || [] ).filter( function ( s ) { return s.id === presets.from; } )[ 0 ];
+			if ( step && Array.isArray( step.options ) ) {
+				return step.options.map( function ( o ) {
+					var answers = {};
+					answers[ step.id ] = o.val;
+					return { key: o.val, label: o.title, lead: o.desc, icon: o.icon || presets.icon || 'check', answers: answers };
+				} );
+			}
+		}
+		return [];
+	}
+
+	function tileMeta( pr ) {		var key = ( pr && pr.key ) || '';
 		var icon = ( pr && pr.icon ) || '';
 		var byKey = {
 			compact:      { icon: 'compact', tone: 'blue' },
@@ -318,9 +335,10 @@
 		var filters = Scoring.defaults( config );
 
 		// Dynamic presets mapping from config with fallback
+		var PRESET_LIST = resolvePresets( config );
 		var PRESETS = {};
-		if ( Array.isArray( config.presets ) && config.presets.length ) {
-			config.presets.forEach( function ( p ) {
+		if ( PRESET_LIST.length ) {
+			PRESET_LIST.forEach( function ( p ) {
 				PRESETS[ p.key ] = p.filters || p.answers || {};
 			} );
 		} else {
@@ -564,11 +582,12 @@
 				'</div>' +
 			'</header>';
 
-			if ( config.presets && config.presets.length ) {
+			var introPresets = resolvePresets( config );
+			if ( introPresets.length ) {
 				h += '<div class="sec-head"><div><h3 class="title-l">Velg etter bruksområde</h3>' +
 					'<p class="sec-sub">Hopp rett til anbefalinger som passer ditt behov.</p></div></div>' +
 					'<div class="tiles">';
-				config.presets.forEach( function ( pr ) {
+				introPresets.forEach( function ( pr ) {
 					var meta = tileMeta( pr );
 					var presetFilters = Object.assign( {}, Scoring.defaults( config ), pr.filters || pr.answers || {} );
 					var ranked = items.length ? Scoring.rank( config, items, presetFilters ) : null;

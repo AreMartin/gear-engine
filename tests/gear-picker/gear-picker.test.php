@@ -416,4 +416,45 @@ t( 'knee match: knebeskytter protection stays out of scope', 'other_type' === Ge
 t( 'knee presets: acl budget reaches premium hinged braces', 3500 === $knee_config['presets'][0]['answers']['b'] );
 t( 'knee presets: moderate budget covers Regin Stays tier', 1500 === $knee_config['presets'][1]['answers']['b'] );
 
+// Rehab guide: precise area/heat vocabulary and dynamic preset source.
+$rehab_config = Gear_Engine_Gear_Picker::get_config( 'rehab-guide' );
+$rehab = static function ( string $text ): array {
+	$read = Gear_Engine_Gear_Picker::extract_specs( $text, Gear_Engine_Gear_Picker::get_config( 'rehab-guide' )['specs'], 500 );
+	return $read['specs'];
+};
+t( 'rehab: fotball does not trigger ankle area', false === $rehab( 'Massasjeball for fotballspillere' )['area_ankle'] );
+t( 'rehab: fotbue triggers ankle area', true === $rehab( 'Støtte for fotbue og hæl' )['area_ankle'] );
+t( 'rehab: heat and cold products flagged', true === $rehab( 'Kuldepakning og varmepute for akutte skader' )['heat_cold'] );
+t( 'rehab: wrist brace counts as support', true === $rehab( 'Håndleddsstøtte med borrelås' )['support'] );
+t( 'rehab: compression stocking qualifies', '' === Gear_Engine_Gear_Picker::match_reason( 'Kompresjonsstrømper mot embolisme', array(), $rehab_config['match'] ) );
+t( 'rehab: presets generated dynamically from goal step', is_array( $rehab_config['presets'] ) && 'goal' === $rehab_config['presets']['from'] );
+t( 'rehab: weight slider has no global hard rule', array() === $rehab_config['steps'][3]['rules'] );
+
+// Ankle support: tier vocabulary built from real bandasjeshop feed texts.
+$ankle_config = Gear_Engine_Gear_Picker::get_config( 'ankelstotte' );
+$ankle = static function ( string $text ): array {
+	$read = Gear_Engine_Gear_Picker::extract_specs( $text, Gear_Engine_Gear_Picker::get_config( 'ankelstotte' )['specs'], 500 );
+	return $read['specs'];
+};
+$ankle_sleeve = $ankle( 'Kombinasjon av elastiske og uelastiske materialer for optimal støtte' );
+t( 'ankle: plain elastisk still counts as sleeve', true === $ankle_sleeve['sleeve'] );
+$ankle_unelastisk = $ankle( 'Det smarte justeringssystemet med to uelastiske velurstrimler som strammes med spenner' );
+t( 'ankle: uelastisk does not trigger sleeve', false === $ankle_unelastisk['sleeve'] );
+$ankle_care = $ankle( 'Du kan enkelt holde bandasjen ren ved å vaske den i maskin på 40 grader – husk å feste alle stroppene for å ivareta borrelåsen. Den er ultratynn og elastisk.' );
+t( 'ankle: strap mention only in care text does not trigger straps', false === $ankle_care['straps'] );
+t( 'ankle: sleeve still detected alongside care text', true === $ankle_care['sleeve'] );
+$ankle_shell = $ankle( 'Ankelskinne med to anatomisk formede plastkomponenter og minneskum som immobiliserer foten' );
+t( 'ankle: plastic shell components trigger shell', true === $ankle_shell['shell'] );
+$ankle_stays = $ankle( 'Zamst ankelstøtte med innsydde skinner og tre-veis borrelåsstroppsystem' );
+t( 'ankle: sewn-in stays are not a rigid shell', false === $ankle_stays['shell'] );
+t( 'ankle: strap system detected', true === $ankle_stays['straps'] );
+$ankle_inv = $ankle( 'Støtten begrenser inversjon og eversjon og hindrer at leddbåndene rives over' );
+t( 'ankle: inversion control detected', true === $ankle_inv['inversion'] );
+t( 'ankle match: ankelskinne qualifies', '' === Gear_Engine_Gear_Picker::match_reason( 'Ankelskinne | 50S8 - S', array(), $ankle_config['match'] ) );
+t( 'ankle match: kids bandage excluded', 'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Ankelbandasje for barn | 284TK', array(), $ankle_config['match'] ) );
+t( 'ankle match: training strap accessory excluded', 'other_type' === Gear_Engine_Gear_Picker::match_reason( 'Ankelstropp for treningsbånd', array(), $ankle_config['match'] ) );
+t( 'ankle match: insoles stay out of scope', 'other_type' === Gear_Engine_Gear_Picker::match_reason( 'Støtabsorberende såler for hele foten | CNS - 44-45', array(), $ankle_config['match'] ) );
+t( 'ankle: presets generated dynamically from problem step', is_array( $ankle_config['presets'] ) && 'problem' === $ankle_config['presets']['from'] );
+t( 'ankle: budget slider reaches premium shell tier', 3500 === $ankle_config['steps'][3]['max'] );
+
 exit( $failures ? 1 : 0 );

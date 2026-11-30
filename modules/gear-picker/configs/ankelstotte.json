@@ -1,0 +1,682 @@
+{
+	"id": "ankelstotte",
+	"label": "Ankelstøtte og Ankelbandasje",
+	"match": {
+		"include": [
+			"ankelstøtte",
+			"ankelbandasje",
+			"ankelskinne",
+			"ankelortose",
+			"ankelbracing",
+			"ankelbrace",
+			"ankel support",
+			"ankle brace"
+		],
+		"include_category": [
+			"ankelstøtter",
+			"støttebandasjer",
+			"ortoser",
+			"rehab",
+			"rehabilitering"
+		],
+		"exclude": [
+			"reservedel",
+			"tilbehør",
+			"manual"
+		],
+		"exclude_title": [
+			"barn",
+			"stropp for",
+			"tredemølle",
+			"romaskin",
+			"knebøystativ",
+			"innleggssål",
+			"kuldepakning",
+			"ispose"
+		],
+		"exclude_patterns": [
+			"/(?:^|[^\\p{L}])\\s*(reim|stropp|pute|trekk|pose|kabel|adapter)\\s+(til|for)\\b/iu"
+		],
+		"min_price": 199
+	},
+	"specs": {
+		"shell": {
+			"type": "flag",
+			"keywords": [
+				"plastramme",
+				"plastkomponenter",
+				"fotskall",
+				"immobilisering",
+				"immobiliserer",
+				"minneskum",
+				"halvstiv",
+				"skinnestøtte"
+			]
+		},
+		"straps": {
+			"type": "flag",
+			"keywords": [
+				"borrelås",
+				"velcro",
+				"strimler",
+				"spenner",
+				"x-stropper",
+				"kryssstropper",
+				"stroppesign",
+				"tre-veis",
+				"lace-up",
+				"snøring",
+				"justerbare stropper"
+			],
+			"ignore_patterns": [
+				"/(?:vaske|vask|pleie|vedlikehold)[^.!?]{0,100}?(?:borrelås|stropp\\w*)[^.!?]{0,40}/iu"
+			]
+		},
+		"sleeve": {
+			"type": "flag",
+			"keywords": [
+				"elastisk",
+				"kompresjon",
+				"pustende",
+				"neopren",
+				"tettsittende",
+				"ultratynn",
+				"trekkes over"
+			],
+			"ignore_patterns": [
+				"/uelastisk/iu"
+			]
+		},
+		"inversion": {
+			"type": "flag",
+			"keywords": [
+				"inversjon",
+				"eversjon",
+				"supinasjon",
+				"overtråkk",
+				"vridning",
+				"vridninger",
+				"sideveis",
+				"laterale ankelbånd",
+				"laterale ankelskader",
+				"rives over"
+			]
+		}
+	},
+	"pills": [
+		{
+			"field": "shell",
+			"text": "Skall-støtte"
+		},
+		{
+			"field": "straps",
+			"text": "Strammestropper"
+		},
+		{
+			"field": "inversion",
+			"text": "Støtter mot overtråkk"
+		},
+		{
+			"field": "sleeve",
+			"text": "Elastisk kompresjon"
+		}
+	],
+	"limit": 4,
+	"intro": {
+		"eyebrow": "Rehab og Helse",
+		"title": "Finn riktig ankelstøtte for din ankel.",
+		"desc": "Svar på 4 spørsmål om hva som har skjedd, hvor ustabil ankelen er og når du trenger støtten, så skiller vi mellom elastisk kompresjon, strapstøtte og halvstive skinner.",
+		"benefits": [
+			"Skiller når skalldeling trengs og når en bandasje holder",
+			"Bygget på samme tenkning som symptomsjekken for fot og ankel",
+			"Viser beste dagspriser og modeller på lager"
+		],
+		"start": "Finn riktig ankelstøtte"
+	},
+	"steps": [
+		{
+			"id": "problem",
+			"type": "choice",
+			"title": "Hva gjelder det for ankelen din?",
+			"options": [
+				{
+					"val": "sprain",
+					"title": "Ny vrikking eller forstuing",
+					"desc": "Foten har vridd seg nylig — hevelse, ømhet og behov for beskyttelse mens den lege.",
+					"icon": "medical",
+					"bonus": [
+						{
+							"field": "straps",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "inversion",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "shell",
+							"op": "is",
+							"value": true,
+							"points": 3
+						}
+					]
+				},
+				{
+					"val": "chronic",
+					"title": "Ankelen går ofte over (ustabil)",
+					"desc": "Gjentatte overtråkk, løs følelse eller angst for at den svikter igjen.",
+					"icon": "shield",
+					"require": [
+						{
+							"any": [
+								{
+									"field": "straps",
+									"op": "is",
+									"value": true
+								},
+								{
+									"field": "inversion",
+									"op": "is",
+									"value": true
+								}
+							]
+						}
+					],
+					"bonus": [
+						{
+							"field": "inversion",
+							"op": "is",
+							"value": true,
+							"points": 6
+						},
+						{
+							"field": "shell",
+							"op": "is",
+							"value": true,
+							"points": 4
+						}
+					]
+				},
+				{
+					"val": "prevention",
+					"title": "Beskyttelse i idrett og trening",
+					"desc": "Vendinger, hopp og underlag som kan gi overtråkk — vil forebygge.",
+					"icon": "target",
+					"bonus": [
+						{
+							"field": "inversion",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true,
+							"points": 4
+						}
+					]
+				},
+				{
+					"val": "daily",
+					"title": "Støtte, varme og komfort i hverdagen",
+					"desc": "Utmattet eller lett hoven ankel ved gåing, ståing og lange dager.",
+					"icon": "gentle",
+					"bonus": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true,
+							"points": 6
+						},
+						{
+							"field": "straps",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
+					]
+				},
+				{
+					"val": "achilles",
+					"title": "Akilles, hæl eller overbelastning",
+					"desc": "Stiv akillessene, smerter bak hælen eller irritasjon i fotbuen.",
+					"icon": "activity",
+					"bonus": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "straps",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": "strength",
+			"type": "choice",
+			"title": "Hvor mye støtte vil du ha?",
+			"options": [
+				{
+					"val": "max",
+					"title": "Mest mulig kontroll — halvstiv skinne",
+					"desc": "Skall eller skinne som hindrer ankelen i å vippe siden — for tunge behov.",
+					"require": [
+						{
+							"field": "shell",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				{
+					"val": "medium",
+					"title": "God støtte — bandasje med stropper",
+					"desc": "Strammestropper eller innbygde skinner som stabiliserer uten låst skinne.",
+					"require": [
+						{
+							"any": [
+								{
+									"field": "straps",
+									"op": "is",
+									"value": true
+								},
+								{
+									"field": "inversion",
+									"op": "is",
+									"value": true
+								}
+							]
+						},
+						{
+							"field": "shell",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				{
+					"val": "light",
+					"title": "Lettest — elastisk strømpe eller bandasje",
+					"desc": "Kompresjon, varme og trygghet som nesten ikke merkes i skoene.",
+					"require": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true
+						},
+						{
+							"field": "shell",
+							"op": "is",
+							"value": false
+						},
+						{
+							"field": "inversion",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				{
+					"val": "any",
+					"title": "Velg det som passer behovet mitt",
+					"desc": "Avancerer automatisk mellom kompresjon, stropper og skalldeling."
+				}
+			]
+		},
+		{
+			"id": "situation",
+			"type": "choice",
+			"title": "Når trenger du støtten mest?",
+			"options": [
+				{
+					"val": "acute",
+					"title": "Nå i etterkant av skaden",
+					"desc": "Første dager/uker — beskytt, avlast og la leddbåndene lege seg.",
+					"bonus": [
+						{
+							"field": "shell",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "straps",
+							"op": "is",
+							"value": true,
+							"points": 3
+						}
+					]
+				},
+				{
+					"val": "sport",
+					"title": "Under trening, løping og ballspill",
+					"desc": "Skal tåle vendinger, hopp og tettsittende sko.",
+					"bonus": [
+						{
+							"field": "inversion",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true,
+							"points": 3
+						}
+					]
+				},
+				{
+					"val": "everyday",
+					"title": "I hverdagen — gåing, ståing, jobb",
+					"desc": "Diskret komfort hele dagen, også under sokker og sko.",
+					"bonus": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "straps",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": "b",
+			"type": "slider",
+			"title": "Maks budsjett?",
+			"subtitle": "Tips: Enkle bandasjer starter rundt 300 kr, stroppemodeller rundt 600–1 300 kr og halvstive skinner fra ca. 2 500 kr.",
+			"hints": [
+				{
+					"when": {
+						"step": "strength",
+						"op": "is",
+						"value": "max"
+					},
+					"text": "Halvstive ankelskinner med skalldeling ligger typisk mellom 2 500 og 3 500 kr."
+				},
+				{
+					"when": {
+						"step": "strength",
+						"op": "is",
+						"value": "medium"
+					},
+					"text": "Ankelstøtter med strammestropper koster vanligvis 350–1 300 kr."
+				},
+				{
+					"when": {
+						"step": "strength",
+						"op": "is",
+						"value": "light"
+					},
+					"text": "Enkle elastiske ankelbandasjer ligger som regel mellom 250 og 800 kr."
+				}
+			],
+			"min": 200,
+			"max": 3500,
+			"step": 100,
+			"default": 1000,
+			"presets": [
+				500,
+				1000,
+				1500,
+				3500
+			],
+			"unit": "kr",
+			"format": true,
+			"rules": [
+				{
+					"field": "price",
+					"op": "lte",
+					"ref": "b"
+				}
+			]
+		}
+	],
+	"fallback": [
+		{
+			"field": "shell",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "strength",
+				"op": "is",
+				"value": "max"
+			}
+		},
+		{
+			"any": [
+				{
+					"field": "straps",
+					"op": "is",
+					"value": true
+				},
+				{
+					"field": "inversion",
+					"op": "is",
+					"value": true
+				}
+			],
+			"if": {
+				"step": "strength",
+				"op": "is",
+				"value": "medium"
+			}
+		},
+		{
+			"field": "sleeve",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "strength",
+				"op": "is",
+				"value": "light"
+			}
+		},
+		{
+			"field": "price",
+			"op": "lte",
+			"ref": "b",
+			"mul": 1.5,
+			"if": {
+				"step": "strength",
+				"op": "is",
+				"value": "any"
+			}
+		}
+	],
+	"scoring": {
+		"base": 70,
+		"fallback_score": 64,
+		"price_margin": {
+			"ref": "b",
+			"factor": 4
+		},
+		"margins": [],
+		"min_offer_discount": 5
+	},
+	"notes": {
+		"best_match": "Anbefales for deg fordi den gir beste balanse mellom stabilitet, komfort og pris for svarene dine.",
+		"best_match_rules": [
+			{
+				"when": {
+					"all": [
+						{
+							"step": "problem",
+							"op": "is",
+							"value": "chronic"
+						},
+						{
+							"field": "shell",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi ankelen trenger reell kontroll — halvstiv skinne med stropper hindrer den i å vippe over igjen."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "problem",
+							"op": "is",
+							"value": "chronic"
+						},
+						{
+							"field": "shell",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi stropper og sideveis sikring reduserer sjansen for nye overtråkk uten låst skinne."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "problem",
+							"op": "is",
+							"value": "sprain"
+						},
+						{
+							"step": "situation",
+							"op": "is",
+							"value": "acute"
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi den første tiden etter vrikking trenger kompresjon, hevelsekontroll og trygghet mens leddbåndene lege seg."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "problem",
+							"op": "is",
+							"value": "prevention"
+						},
+						{
+							"step": "situation",
+							"op": "is",
+							"value": "sport"
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi den er tynn nok for sko, men sikrer likevel mot vridninger i vendinger og landing."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "problem",
+							"op": "is",
+							"value": "daily"
+						},
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi elastisk kompresjon gir varme, hevelseskontroll og komfort gjennom lange dager."
+			},
+			{
+				"when": {
+					"step": "problem",
+					"op": "is",
+					"value": "achilles"
+				},
+				"text": "Anbefales for deg fordi kompresjon rundt ankel og akilles varmer senen og holder huden tørr i aktivitet."
+			},
+			{
+				"when": {
+					"step": "problem",
+					"op": "is",
+					"value": "sprain"
+				},
+				"text": "Anbefales for deg fordi kompresjon og strammestropper beskytter det nyvriede leddbåndet mens det lege seg."
+			},
+			{
+				"when": {
+					"step": "problem",
+					"op": "is",
+					"value": "prevention"
+				},
+				"text": "Anbefales for deg fordi den gir stabilitet i vendinger og landing uten å hemme bevegeligheten."
+			},
+			{
+				"when": {
+					"step": "problem",
+					"op": "is",
+					"value": "daily"
+				},
+				"text": "Anbefales for deg fordi den gir diskret varme og kompresjon som holder ankelen rolig gjennom dagen."
+			}
+		],
+		"best_offer": "Godt dags tilbud på en solid ankelstøtte som matcher kriteriene dine.",
+		"fallback_notice": "Budsjettet ditt var lavere enn modellene med det støttenivået ankelen trenger. For å ikke anbefale for svak støtte viser vi de rimeligste alternativene som dekker stabilitetsbehovet.",
+		"pool": [
+			{
+				"when": {
+					"field": "shell",
+					"op": "is",
+					"value": true
+				},
+				"text": "Halvstiv skall eller skinne blokkerer sideveis vipping av ankelen."
+			},
+			{
+				"when": {
+					"field": "straps",
+					"op": "is",
+					"value": true
+				},
+				"text": "Strammestropper gir justerbar stabilitet akkurat der leddbåndene trenger det."
+			},
+			{
+				"when": {
+					"field": "inversion",
+					"op": "is",
+					"value": true
+				},
+				"text": "Konstruert for å begrense inversjon og eversjon — de bevegelsene som gir overtråkk."
+			},
+			{
+				"when": {
+					"field": "sleeve",
+					"op": "is",
+					"value": true
+				},
+				"text": "Smidig kompresjon gir varme, sirkulasjon og trygghet uten å hemme bevegelsen."
+			}
+		],
+		"generic": [
+			"Et gjennomtenkt valg som gir trygg støtte uten unødvendig volum.",
+			"God balanse mellom komfort, stabilitet og pris.",
+			"Egnet for både opptrening og gradvis tilbakevenden til aktivitet."
+		]
+	},
+	"presets": {
+		"from": "problem"
+	}
+}
