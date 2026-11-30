@@ -400,29 +400,46 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
-	 * Strip trailing clothing/brace size suffixes (e.g. " - XL", " - XXXL", ", Str. M", "(L)") from a title.
+	 * Strip trailing clothing/brace size and side suffixes (e.g. " - XL", ", Str. 3", " - Venstre - L") from a title.
 	 *
 	 * @param string $title Product title.
 	 * @return array{base: string, size: string}
 	 */
 	public static function strip_size_variant( string $title ): array {
-		$trimmed = trim( $title );
-		$size    = '';
-		$base    = $trimmed;
+		$base = trim( $title );
+		$size = '';
+
+		$size_tokens = '4XL|3XL|2XL|XXXS|XXXL|2XS|XXS|XXL|XS|XL|S\/M|M\/L|L\/XL|XL\/XXL|S-M|M-L|L-XL|S|M|L|ONE\s*SIZE';
+		$side_tokens = 'Venstre|Høyre|Left|Right';
 
 		$patterns = array(
-			'/(?:\s*[-–—,|\/]|\s)\s*(?:str\.?|størrelse|size)\s*:?\s*(XXXS|XXXL|XXS|XXL|XS|XL|S\/M|M\/L|L\/XL|XL\/XXL|S|M|L|ONE\s*SIZE)\s*$/iu',
-			'/(?:\s*[-–—,|\/]\s*|\s*\()(XXXS|XXXL|XXS|XXL|XS|XL|S\/M|M\/L|L\/XL|XL\/XXL|S|M|L|ONE\s*SIZE)\)?\s*$/iu',
+			'/(?:\s*[-–—,|\/]|\s)\s*(?:str\.?|størrelse|size)\s*:?\s*(' . $size_tokens . '|\d{1,2}(?:\s*[-–]\s*\d{1,2})?)\s*$/iu',
+			'/(?:\s*[-–—,|\/]\s*|\s*\()(' . $size_tokens . ')\)?\s*$/iu',
+			'/(?:\s*[-–—,|\/]\s*|\s*\()(' . $side_tokens . ')\)?\s*$/iu',
 		);
 
-		foreach ( $patterns as $pattern ) {
-			if ( 1 === @preg_match( $pattern, $trimmed, $m ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-				$size = strtoupper( (string) preg_replace( '/\s+/', ' ', trim( $m[1] ) ) );
-				$base = (string) preg_replace( '/[\s\-–—,|\/]+$/u', '', substr( $trimmed, 0, -strlen( $m[0] ) ) );
+		// Loop up to 3 times so combined suffixes like "- Venstre - XL" or "(Høyre) - Str. 3" are both stripped.
+		for ( $pass = 0; $pass < 3; $pass++ ) {
+			$matched = false;
+			foreach ( $patterns as $idx => $pattern ) {
+				if ( 1 === @preg_match( $pattern, $base, $m ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+					if ( '' === $size && $idx < 2 ) {
+						$size = strtoupper( (string) preg_replace( '/\s+/', ' ', trim( $m[1] ) ) );
+					}
+					$next = (string) preg_replace( '/[\s\-–—,|\/]+$/u', '', substr( $base, 0, -strlen( $m[0] ) ) );
+					if ( '' !== $next && $next !== $base ) {
+						$base    = $next;
+						$matched = true;
+						break;
+					}
+				}
+			}
+			if ( ! $matched ) {
 				break;
 			}
 		}
 
+		$trimmed = trim( $title );
 		return array(
 			'base' => '' !== $base ? $base : $trimmed,
 			'size' => $size,
@@ -443,18 +460,25 @@ class Gear_Engine_Gear_Picker {
 			'M'        => 1,
 			'L'        => 2,
 			'M/L'      => 3,
+			'M-L'      => 3,
 			'S/M'      => 4,
+			'S-M'      => 4,
 			'ONE SIZE' => 5,
 			'L/XL'     => 6,
+			'L-XL'     => 6,
 			'XL'       => 7,
 			'S'        => 8,
 			'XXL'      => 9,
+			'2XL'      => 9,
 			'XL/XXL'   => 10,
 			'XS'       => 11,
 			'XXXL'     => 12,
-			'XXS'      => 13,
-			'XXXS'     => 14,
-			''         => 15,
+			'3XL'      => 12,
+			'4XL'      => 13,
+			'XXS'      => 14,
+			'2XS'      => 14,
+			'XXXS'     => 15,
+			''         => 20,
 		);
 
 		$groups = array();

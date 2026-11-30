@@ -51,7 +51,11 @@
 			"kompresjonssokk",
 			"arbeidsbukse",
 			"flislegger",
-			"volleyball"
+			"volleyball",
+			"knepute",
+			"knematte",
+			"hagepute",
+			"hund"
 		],
 		"exclude_patterns": [
 			"/(reim|stropp|pute|trekk|pose|ekstra|underlag)\\s+(til|for)\\b/iu"
@@ -77,11 +81,15 @@
 				"fleksjonsstopp",
 				"rom-ortose",
 				"rom ortose",
+				"polycentrisk",
+				"polysentrisk",
+				"polycentric",
 				"faste skinner",
 				"stive skinner"
 			],
 			"patterns": [
 				"/(?:avtakbare|stive|faste|mekaniske|metall|aluminium)\\s*(?:side)?skinner/iu",
+				"/(?:aluminium|metall|stål)(?:skinner|hengsler|støtter)/iu",
 				"/\\bhengsl(?:et|ede)\\b/iu",
 				"/\\brom\\b.*(?:stopp|begrens|juster)/iu"
 			],
@@ -139,14 +147,12 @@
 				"genutrain",
 				"neopren",
 				"varme",
+				"sirkulasjon",
 				"knestrømpe",
+				"støttestrømpe",
+				"sømløs",
+				"4-veis",
 				"rehband"
-			],
-			"estimate": [
-				{
-					"gte": 149,
-					"value": true
-				}
 			]
 		},
 		"patella": {

@@ -865,7 +865,8 @@
 
 			// Alternatives Grid
 			if ( others.length ) {
-				h += '<h3 class="title-l" style="margin:28px 0 14px">Gode alternativer innen budsjett</h3><div class="alt-grid">';
+				var altHeading = ranked.isFallback ? 'Flere relevante alternativer' : 'Gode alternativer innen budsjett';
+				h += '<h3 class="title-l" style="margin:28px 0 14px">' + altHeading + '</h3><div class="alt-grid">';
 				others.forEach( function ( o ) {
 					var oDisc = o.discount || ( ( o.old && o.old > o.price ) ? Math.round( ( ( o.old - o.price ) / o.old ) * 100 ) : 0 );
 					var oSave = ( o.old && o.old > o.price ) ? ( o.old - o.price ) : 0;
@@ -893,8 +894,10 @@
 				} );
 				h += '</div>';
 			} else if ( ! ranked.isFallback ) {
+				var budgetStep = steps.filter( function ( s ) { return s.id === 'b'; } )[ 0 ];
+				var budgetCap = filters.b || ( budgetStep && budgetStep.max ) || 35000;
 				h += '<div class="results-notice results-notice--subtle">' +
-					'<span>Kun 1 modell oppfyller alle valgene dine innenfor ' + money( filters.b || 35000 ) + '.</span>' +
+					'<span>Kun 1 modell oppfyller alle valgene dine innenfor ' + money( budgetCap ) + '.</span>' +
 					'<button type="button" class="btn text sl" style="height:30px;font-size:13px;padding:0 10px;font-weight:600" data-action="jump" data-step="' + getStepIndex( 'b' ) + '">Juster budsjett →</button>' +
 				'</div>';
 			}
