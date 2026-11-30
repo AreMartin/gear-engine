@@ -479,10 +479,24 @@
 							if ($repEl.length) {
 								var summaryText = 'Inserted: ' + (rep.inserted || 0) + ' | Updated: ' + (rep.updated || 0) + ' | Skipped (Filtered): ' + (rep.skipped || 0) + ' | Total Processed: ' + (rep.processed || 0);
 								$repEl.find('span').first().text(summaryText);
-								$repEl.find('.gae-report-errors').remove();
-								if (rep.errors && rep.errors.length) {
-									$('<div class="gae-report-errors" style="color:#ef4444; margin-top:4px;"></div>').text(rep.errors.join(' | ')).appendTo($repEl);
+							$repEl.find('.gae-report-errors').remove();
+							if (rep.errors && rep.errors.length) {
+								$('<div class="gae-report-errors" style="color:#ef4444; margin-top:4px;"></div>').text(rep.errors.join(' | ')).appendTo($repEl);
+							}
+							$repEl.find('.gae-report-skips').remove();
+							if (rep.skip_reasons && Object.keys(rep.skip_reasons).length) {
+								var skipParts = [];
+								Object.keys(rep.skip_reasons).forEach(function(reason) {
+									skipParts.push(reason + ' \u00d7' + rep.skip_reasons[reason]);
+								});
+								var $skipDiv = $('<div class="gae-report-skips" style="color:#b45309; margin-top:4px; font-size:12px;"></div>').text(skipParts.join(' | '));
+								var $errDiv = $repEl.find('.gae-report-errors');
+								if ($errDiv.length) {
+									$skipDiv.insertBefore($errDiv);
+								} else {
+									$skipDiv.appendTo($repEl);
 								}
+							}
 							}
 						}
 					} else {

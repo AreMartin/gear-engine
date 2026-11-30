@@ -64,6 +64,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<div class="gae-sync-report-summary" id="gae-last-sync-report">
 				<strong><?php esc_html_e( 'Last Sync Report:', 'gear-engine' ); ?></strong>
 				<span><?php printf( esc_html__( 'Inserted: %d | Updated: %d | Unchanged: %d | Skipped (Filtered): %d | Total Processed: %d', 'gear-engine' ), absint( $last_report['inserted'] ?? 0 ), absint( $last_report['updated'] ?? 0 ), absint( $last_report['unchanged'] ?? 0 ), absint( $last_report['skipped'] ?? 0 ), absint( $last_report['processed'] ?? 0 ) ); ?></span>
+				<?php if ( ! empty( $last_report['skip_reasons'] ) ) : ?>
+					<div class="gae-report-skips" style="color:#b45309; margin-top:4px; font-size:12px;">
+						<?php
+						$gae_skip_parts = array();
+						foreach ( (array) $last_report['skip_reasons'] as $gae_reason => $gae_count ) {
+							$gae_skip_parts[] = sprintf( '%s ×%d', (string) $gae_reason, (int) $gae_count );
+						}
+						echo esc_html( implode( ' | ', $gae_skip_parts ) );
+						?>
+					</div>
+				<?php endif; ?>
 				<?php if ( ! empty( $last_report['errors'] ) ) : ?>
 					<div class="gae-report-errors" style="color:#ef4444; margin-top:4px;">
 						<?php echo esc_html( implode( ' | ', (array) $last_report['errors'] ) ); ?>
