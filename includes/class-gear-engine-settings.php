@@ -498,7 +498,7 @@ class Gear_Engine_Settings {
 			$network = sanitize_text_field( (string) ( $slot['network'] ?? 'Adtraction' ) );
 			$enabled = ! empty( $slot['enabled'] ) ? 1 : 0;
 
-			if ( ! in_array( $network, array( 'Adtraction', 'TradeTracker', 'Generic' ), true ) ) {
+			if ( ! in_array( $network, array( 'Adtraction', 'TradeTracker', 'TradeDoubler', 'Addrevenue', 'Generic' ), true ) ) {
 				$network = 'Adtraction';
 			}
 
@@ -601,6 +601,8 @@ class Gear_Engine_Settings {
 									<select name="gae_feeds[<?php echo (int) $i; ?>][network]" class="gae-network-select" style="width: 100%;">
 										<option value="Adtraction" <?php selected( $slot['network'], 'Adtraction' ); ?>>Adtraction</option>
 										<option value="TradeTracker" <?php selected( $slot['network'], 'TradeTracker' ); ?>>TradeTracker</option>
+										<option value="TradeDoubler" <?php selected( $slot['network'], 'TradeDoubler' ); ?>>TradeDoubler</option>
+										<option value="Addrevenue" <?php selected( $slot['network'], 'Addrevenue' ); ?>>Addrevenue</option>
 										<option value="Generic" <?php selected( $slot['network'], 'Generic' ); ?>><?php esc_html_e( 'Generic / Other', 'gear-engine' ); ?></option>
 									</select>
 								</td>
@@ -642,7 +644,7 @@ class Gear_Engine_Settings {
 					</span>
 				</button>
 				<p class="description" style="margin: 0; font-size: 12px; color: #64748b;">
-					<?php esc_html_e( 'Paste an Adtraction or TradeTracker URL to auto-detect its network. Feeds marked "Active" are automatically refreshed during scheduled daily cron syncs.', 'gear-engine' ); ?>
+					<?php esc_html_e( 'Paste an Adtraction, TradeTracker, TradeDoubler or Addrevenue URL to auto-detect its network. Feeds marked "Active" are automatically refreshed during scheduled daily cron syncs.', 'gear-engine' ); ?>
 				</p>
 			</div>
 		</div>

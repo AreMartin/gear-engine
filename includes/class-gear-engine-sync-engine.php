@@ -162,6 +162,7 @@ class Gear_Engine_Sync_Engine {
 			}
 
 			$feed_rules = $filter_rules;
+			$feed_rules['feed_network'] = $this->resolve_feed_network( (string) $source_name, (string) $feed_source );
 			if ( $in_cron && isset( $cursor[ $source_name ]['scanned'] ) && ( time() - (int) ( $cursor[ $source_name ]['ts'] ?? 0 ) ) < 6 * HOUR_IN_SECONDS ) {
 				$feed_rules['start_offset'] = max( 0, (int) $cursor[ $source_name ]['scanned'] );
 			}
@@ -275,6 +276,54 @@ class Gear_Engine_Sync_Engine {
 		}
 
 		return $feeds;
+	}
+
+	/**
+	 * Resolve configured network preset for a feed slot, falling back to URL pattern detection.
+	 *
+	 * @param string $source_name Feed label used in sync loops.
+	 * @param string $feed_source Feed URL or local file path.
+	 * @return string Network preset name (e.g. 'Addrevenue', 'TradeDoubler') or empty string.
+	 */
+	protected function resolve_feed_network( string $source_name, string $feed_source ): string {
+		if ( function_exists( 'get_option' ) ) {
+			$feeds_option = get_option( 'gae_feeds', array() );
+			if ( is_array( $feeds_option ) ) {
+				foreach ( $feeds_option as $slot ) {
+					if ( is_array( $slot ) && ! empty( $slot['enabled'] ) && trim( (string) ( $slot['url'] ?? '' ) ) === $feed_source && ! empty( $slot['network'] ) ) {
+						return trim( (string) $slot['network'] );
+					}
+				}
+				foreach ( $feeds_option as $index => $slot ) {
+					if ( ! is_array( $slot ) || empty( $slot['enabled'] ) || empty( $slot['url'] ) ) {
+						continue;
+					}
+					$network   = trim( (string) ( $slot['network'] ?? '' ) );
+					$slot_name = trim( (string) ( $slot['name'] ?? '' ) );
+					if ( '' === $slot_name ) {
+						$slot_name = sprintf( '%s #%d', '' !== $network ? $network : 'Feed', (int) $index + 1 );
+					}
+					if ( $slot_name === $source_name && '' !== $network ) {
+						return $network;
+					}
+				}
+			}
+		}
+
+		if ( false !== stripos( $feed_source, 'adtraction.' ) ) {
+			return 'Adtraction';
+		}
+		if ( false !== stripos( $feed_source, 'tradetracker.' ) ) {
+			return 'TradeTracker';
+		}
+		if ( false !== stripos( $feed_source, 'tradedoubler.' ) ) {
+			return 'TradeDoubler';
+		}
+		if ( false !== stripos( $feed_source, 'addrevenue.' ) ) {
+			return 'Addrevenue';
+		}
+
+		return '';
 	}
 
 	/**
@@ -661,7 +710,7 @@ class Gear_Engine_Sync_Engine {
 				}
 
 				// Extract normalized item data.
-				$item = $this->extract_item_data( $xml_element, $source_name );
+				$item = $this->extract_item_data( $xml_element, $source_name, (string) ( $filter_rules['feed_network'] ?? '' ) );
 
 				$this->process_single_item( $item, $filter_rules, $report, $batch_counter );
 
@@ -748,7 +797,7 @@ class Gear_Engine_Sync_Engine {
 						break;
 					}
 					$report['feed_scanned'] = $feed_scanned;
-					$item = $this->extract_json_item_data( $raw, $source_name );
+					$item = $this->extract_json_item_data( $raw, $source_name, (string) ( $filter_rules['feed_network'] ?? '' ) );
 					$this->process_single_item( $item, $filter_rules, $report, $batch_counter );
 				}
 			}
@@ -781,9 +830,19 @@ class Gear_Engine_Sync_Engine {
 								$buffer .= $c;
 							}
 						} elseif ( '[' === $c ) {
-							$in_array = true;
+							// Nested arrays inside an item object must be buffered verbatim;
+							// only the container-level array toggles the in_array state.
+							if ( $in_array && $depth > 0 ) {
+								$buffer .= $c;
+							} else {
+								$in_array = true;
+							}
 						} elseif ( ']' === $c ) {
-							$in_array = false;
+							if ( $in_array && $depth > 0 ) {
+								$buffer .= $c;
+							} else {
+								$in_array = false;
+							}
 						} elseif ( '{' === $c && $in_array ) {
 							$depth++;
 							$buffer .= $c;
@@ -803,7 +862,7 @@ class Gear_Engine_Sync_Engine {
 										break;
 									}
 									$report['feed_scanned'] = $feed_scanned;
-									$item = $this->extract_json_item_data( $raw, $source_name );
+									$item = $this->extract_json_item_data( $raw, $source_name, (string) ( $filter_rules['feed_network'] ?? '' ) );
 									$this->process_single_item( $item, $filter_rules, $report, $batch_counter );
 								}
 								$buffer = '';
@@ -884,11 +943,12 @@ class Gear_Engine_Sync_Engine {
 	/**
 	 * Extract and normalize product data from JSON arrays or objects.
 	 *
-	 * @param array<string, mixed> $raw         Raw product data from JSON.
-	 * @param string               $source_name Feed source label.
+	 * @param array<string, mixed> $raw          Raw product data from JSON.
+	 * @param string               $source_name  Feed source label.
+	 * @param string               $feed_network Optional network preset ('Adtraction', 'TradeTracker', 'TradeDoubler', 'Addrevenue', 'Generic').
 	 * @return array<string, mixed> Normalized product record.
 	 */
-	public function extract_json_item_data( array $raw, string $source_name ): array {
+	public function extract_json_item_data( array $raw, string $source_name, string $feed_network = '' ): array {
 		$find_key = static function( array $keys ) use ( $raw ): string {
 			foreach ( $keys as $k ) {
 				if ( isset( $raw[ $k ] ) && is_scalar( $raw[ $k ] ) && '' !== trim( (string) $raw[ $k ] ) ) {
@@ -904,9 +964,73 @@ class Gear_Engine_Sync_Engine {
 			return '';
 		};
 
+		// Scalar reader for nested objects such as {"url": "..."} or {"value": "...", "currency": "..."}.
+		$json_value = static function( $value ): string {
+			if ( is_scalar( $value ) ) {
+				return trim( (string) $value );
+			}
+			if ( is_array( $value ) ) {
+				foreach ( array( 'url', 'imageUrl', 'image_url', 'value', 'amount' ) as $k ) {
+					if ( isset( $value[ $k ] ) && is_scalar( $value[ $k ] ) && '' !== trim( (string) $value[ $k ] ) ) {
+						return trim( (string) $value[ $k ] );
+					}
+				}
+			}
+			return '';
+		};
+
+		// TradeDoubler-style JSON nests price, link, availability and program data inside
+		// offers[]. Pick the cheapest priced offer as the nested source object.
+		$offer = array();
+		if ( isset( $raw['offers'] ) && is_array( $raw['offers'] ) && ! empty( $raw['offers'] ) ) {
+			$best       = null;
+			$best_price = null;
+			foreach ( $raw['offers'] as $cand_offer ) {
+				if ( ! is_array( $cand_offer ) ) {
+					continue;
+				}
+				$cand_price = $this->json_offer_price( $cand_offer );
+				if ( null === $best ) {
+					$best       = $cand_offer;
+					$best_price = $cand_price;
+				} elseif ( $cand_price > 0 && ( null === $best_price || $best_price <= 0 || $cand_price < $best_price ) ) {
+					$best       = $cand_offer;
+					$best_price = $cand_price;
+				}
+			}
+			if ( is_array( $best ) ) {
+				$offer = $best;
+			}
+		}
+		$offer_get = static function( array $keys ) use ( $offer ): string {
+			foreach ( $keys as $k ) {
+				if ( isset( $offer[ $k ] ) && is_scalar( $offer[ $k ] ) && '' !== trim( (string) $offer[ $k ] ) ) {
+					return trim( (string) $offer[ $k ] );
+				}
+				$lower = strtolower( $k );
+				foreach ( $offer as $rk => $rv ) {
+					if ( strtolower( (string) $rk ) === $lower && is_scalar( $rv ) && '' !== trim( (string) $rv ) ) {
+						return trim( (string) $rv );
+					}
+				}
+			}
+			return '';
+		};
+
 		// 1. EAN / Barcode / Unique Identifier.
 		$ean = $find_key( array( 'ean', 'EAN', 'gtin', 'GTIN', 'barcode', 'sku', 'SKU', 'product_id', 'productId', 'productID', 'article_number', 'articleNumber', 'article_id', 'id', 'ID' ) );
 		$ean = preg_replace( '/[^A-Za-z0-9_-]/', '', $ean ) ?? '';
+		if ( '' === $ean && isset( $raw['identifiers'] ) && is_array( $raw['identifiers'] ) ) {
+			foreach ( array( 'ean', 'gtin', 'sku', 'upc', 'mpn', 'isbn' ) as $id_key ) {
+				$ean = preg_replace( '/[^A-Za-z0-9_-]/', '', $json_value( $raw['identifiers'][ $id_key ] ?? null ) ) ?? '';
+				if ( '' !== $ean ) {
+					break;
+				}
+			}
+		}
+		if ( '' === $ean && ! empty( $offer ) ) {
+			$ean = preg_replace( '/[^A-Za-z0-9_-]/', '', $offer_get( array( 'sourceProductId', 'source_product_id', 'spId', 'id' ) ) ) ?? '';
+		}
 
 		// 2. Title.
 		$title = $find_key( array( 'name', 'title', 'product_name', 'productName', 'article_name' ) );
@@ -917,15 +1041,27 @@ class Gear_Engine_Sync_Engine {
 		// 4. Prices.
 		$raw_price = $find_key( array( 'price', 'current_price', 'product_price', 'productPrice', 'sale_price' ) );
 		$price     = $this->clean_price( $raw_price );
+		if ( $price <= 0 ) {
+			$price = $this->clean_price( $json_value( $raw['price'] ?? $raw['Price'] ?? null ) );
+		}
+		if ( $price <= 0 && ! empty( $offer ) ) {
+			$price = $this->json_offer_price( $offer );
+		}
 
-		$raw_regular = $find_key( array( 'fromPrice', 'from_price', 'regular_price', 'old_price', 'original_price', 'retail_price', 'rrp', 'price_old' ) );
+		$raw_regular = $find_key( array( 'fromPrice', 'from_price', 'regular_price', 'old_price', 'original_price', 'retail_price', 'rrp', 'price_old', 'previousPrice' ) );
 		$regular     = $this->clean_price( $raw_regular );
+		if ( $regular <= 0 && ! empty( $offer ) ) {
+			$regular = $this->clean_price( $offer_get( array( 'previousPrice', 'previous_price', 'regularPrice', 'oldPrice' ) ) );
+		}
 		if ( $regular <= 0 || $regular < $price ) {
 			$regular = $price;
 		}
 
 		// 5. Affiliate URL.
 		$affiliate_url = $find_key( array( 'URL', 'url', 'productUrl', 'product_url', 'trackingUrl', 'affiliate_url', 'link', 'deep_link' ) );
+		if ( '' === $affiliate_url && ! empty( $offer ) ) {
+			$affiliate_url = $offer_get( array( 'productUrl', 'product_url', 'URL', 'url', 'link', 'trackingUrl', 'affiliate_url', 'deep_link', 'sourceProductUrl', 'source_product_url' ) );
+		}
 		if ( ! empty( $affiliate_url ) ) {
 			$affiliate_url = html_entity_decode( $affiliate_url, ENT_QUOTES, 'UTF-8' );
 		}
@@ -937,53 +1073,70 @@ class Gear_Engine_Sync_Engine {
 			$image_url = is_string( $first_img ) ? trim( $first_img ) : (string) ( $first_img['url'] ?? $first_img['image'] ?? '' );
 		}
 		if ( empty( $image_url ) ) {
-			$image_url = $find_key( array( 'imageURL_large', 'imageUrl', 'image_url', 'image', 'largeImageUrl', 'product_image_url', 'image_link' ) );
+			$image_url = $find_key( array( 'imageURL_large', 'imageUrl', 'image_url', 'image', 'largeImageUrl', 'product_image_url', 'image_link', 'productImage', 'product_image' ) );
+		}
+		if ( empty( $image_url ) ) {
+			$image_url = $json_value( $raw['productImage'] ?? $raw['product_image'] ?? $raw['image'] ?? null );
 		}
 
 		// 7. Merchant.
-		$merchant = $find_key( array( 'merchant', 'merchant_name', 'programName', 'brand', 'shop', 'shop_name' ) );
-
-		// Extract store name from URL
-		$store_name = '';
-		if ( ! empty( $affiliate_url ) ) {
-			if ( preg_match( '#u=https?%3A%2F%2F(?:www\.)?([^%2F]+)#i', $affiliate_url, $u_matches ) ) {
-				$domain_parts = explode( '.', $u_matches[1] );
-				$store_name   = ucfirst( $domain_parts[0] );
-			} elseif ( $host = ( function_exists( 'wp_parse_url' ) ? wp_parse_url( $affiliate_url, PHP_URL_HOST ) : parse_url( $affiliate_url, PHP_URL_HOST ) ) ) {
-				$clean_host   = preg_replace( '/^(?:partner\.|www\.)/', '', $host );
-				$domain_parts = explode( '.', $clean_host );
-				$store_name   = ucfirst( $domain_parts[0] );
-			}
+		$brand    = $find_key( array( 'brand', 'manufacturer', 'merke' ) );
+		$merchant = $find_key( array( 'merchant', 'merchant_name', 'programName', 'program_name', 'shop', 'shop_name' ) );
+		if ( '' === $merchant && ! empty( $offer ) ) {
+			$merchant = $offer_get( array( 'programName', 'program_name', 'merchant', 'merchant_name', 'shop', 'shop_name' ) );
 		}
 
-		$brand_from_title = '';
-		if ( ! empty( $title ) && false !== strpos( $title, ' - ' ) ) {
-			$title_parts      = explode( ' - ', $title );
-			$brand_from_title = trim( $title_parts[0] );
+		// Derive the shop name from the affiliate URL (or original_link fallback for Addrevenue feeds).
+		$original_link = $find_key( array( 'original_link', 'originalLink', 'original_url', 'originalUrl' ) );
+		$store_name    = $this->derive_store_name( $affiliate_url );
+		if ( '' === $store_name && '' !== $original_link ) {
+			$store_name = $this->derive_store_name( html_entity_decode( $original_link, ENT_QUOTES, 'UTF-8' ) );
 		}
 
-		if ( ! empty( $brand_from_title ) && ! empty( $store_name ) && strcasecmp( $brand_from_title, $store_name ) !== 0 ) {
-			$merchant = $brand_from_title . ' (' . $store_name . ')';
-		} elseif ( ! empty( $store_name ) ) {
-			$merchant = $store_name;
-		} elseif ( ! empty( $brand_from_title ) ) {
-			$merchant = $brand_from_title;
-		} elseif ( empty( $merchant ) ) {
-			$merchant = $source_name;
-		}
+		$allow_title_brand = $this->allows_title_brand_guessing( $feed_network, $source_name, $affiliate_url, ! empty( $offer ) || '' !== $original_link );
+		$merchant          = $this->resolve_merchant_label( $brand, $merchant, $store_name, $title, $source_name, $allow_title_brand );
 
 		// 8. Stock Status.
 		$raw_stock = $find_key( array( 'availability', 'instock', 'in_stock', 'stock', 'inStock', 'quantity' ) );
-		$in_stock  = $this->parse_stock_status( $raw_stock );
+		if ( '' === $raw_stock && ! empty( $offer ) ) {
+			$raw_stock = $offer_get( array( 'availability', 'inStock', 'in_stock', 'stock', 'instock', 'quantity' ) );
+		}
+		$in_stock = $this->parse_stock_status( $raw_stock );
 
 		// 9. Category.
-		$category = $find_key( array( 'categoryPath', 'category_path', 'category', 'category_name', 'categories', 'product_category', 'department' ) );
-		if ( isset( $raw['categories'] ) && is_array( $raw['categories'] ) ) {
-			$category = implode( ' > ', array_filter( array_map( 'trim', $raw['categories'] ) ) );
+		$category = $find_key( array( 'categoryPath', 'category_path', 'category', 'category_name', 'product_category', 'department' ) );
+		if ( isset( $raw['categories'] ) && is_array( $raw['categories'] ) && ! empty( $raw['categories'] ) ) {
+			$cat_list = array();
+			foreach ( $raw['categories'] as $cat_entry ) {
+				if ( is_scalar( $cat_entry ) ) {
+					$cat_list[] = trim( (string) $cat_entry );
+				} elseif ( is_array( $cat_entry ) ) {
+					$cat_name = trim( (string) ( $cat_entry['name'] ?? $cat_entry['tdCategoryName'] ?? '' ) );
+					if ( '' !== $cat_name ) {
+						$cat_list[] = $cat_name;
+					}
+				}
+			}
+			if ( ! empty( $cat_list ) ) {
+				$category = implode( ' > ', array_filter( $cat_list ) );
+			}
 		}
 
 		// 10. Currency.
 		$currency = $find_key( array( 'currency', 'price_currency' ) );
+		if ( empty( $currency ) ) {
+			if ( isset( $raw['price'] ) && is_array( $raw['price'] ) ) {
+				$currency = trim( (string) ( $raw['price']['currency'] ?? '' ) );
+			}
+			if ( empty( $currency ) && ! empty( $offer ) ) {
+				if ( isset( $offer['price'] ) && is_array( $offer['price'] ) ) {
+					$currency = trim( (string) ( $offer['price']['currency'] ?? '' ) );
+				}
+				if ( empty( $currency ) ) {
+					$currency = $offer_get( array( 'currency', 'price_currency' ) );
+				}
+			}
+		}
 		if ( empty( $currency ) ) {
 			$currency = 'kr';
 		}
@@ -1018,21 +1171,196 @@ class Gear_Engine_Sync_Engine {
 	}
 
 	/**
+	 * Resolve the current price from a nested JSON offer object.
+	 *
+	 * Handles TradeDoubler-style offers where price is a float, a
+	 * {"value": "...", "currency": "..."} object, or only present as the
+	 * latest entry of a priceHistory list.
+	 *
+	 * @param array<string, mixed> $offer Single offer array from the feed.
+	 * @return float Cleaned price value.
+	 */
+	private function json_offer_price( array $offer ): float {
+		$price = $offer['price'] ?? $offer['Price'] ?? null;
+		if ( is_array( $price ) ) {
+			$price = $price['value'] ?? $price['amount'] ?? null;
+		}
+		if ( is_scalar( $price ) && '' !== trim( (string) $price ) ) {
+			return $this->clean_price( (string) $price );
+		}
+		if ( isset( $offer['priceHistory'] ) && is_array( $offer['priceHistory'] ) && ! empty( $offer['priceHistory'] ) ) {
+			$last_entry = null;
+			foreach ( $offer['priceHistory'] as $history_entry ) {
+				if ( is_array( $history_entry ) ) {
+					$last_entry = $history_entry;
+				}
+			}
+			if ( is_array( $last_entry ) ) {
+				$history_price = $last_entry['price'] ?? null;
+				if ( is_array( $history_price ) ) {
+					$history_price = $history_price['value'] ?? $history_price['amount'] ?? null;
+				}
+				if ( is_scalar( $history_price ) && '' !== trim( (string) $history_price ) ) {
+					return $this->clean_price( (string) $history_price );
+				}
+			}
+		}
+		return 0.0;
+	}
+
+	/**
+	 * Derive a human-readable store name from an affiliate/tracking URL.
+	 *
+	 * Handles Adtraction/TradeTracker `url=`/`u=` redirect parameters (plain and
+	 * percent-encoded), TradeDoubler `url(...)` click syntax (single and double
+	 * percent-encoding), and plain hostnames. Affiliate network hosts resolve to an
+	 * empty string so the merchant label never shows the network instead of the shop.
+	 *
+	 * @param string $affiliate_url Raw affiliate/tracking URL.
+	 * @return string Store name candidate (e.g. "Loepeshop") or empty string.
+	 */
+	public function derive_store_name( string $affiliate_url ): string {
+		$affiliate_url = trim( $affiliate_url );
+		if ( '' === $affiliate_url ) {
+			return '';
+		}
+
+		$domain = '';
+
+		if ( preg_match( '#(?:url|u)=https?(?:%3A%2F%2F|%253A%252F%252F|://)([^%&/?\']+)(?=%|&|\?|/|\x27|$)#i', $affiliate_url, $u_matches ) ) {
+			$domain = $u_matches[1];
+		} elseif ( preg_match( '#(?:^|[)&(])url\((?:https?(?:%3A%2F%2F|%253A%252F%252F|://))?([^%&/?\']+)(?=%|&|\?|\)|/|\x27|$)#i', $affiliate_url, $u_matches ) ) {
+			$domain = $u_matches[1];
+		} else {
+			$host   = function_exists( 'wp_parse_url' ) ? wp_parse_url( $affiliate_url, PHP_URL_HOST ) : parse_url( $affiliate_url, PHP_URL_HOST );
+			$domain = (string) $host;
+		}
+
+		$domain = strtolower( trim( (string) $domain ) );
+		if ( '' === $domain ) {
+			return '';
+		}
+
+		// Drop tracking/network subdomains before reading the shop label.
+		$domain = preg_replace( '/^(?:do\.|partner\.|www\.|click\.|pdt\.|imp\.|secure\.|api\.|track\.|redirect\.|links\.|link\.|t\.|s\.|go\.|offer\.|image\.|images\.)+/', '', $domain ) ?? '';
+
+		$parts = explode( '.', $domain );
+		$first = $parts[0];
+
+		// Affiliate networks are not shops: never surface the network as merchant.
+		$networks = array( 'tradedoubler', 'tradetracker', 'adtraction', 'addrevenue', 'awin', 'awin1', 'webgains', 'zanox', 'affilinet', 'doinmedia', 'perfion', 'rakuten', 'cj', 'commissionjunction', 'commission-junction', 'shareasale', 'tradelabz', 'sovent' );
+		if ( '' === $first || in_array( $first, $networks, true ) ) {
+			return '';
+		}
+
+		return ucfirst( $first );
+	}
+
+	/**
+	 * Determine whether legacy title-prefix brand guessing ("Brand - Model") applies.
+	 *
+	 * Preserved for Adtraction and TradeTracker feeds; disabled for Addrevenue,
+	 * TradeDoubler, and Generic feeds where titles use hyphens for variants/sizes
+	 * and combining two shop strings would misplace the shop into the brand slot.
+	 *
+	 * @param string $feed_network                     Configured network preset or empty string.
+	 * @param string $source_name                      Feed label.
+	 * @param string $affiliate_url                    Tracking URL.
+	 * @param bool   $has_structured_non_legacy_fields Whether Addrevenue/TradeDoubler-specific fields were found.
+	 * @return bool
+	 */
+	protected function allows_title_brand_guessing( string $feed_network, string $source_name, string $affiliate_url, bool $has_structured_non_legacy_fields = false ): bool {
+		$network_lower = strtolower( trim( $feed_network ) );
+		if ( in_array( $network_lower, array( 'adtraction', 'tradetracker' ), true ) ) {
+			return true;
+		}
+		if ( in_array( $network_lower, array( 'addrevenue', 'tradedoubler', 'generic' ), true ) ) {
+			return false;
+		}
+
+		if ( false !== stripos( $affiliate_url, 'addrevenue.' ) || false !== stripos( $affiliate_url, 'tradedoubler.' ) ) {
+			return false;
+		}
+
+		if ( $has_structured_non_legacy_fields ) {
+			return false;
+		}
+
+		$source_lower = strtolower( trim( $source_name ) );
+		if ( false !== strpos( $source_lower, 'addrevenue' ) || false !== strpos( $source_lower, 'tradedoubler' ) || 'generic' === $source_lower ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Build normalized merchant string ("Brand (Shop)" when brand exists, otherwise clean shop name).
+	 *
+	 * @param string $brand             Explicit brand/manufacturer tag from feed.
+	 * @param string $merchant          Explicit shop/programName tag from feed.
+	 * @param string $store_name        Store name derived from URL.
+	 * @param string $title             Product title.
+	 * @param string $source_name       Feed source fallback label.
+	 * @param bool   $allow_title_brand Whether legacy Adtraction/TradeTracker heuristics apply.
+	 * @return string
+	 */
+	protected function resolve_merchant_label(
+		string $brand,
+		string $merchant,
+		string $store_name,
+		string $title,
+		string $source_name,
+		bool $allow_title_brand = true
+	): string {
+		$brand_effective = $brand;
+		if ( '' === $brand_effective && $allow_title_brand && '' !== $title && false !== strpos( $title, ' - ' ) ) {
+			$title_parts     = explode( ' - ', $title );
+			$brand_effective = trim( $title_parts[0] );
+		}
+
+		if ( '' !== $brand_effective && '' !== $merchant && 0 !== strcasecmp( $brand_effective, $merchant ) ) {
+			return $brand_effective . ' (' . $merchant . ')';
+		}
+		if ( '' !== $brand_effective && '' !== $store_name && 0 !== strcasecmp( $brand_effective, $store_name ) ) {
+			return $brand_effective . ' (' . $store_name . ')';
+		}
+		if ( $allow_title_brand && '' !== $merchant && '' !== $store_name && 0 !== strcasecmp( $merchant, $store_name ) ) {
+			return $merchant . ' (' . $store_name . ')';
+		}
+		if ( '' !== $merchant ) {
+			return $merchant;
+		}
+		if ( '' !== $store_name ) {
+			return $store_name;
+		}
+		if ( '' !== $brand_effective ) {
+			return $brand_effective;
+		}
+
+		return $source_name;
+	}
+
+	/**
 	 * Extract and normalize product data from SimpleXMLElement across feed formats.
 	 *
-	 * @param \SimpleXMLElement $xml         Product XML node.
-	 * @param string            $source_name Source label.
+	 * @param \SimpleXMLElement $xml          Product XML node.
+	 * @param string            $source_name  Source label.
+	 * @param string            $feed_network Optional network preset ('Adtraction', 'TradeTracker', 'TradeDoubler', 'Addrevenue', 'Generic').
 	 * @return array<string, mixed> Normalized product record.
 	 */
-	public function extract_item_data( \SimpleXMLElement $xml, string $source_name ): array {
+	public function extract_item_data( \SimpleXMLElement $xml, string $source_name, string $feed_network = '' ): array {
 		// Helper closure to find matching values from child elements, XML attributes, or namespaces.
-		$find_tag = static function( array $tags ) use ( $xml ): string {
+		// Accepts an optional node so nested containers (e.g. TradeDoubler <offers><offer>) can be searched too.
+		$find_tag = static function( array $tags, $node = null ) use ( $xml ): string {
+			$node = $node instanceof \SimpleXMLElement ? $node : $xml;
+
 			// 1. Check direct child elements.
 			foreach ( $tags as $tag ) {
 				if ( false !== strpos( $tag, 'property:' ) ) {
 					$prop_name = substr( $tag, 9 );
-					if ( isset( $xml->properties ) ) {
-						foreach ( $xml->properties->property as $prop ) {
+					if ( isset( $node->properties ) ) {
+						foreach ( $node->properties->property as $prop ) {
 							if ( strcasecmp( (string) $prop['name'], $prop_name ) === 0 ) {
 								return trim( (string) $prop->value );
 							}
@@ -1040,15 +1368,15 @@ class Gear_Engine_Sync_Engine {
 					}
 				}
 
-				if ( isset( $xml->{$tag} ) && '' !== trim( (string) $xml->{$tag} ) ) {
-					return trim( (string) $xml->{$tag} );
+				if ( isset( $node->{$tag} ) && '' !== trim( (string) $node->{$tag} ) ) {
+					return trim( (string) $node->{$tag} );
 				}
 			}
 
 			// 2. Check XML element attributes on the node (e.g. <product id="123">).
 			foreach ( $tags as $tag ) {
-				if ( isset( $xml[ $tag ] ) && '' !== trim( (string) $xml[ $tag ] ) ) {
-					return trim( (string) $xml[ $tag ] );
+				if ( isset( $node[ $tag ] ) && '' !== trim( (string) $node[ $tag ] ) ) {
+					return trim( (string) $node[ $tag ] );
 				}
 			}
 
@@ -1057,16 +1385,16 @@ class Gear_Engine_Sync_Engine {
 			foreach ( $tags as $t ) {
 				$lower_map[ strtolower( $t ) ] = true;
 			}
-			foreach ( $xml->children() as $child_name => $child_val ) {
+			foreach ( $node->children() as $child_name => $child_val ) {
 				if ( isset( $lower_map[ strtolower( (string) $child_name ) ] ) && '' !== trim( (string) $child_val ) ) {
 					return trim( (string) $child_val );
 				}
 			}
 
-			// 4. Check namespaced tags (e.g. Google Shopping <g:id>, <g:gtin>, <g:title>).
-			$namespaces = $xml->getNamespaces( true );
+			// 4. Check namespaced tags (e.g. Google Shopping <g:id>, TradeDoubler <ns2:productUrl>).
+			$namespaces = $node->getNamespaces( true );
 			foreach ( $namespaces as $prefix => $ns_url ) {
-				$ns_children = $xml->children( $prefix, true );
+				$ns_children = $node->children( $prefix, true );
 				foreach ( $tags as $tag ) {
 					$clean_tag = str_replace( array( 'g:', 'c:', 'p:' ), '', $tag );
 					if ( isset( $ns_children->{$clean_tag} ) && '' !== trim( (string) $ns_children->{$clean_tag} ) ) {
@@ -1078,13 +1406,129 @@ class Gear_Engine_Sync_Engine {
 			return '';
 		};
 
+		// Helper: all direct children matching a local name (namespace-aware), so the
+		// latest <price> entry of a TradeDoubler <priceHistory> can be picked.
+		// NOTE: matches are collected without early return — returning mid-iteration
+		// leaves SimpleXML's internal node cursor stale and breaks later child reads.
+		$local_children = static function( $node, string $local ): array {
+			$list = array();
+			if ( ! $node instanceof \SimpleXMLElement ) {
+				return $list;
+			}
+			foreach ( $node->children() as $child_name => $child ) {
+				if ( 0 === strcasecmp( (string) $child_name, $local ) ) {
+					$list[] = $child;
+				}
+			}
+			foreach ( $node->getNamespaces( true ) as $prefix => $ns_url ) {
+				if ( '' === $prefix ) {
+					continue;
+				}
+				foreach ( $node->children( $prefix, true ) as $child_name => $child ) {
+					if ( 0 === strcasecmp( (string) $child_name, $local ) ) {
+						$list[] = $child;
+					}
+				}
+			}
+			return $list;
+		};
+
+		// Helper: first direct child matching a local name, regardless of namespace prefix.
+		$local_child = static function( $node, string $local ) use ( $local_children ) {
+			$matches = $local_children( $node, $local );
+			return ! empty( $matches ) ? $matches[0] : null;
+		};
+
+		// Helper: read an attribute from a possibly namespaced element. Array-offset
+		// access ($node['attr']) silently fails on prefixed elements (e.g. <ns2:price>),
+		// so attributes() is used instead.
+		$attr = static function( $node, string $name ): string {
+			if ( ! $node instanceof \SimpleXMLElement ) {
+				return '';
+			}
+			$attrs = $node->attributes();
+			if ( isset( $attrs[ $name ] ) && '' !== trim( (string) $attrs[ $name ] ) ) {
+				return trim( (string) $attrs[ $name ] );
+			}
+			foreach ( $node->getNamespaces( true ) as $prefix => $ns_url ) {
+				if ( '' === $prefix ) {
+					continue;
+				}
+				$ns_attrs = $node->attributes( $prefix, true );
+				if ( isset( $ns_attrs[ $name ] ) && '' !== trim( (string) $ns_attrs[ $name ] ) ) {
+					return trim( (string) $ns_attrs[ $name ] );
+				}
+			}
+			return '';
+		};
+
+		// TradeDoubler-style feeds nest price, link, availability and program data inside
+		// <offers><offer>. Pick the cheapest priced offer as the nested source node.
+		$offer       = null;
+		$offers_node = $local_child( $xml, 'offers' );
+		if ( $offers_node instanceof \SimpleXMLElement ) {
+			$best_offer_price = null;
+			foreach ( $offers_node->children() as $offer_name => $offer_node ) {
+				if ( 0 !== strcasecmp( (string) $offer_name, 'offer' ) ) {
+					continue;
+				}
+				$cand_price = 0.0;
+				$price_list = $local_children( $offer_node, 'price' );
+				if ( empty( $price_list ) ) {
+					$history    = $local_child( $offer_node, 'priceHistory' );
+					$price_list = $history instanceof \SimpleXMLElement ? $local_children( $history, 'price' ) : array();
+				}
+				if ( ! empty( $price_list ) ) {
+					$last_price   = end( $price_list );
+					$cand_price   = $this->clean_price( trim( (string) $last_price ) );
+				}
+				if ( null === $best_offer_price ) {
+					$offer            = $offer_node;
+					$best_offer_price = $cand_price;
+				} elseif ( $cand_price > 0 && ( $best_offer_price <= 0 || $cand_price < $best_offer_price ) ) {
+					$offer            = $offer_node;
+					$best_offer_price = $cand_price;
+				}
+			}
+		}
+
 		// 1. EAN / Barcode / Unique Identifier.
 		$ean = $find_tag( array(
 			'ean', 'EAN', 'gtin', 'GTIN', 'barcode', 'property:ean', 'property:gtin', 'property:productid',
 			'sku', 'SKU', 'productID', 'productId', 'product_id', 'Product_ID',
 			'articleNumber', 'article_number', 'article_id', 'articleId', 'artno', 'art_no',
-			'id', 'ID', 'item_id', 'itemId', 'mpn', 'MPN', 'model', 'g:id', 'g:gtin',
+			'mpn', 'MPN', 'model', 'g:id', 'g:gtin',
 		) );
+		if ( '' === $ean ) {
+			// TradeDoubler: identifiers may arrive as <ns2:fields><ns2:field name="gtin">value</ns2:field>.
+			$fields_node = $local_child( $xml, 'fields' );
+			if ( $fields_node instanceof \SimpleXMLElement ) {
+				foreach ( $local_children( $fields_node, 'field' ) as $field_node ) {
+					$field_name = strtolower( $attr( $field_node, 'name' ) );
+					if ( in_array( $field_name, array( 'ean', 'gtin', 'mpn', 'sku', 'upc', 'isbn' ), true ) ) {
+						$ean = trim( (string) $field_node );
+						if ( '' !== $ean ) {
+							break;
+						}
+					}
+				}
+			}
+		}
+		if ( '' === $ean ) {
+			$ids_node = $local_child( $xml, 'identifiers' );
+			if ( $ids_node instanceof \SimpleXMLElement ) {
+				$ean = $find_tag( array( 'ean', 'gtin', 'sku', 'upc', 'mpn', 'isbn' ), $ids_node );
+			}
+		}
+		if ( '' === $ean ) {
+			$ean = $find_tag( array( 'id', 'ID', 'item_id', 'itemId' ) );
+		}
+		if ( '' === $ean && $offer instanceof \SimpleXMLElement ) {
+			$ean = $attr( $offer, 'sourceProductId' );
+			if ( '' === $ean ) {
+				$ean = $attr( $offer, 'id' );
+			}
+		}
 		$ean = preg_replace( '/[^A-Za-z0-9_-]/', '', $ean ) ?? '';
 
 		// 2. Title / Name.
@@ -1112,6 +1556,22 @@ class Gear_Engine_Sync_Engine {
 			$raw_regular = $find_tag( array( 'regular_price', 'old_price', 'original_price', 'retail_price', 'rrp', 'price_old', 'g:regular_price' ) );
 		}
 
+		// TradeDoubler: the current price lives inside <offers><offer> as <price> or the
+		// latest <priceHistory> entry. Fall back to the picked offer when nothing was found.
+		$offer_price_currency = '';
+		if ( '' === $raw_price && '' === $raw_sale_price && $offer instanceof \SimpleXMLElement ) {
+			$price_list = $local_children( $offer, 'price' );
+			if ( empty( $price_list ) ) {
+				$history    = $local_child( $offer, 'priceHistory' );
+				$price_list = $history instanceof \SimpleXMLElement ? $local_children( $history, 'price' ) : array();
+			}
+			if ( ! empty( $price_list ) ) {
+				$last_price           = end( $price_list );
+				$raw_price            = trim( (string) $last_price );
+				$offer_price_currency = $attr( $last_price, 'currency' );
+			}
+		}
+
 		if ( ! empty( $raw_sale_price ) && $this->clean_price( $raw_sale_price ) > 0 ) {
 			// In Google Shopping feeds (Adtraction), sale_price is current price and price is regular price.
 			$price   = $this->clean_price( $raw_sale_price );
@@ -1129,6 +1589,9 @@ class Gear_Engine_Sync_Engine {
 
 		// 5. Affiliate Link.
 		$affiliate_url = $find_tag( array( 'link', 'g:link', 'URL', 'url', 'productUrl', 'product_url', 'trackingUrl', 'affiliate_url', 'deep_link' ) );
+		if ( '' === $affiliate_url && $offer instanceof \SimpleXMLElement ) {
+			$affiliate_url = $find_tag( array( 'productUrl', 'product_url', 'URL', 'url', 'link', 'trackingUrl', 'affiliate_url', 'deep_link', 'sourceProductUrl', 'source_product_url' ), $offer );
+		}
 		if ( ! empty( $affiliate_url ) ) {
 			$affiliate_url = html_entity_decode( $affiliate_url, ENT_QUOTES, 'UTF-8' );
 		}
@@ -1150,52 +1613,43 @@ class Gear_Engine_Sync_Engine {
 			}
 		}
 		if ( empty( $image_url ) ) {
-			$image_url = $find_tag( array( 'image_link', 'g:image_link', 'imageUrl', 'image_url', 'image', 'largeImageUrl', 'product_image_url' ) );
+			$image_url = $find_tag( array( 'image_link', 'g:image_link', 'imageUrl', 'image_url', 'image', 'largeImageUrl', 'product_image_url', 'productImage', 'product_image' ) );
 		}
 
 		// 7. Merchant / Brand.
-		$merchant = $find_tag( array( 'brand', 'g:brand', 'merchant', 'merchant_name', 'programName', 'shop', 'shop_name' ) );
-		if ( empty( $merchant ) && isset( $xml->properties ) ) {
+		$brand = $find_tag( array( 'brand', 'g:brand', 'merke' ) );
+		if ( '' === $brand && isset( $xml->properties ) ) {
+			foreach ( $xml->properties->property as $prop ) {
+				if ( 'brand' === strtolower( (string) $prop['name'] ) && '' !== trim( (string) $prop->value ) ) {
+					$brand = trim( (string) $prop->value );
+					break;
+				}
+			}
+		}
+
+		$merchant = $find_tag( array( 'merchant', 'merchant_name', 'programName', 'program_name', 'shop', 'shop_name' ) );
+		if ( '' === $merchant && $offer instanceof \SimpleXMLElement ) {
+			$merchant = $find_tag( array( 'programName', 'program_name', 'merchant', 'merchant_name', 'shop', 'shop_name' ), $offer );
+		}
+		if ( '' === $merchant && isset( $xml->properties ) ) {
 			foreach ( $xml->properties->property as $prop ) {
 				$prop_name = strtolower( (string) $prop['name'] );
-				if ( in_array( $prop_name, array( 'brand', 'merchant', 'shop' ), true ) && '' !== trim( (string) $prop->value ) ) {
+				if ( in_array( $prop_name, array( 'merchant', 'shop', 'programname' ), true ) && '' !== trim( (string) $prop->value ) ) {
 					$merchant = trim( (string) $prop->value );
 					break;
 				}
 			}
 		}
 
-		// Extract store name from affiliate URL (e.g. do.loepeshop.no or url=https://loepeshop.no)
-		$store_name = '';
-		if ( ! empty( $affiliate_url ) ) {
-			if ( preg_match( '#(?:url|u)=https?(?:%3A%2F%2F|://)(?:www\.)?([^%&/\?]+)#i', $affiliate_url, $u_matches ) ) {
-				$domain_parts = explode( '.', $u_matches[1] );
-				$store_name   = ucfirst( $domain_parts[0] );
-			} elseif ( $host = ( function_exists( 'wp_parse_url' ) ? wp_parse_url( $affiliate_url, PHP_URL_HOST ) : parse_url( $affiliate_url, PHP_URL_HOST ) ) ) {
-				$clean_host   = preg_replace( '/^(?:do\.|partner\.|www\.)/', '', $host );
-				$domain_parts = explode( '.', $clean_host );
-				$store_name   = ucfirst( $domain_parts[0] );
-			}
+		// Derive the shop name from the affiliate URL (or original_link fallback for Addrevenue feeds).
+		$original_link = $find_tag( array( 'original_link', 'originalLink', 'original_url', 'originalUrl' ) );
+		$store_name    = $this->derive_store_name( $affiliate_url );
+		if ( '' === $store_name && '' !== $original_link ) {
+			$store_name = $this->derive_store_name( html_entity_decode( $original_link, ENT_QUOTES, 'UTF-8' ) );
 		}
 
-		// Extract brand prefix from title if present (e.g. "Abilica - SP 900 Spinningsykkel")
-		$brand_from_title = '';
-		if ( ! empty( $title ) && false !== strpos( $title, ' - ' ) ) {
-			$title_parts      = explode( ' - ', $title );
-			$brand_from_title = trim( $title_parts[0] );
-		}
-
-		if ( ! empty( $merchant ) && ! empty( $store_name ) && strcasecmp( $merchant, $store_name ) !== 0 ) {
-			$merchant = $merchant . ' (' . $store_name . ')';
-		} elseif ( ! empty( $brand_from_title ) && ! empty( $store_name ) && strcasecmp( $brand_from_title, $store_name ) !== 0 ) {
-			$merchant = $brand_from_title . ' (' . $store_name . ')';
-		} elseif ( ! empty( $store_name ) ) {
-			$merchant = $store_name;
-		} elseif ( ! empty( $brand_from_title ) ) {
-			$merchant = $brand_from_title;
-		} elseif ( empty( $merchant ) ) {
-			$merchant = $source_name;
-		}
+		$allow_title_brand = $this->allows_title_brand_guessing( $feed_network, $source_name, $affiliate_url, ( $offer instanceof \SimpleXMLElement ) || '' !== $original_link );
+		$merchant          = $this->resolve_merchant_label( $brand, $merchant, $store_name, $title, $source_name, $allow_title_brand );
 
 		// 8. Stock Status.
 		$raw_stock = '';
@@ -1210,6 +1664,9 @@ class Gear_Engine_Sync_Engine {
 		}
 		if ( empty( $raw_stock ) ) {
 			$raw_stock = $find_tag( array( 'availability', 'g:availability', 'instock', 'in_stock', 'stock', 'inStock', 'quantity' ) );
+		}
+		if ( '' === $raw_stock && $offer instanceof \SimpleXMLElement ) {
+			$raw_stock = $find_tag( array( 'availability', 'inStock', 'in_stock', 'stock', 'instock', 'quantity' ), $offer );
 		}
 		$in_stock = $this->parse_stock_status( $raw_stock );
 
@@ -1237,11 +1694,36 @@ class Gear_Engine_Sync_Engine {
 		if ( empty( $category ) ) {
 			$category = $find_tag( array( 'product_type', 'g:product_type', 'category', 'category_name', 'categories', 'google_product_category', 'g:google_product_category', 'department' ) );
 		}
+		// TradeDoubler: <ns2:categories><ns2:category name="..."/></ns2:categories> with namespaced attribute values.
+		if ( '' === $category ) {
+			$cats_node = $local_child( $xml, 'categories' );
+			if ( $cats_node instanceof \SimpleXMLElement ) {
+				$cat_list = array();
+				foreach ( $local_children( $cats_node, 'category' ) as $cat_child ) {
+					$cat_val = trim( (string) $cat_child );
+					if ( '' === $cat_val ) {
+						$cat_val = $attr( $cat_child, 'name' );
+					}
+					if ( '' === $cat_val ) {
+						$cat_val = $attr( $cat_child, 'tdCategoryName' );
+					}
+					if ( '' !== $cat_val ) {
+						$cat_list[] = $cat_val;
+					}
+				}
+				if ( ! empty( $cat_list ) ) {
+					$category = implode( ' > ', $cat_list );
+				}
+			}
+		}
 
 		// 10. Currency.
 		$currency = '';
 		if ( isset( $xml->price['currency'] ) && '' !== trim( (string) $xml->price['currency'] ) ) {
 			$currency = trim( (string) $xml->price['currency'] );
+		}
+		if ( empty( $currency ) && '' !== $offer_price_currency ) {
+			$currency = $offer_price_currency;
 		}
 		if ( empty( $currency ) ) {
 			if ( preg_match( '/\b([A-Za-z]{3})\b/', $raw_price, $c_matches ) ) {
@@ -1328,7 +1810,7 @@ class Gear_Engine_Sync_Engine {
 
 		$raw_lower = strtolower( trim( $raw ) );
 
-		if ( in_array( $raw_lower, array( '0', 'no', 'false', 'out of stock', 'outofstock', 'ikke på lager', 'utsolgt' ), true ) ) {
+		if ( in_array( $raw_lower, array( '0', 'no', 'false', 'out of stock', 'outofstock', 'out_of_stock', 'not in stock', 'unavailable', 'tomt', 'ikke på lager', 'utsolgt' ), true ) ) {
 			return false;
 		}
 

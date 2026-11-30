@@ -337,7 +337,7 @@
 
 		// Auto-detect network when typing/pasting URL
 		$(document).on('input paste change', '.gae-feed-url-input', function() {
-			var val = $(this).val();
+			var val = ($(this).val() || '').toLowerCase();
 			var $row = $(this).closest('.gae-feed-row');
 			var $select = $row.find('.gae-network-select');
 
@@ -345,6 +345,10 @@
 				$select.val('Adtraction');
 			} else if (val.indexOf('tradetracker.') !== -1) {
 				$select.val('TradeTracker');
+			} else if (val.indexOf('tradedoubler.') !== -1) {
+				$select.val('TradeDoubler');
+			} else if (val.indexOf('addrevenue.io') !== -1) {
+				$select.val('Addrevenue');
 			}
 			updateFeedCounters();
 		});

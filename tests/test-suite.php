@@ -522,6 +522,174 @@ assert_test( $ad_data['category'] === 'apparel > løbe t-shirts - løbetrøjer',
 assert_test( $ad_data['merchant'] === 'Lipati (Loepeshop)', 'adtraction_schema: Brand + store domain resolved to merchant' );
 assert_test( $ad_data['currency'] === 'kr', 'adtraction_schema: Currency NOK mapped to kr' );
 
+// TEST 3D: Real TradeDoubler Products API XML schema extraction test
+// (namespaced <ns2:*> children plus nested <offers><offer> containers, exactly
+// as served by api.tradedoubler.com/1.0/products.xml)
+$real_tradedoubler_xml = <<<XML
+<product xmlns="urn:com:tradedoubler:pf:model:xml:output" xmlns:ns2="urn:com:tradedoubler:pf:model:xml:common" language="no">
+<ns2:name>Nicorette Duopack 2 mg tyggegummi, 2 x Fruitmint, 210 stk.</ns2:name>
+<ns2:description>Duopack med nikotintyggegummi.</ns2:description>
+<ns2:productImage>https://www.farmasiet.no/images/duopack-2-mg-tyggegummi.png</ns2:productImage>
+<ns2:categories>
+<ns2:category name="Helse og livsstil &gt; Røykeslutt"/>
+</ns2:categories>
+<ns2:fields>
+<ns2:field name="item_group_id">64183</ns2:field>
+<ns2:field name="gtin">7046260327245</ns2:field>
+</ns2:fields>
+<ns2:brand>Nicorette</ns2:brand>
+<offers>
+<offer id="9a3f-uuid" sourceProductId="B100248" modifiedDate="1794870652879" dateFormat="epoch">
+<ns2:feedId>37331</ns2:feedId>
+<ns2:productUrl>https://pdt.tradedoubler.com/click?a(3324844)p(302669)product(37331-B100248)ttid(19)url(https%3A%2F%2Fwww.farmasiet.no%2Fduopack)</ns2:productUrl>
+<ns2:programName>Farmasiet</ns2:programName>
+<priceHistory>
+<ns2:price currency="NOK" date="1794870652879" dateFormat="epoch">758.0</ns2:price>
+</priceHistory>
+<ns2:availability>in_stock</ns2:availability>
+<ns2:condition>new</ns2:condition>
+</offer>
+</offers>
+</product>
+XML;
+
+$td_sample_element = simplexml_load_string( $real_tradedoubler_xml );
+$td_data = $sync_engine->extract_item_data( $td_sample_element, 'TradeDoubler' );
+assert_test( $td_data['ean'] === '7046260327245', 'tradedoubler_schema: field gtin mapped to EAN' );
+assert_test( $td_data['title'] === 'Nicorette Duopack 2 mg tyggegummi, 2 x Fruitmint, 210 stk.', 'tradedoubler_schema: namespaced <ns2:name> mapped to title' );
+assert_test( $td_data['price'] === 758.0, 'tradedoubler_schema: offer priceHistory price mapped to price' );
+assert_test( $td_data['currency'] === 'kr', 'tradedoubler_schema: NOK price currency normalized to kr' );
+assert_test( $td_data['image_url'] === 'https://www.farmasiet.no/images/duopack-2-mg-tyggegummi.png', 'tradedoubler_schema: <ns2:productImage> mapped to image_url' );
+assert_test( str_contains( $td_data['affiliate_url'], 'pdt.tradedoubler.com/click' ), 'tradedoubler_schema: nested offer <ns2:productUrl> mapped to affiliate_url' );
+assert_test( $td_data['merchant'] === 'Nicorette (Farmasiet)', 'tradedoubler_schema: brand + offer programName resolved to merchant' );
+assert_test( $td_data['in_stock'] === true, 'tradedoubler_schema: offer availability in_stock mapped to boolean true' );
+assert_test( $td_data['category'] === 'Helse og livsstil > Røykeslutt', 'tradedoubler_schema: namespaced category name attribute mapped to category' );
+
+// TEST 3D2: TradeDoubler multi-offer selection, out_of_stock and sourceProductId fallback
+$td_multi_xml = <<<XML
+<product xmlns="urn:com:tradedoubler:pf:model:xml:output" xmlns:ns2="urn:com:tradedoubler:pf:model:xml:common">
+<ns2:name>Test Multi Offer Tredemølle</ns2:name>
+<offers>
+<offer sourceProductId="SLOW-1">
+<ns2:productUrl>https://pdt.tradedoubler.com/click?a(1)url(https%3A%2F%2Fwww.dyrbutikk.no%2Fx)</ns2:productUrl>
+<ns2:programName>Dyr Butikk</ns2:programName>
+<priceHistory><ns2:price currency="NOK">900.0</ns2:price></priceHistory>
+<ns2:availability>out_of_stock</ns2:availability>
+</offer>
+<offer sourceProductId="BEST-2">
+<ns2:productUrl>https://pdt.tradedoubler.com/click?a(2)url(https%3A%2F%2Fwww.billigbutikk.no%2Fx)</ns2:productUrl>
+<ns2:programName>Billig Butikk</ns2:programName>
+<priceHistory><ns2:price currency="NOK">500.0</ns2:price></priceHistory>
+<ns2:availability>in_stock</ns2:availability>
+</offer>
+</offers>
+</product>
+XML;
+
+$td_multi_element = simplexml_load_string( $td_multi_xml );
+$td_multi = $sync_engine->extract_item_data( $td_multi_element, 'TradeDoubler' );
+assert_test( $td_multi['ean'] === 'BEST-2', 'tradedoubler_multi_offer: cheapest offer sourceProductId used as fallback ID' );
+assert_test( $td_multi['price'] === 500.0, 'tradedoubler_multi_offer: cheapest offer price selected' );
+assert_test( str_contains( $td_multi['affiliate_url'], 'a(2)' ), 'tradedoubler_multi_offer: cheapest offer productUrl selected' );
+assert_test( $td_multi['in_stock'] === true, 'tradedoubler_multi_offer: cheapest offer availability wins' );
+assert_test( $td_multi['merchant'] === 'Billig Butikk', 'tradedoubler_multi_offer: programName used cleanly as merchant without duplicate store suffix' );
+
+// TEST 3D3: TradeDoubler without brand must not treat title hyphen prefix as brand
+$td_hyphen_xml = <<<XML
+<product xmlns="urn:com:tradedoubler:pf:model:xml:output" xmlns:ns2="urn:com:tradedoubler:pf:model:xml:common">
+<ns2:name>Ankelskinne - standard størrelse M</ns2:name>
+<offers>
+<offer sourceProductId="HYP-1">
+<ns2:productUrl>https://pdt.tradedoubler.com/click?a(2)url(https%3A%2F%2Fwww.sportsshop.no%2Fx)</ns2:productUrl>
+<ns2:programName>Sportsshop</ns2:programName>
+<priceHistory><ns2:price currency="NOK">399.0</ns2:price></priceHistory>
+<ns2:availability>in_stock</ns2:availability>
+</offer>
+</offers>
+</product>
+XML;
+$td_hyphen_el = simplexml_load_string( $td_hyphen_xml );
+$td_hyphen    = $sync_engine->extract_item_data( $td_hyphen_el, 'Min TradeDoubler Feed' );
+assert_test( $td_hyphen['merchant'] === 'Sportsshop', 'tradedoubler_hyphen_title: Title prefix before hyphen is not treated as brand' );
+
+// TEST 3E: Real TradeDoubler Products API JSON schema extraction test
+$td_json_raw = array(
+	'name'           => 'Nicorette 15 mg/16 timer depotplaster, 7 stk.',
+	'description'    => 'Nikotintegplaster for røykeslutt.',
+	'productImage'   => array( 'url' => 'https://www.farmasiet.no/images/nicorette-15.png', 'width' => 800, 'height' => 800 ),
+	'identifiers'    => array( 'ean' => 7013263000511 ),
+	'brand'          => 'Nicorette',
+	'categories'     => array( array( 'name' => 'Helse og livsstil > Røykeslutt', 'id' => '4412' ) ),
+	'offers'         => array(
+		array(
+			'feedId'          => 37331,
+			'productUrl'      => 'https://pdt.tradedoubler.com/click?a(3324844)p(302669)ttid(19)url(https%3A%2F%2Fwww.farmasiet.no%2Fnicorette-15)',
+			'price'           => array( 'value' => '159.0', 'currency' => 'NOK' ),
+			'availability'    => 'in_stock',
+			'programName'     => 'Farmasiet',
+			'sourceProductId' => 'B100228',
+			'id'              => 'f6dbed9c-5684-4215',
+		),
+	),
+);
+$td_json = $sync_engine->extract_json_item_data( $td_json_raw, 'TradeDoubler' );
+assert_test( $td_json['ean'] === '7013263000511', 'tradedoubler_json: identifiers.ean mapped to EAN' );
+assert_test( $td_json['title'] === 'Nicorette 15 mg/16 timer depotplaster, 7 stk.', 'tradedoubler_json: name mapped to title' );
+assert_test( $td_json['price'] === 159.0, 'tradedoubler_json: offer price object mapped to price' );
+assert_test( $td_json['currency'] === 'kr', 'tradedoubler_json: NOK price currency normalized to kr' );
+assert_test( $td_json['image_url'] === 'https://www.farmasiet.no/images/nicorette-15.png', 'tradedoubler_json: productImage.url mapped to image_url' );
+assert_test( str_contains( $td_json['affiliate_url'], 'pdt.tradedoubler.com/click' ), 'tradedoubler_json: nested offer productUrl mapped to affiliate_url' );
+assert_test( $td_json['merchant'] === 'Nicorette (Farmasiet)', 'tradedoubler_json: brand + offer programName resolved to merchant' );
+assert_test( $td_json['in_stock'] === true, 'tradedoubler_json: offer availability in_stock mapped to boolean true' );
+assert_test( $td_json['category'] === 'Helse og livsstil > Røykeslutt', 'tradedoubler_json: categories object list mapped to category' );
+
+// TEST 3F: Store name derivation excludes affiliate network hosts
+assert_test( $sync_engine->derive_store_name( 'https://pdt.tradedoubler.com/click?a(1)url(https%3A%2F%2Fwww.farmasiet.no%2Fx)' ) === 'Farmasiet', 'derive_store_name: TradeDoubler url() parameter resolves shop' );
+assert_test( $sync_engine->derive_store_name( 'https://pdt.tradedoubler.com/click?a(1)p(2)' ) === '', 'derive_store_name: bare tradedoubler tracker host yields no store name' );
+assert_test( $sync_engine->derive_store_name( 'https://adtraction.com/link/123' ) === '', 'derive_store_name: adtraction host yields no store name' );
+assert_test( $sync_engine->derive_store_name( 'https://do.loepeshop.no/t/t?a=1&url=https://loepeshop.no/item' ) === 'Loepeshop', 'derive_store_name: plain url= parameter resolves shop' );
+assert_test( $sync_engine->derive_store_name( 'https://addrevenue.io/t?c=1&a=2&m=NO&u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fankelskinne%2F' ) === 'Bandasjeshop', 'derive_store_name: Addrevenue u= parameter resolves shop' );
+assert_test( $sync_engine->derive_store_name( 'https://addrevenue.io/t?c=1&a=2&m=NO' ) === '', 'derive_store_name: bare addrevenue host yields no store name' );
+assert_test( $sync_engine->derive_store_name( '' ) === '', 'derive_store_name: empty URL returns empty' );
+
+// TEST 3G: Addrevenue XML schema extraction does not leak title hyphens into brand
+$addrevenue_xml = <<<XML
+<item xmlns:g="http://base.google.com/ns/1.0">
+  <title>Ankelskinne - standard | 40301</title>
+  <link>https://addrevenue.io/t?c=1001&amp;a=2002&amp;m=NO&amp;u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fankelskinne-standard%2F</link>
+  <original_link>https://bandasjeshop.no/shop/ankelskinne-standard/</original_link>
+  <g:id>25800106</g:id>
+  <g:mpn>100000062877</g:mpn>
+  <g:gtin></g:gtin>
+  <g:price>449.00 NOK</g:price>
+  <g:sale_price></g:sale_price>
+  <g:availability>in_stock</g:availability>
+  <g:image_link>https://bandasjeshop.no/media/ankelskinne.jpg</g:image_link>
+  <g:description>Støttende ankelskinne.</g:description>
+</item>
+XML;
+$addrev_el   = simplexml_load_string( $addrevenue_xml );
+$addrev_data = $sync_engine->extract_item_data( $addrev_el, 'Bandasjeshop' );
+assert_test( $addrev_data['merchant'] === 'Bandasjeshop', 'addrevenue_schema: Hyphenated title keeps clean shop name without guessing brand' );
+assert_test( $addrev_data['ean'] === '100000062877', 'addrevenue_schema: g:mpn mapped to identifier when g:gtin is empty' );
+assert_test( $addrev_data['price'] === 449.0, 'addrevenue_schema: g:price parsed correctly when g:sale_price is empty' );
+assert_test( str_contains( $addrev_data['affiliate_url'], 'addrevenue.io/t?' ), 'addrevenue_schema: keeps monetized addrevenue <link>' );
+
+// original_link fallback when tracking URL lacks u= parameter, plus explicit g:brand support
+$addrevenue_orig_fallback_xml = <<<XML
+<item xmlns:g="http://base.google.com/ns/1.0">
+  <title>Sammenleggbar stokk - rød blomst</title>
+  <link>https://addrevenue.io/t?c=1001&amp;a=2002&amp;m=NO</link>
+  <original_link>https://bandasjeshop.no/shop/stokk/</original_link>
+  <g:id>998877</g:id>
+  <g:brand>Bauerfeind</g:brand>
+  <g:price>599.00 NOK</g:price>
+</item>
+XML;
+$addrev_orig_el   = simplexml_load_string( $addrevenue_orig_fallback_xml );
+$addrev_orig_data = $sync_engine->extract_item_data( $addrev_orig_el, 'Addrevenue #1', 'Addrevenue' );
+assert_test( $addrev_orig_data['merchant'] === 'Bauerfeind (Bandasjeshop)', 'addrevenue_schema: original_link fallback + explicit g:brand resolved cleanly' );
+
 // TEST 3B: Detailed pre-filtering rules (max_price, min_discount_pct, only_in_stock, merchants, required keywords)
 $detailed_rules = $filter_rules;
 $detailed_rules['max_price']          = 20000.0;
@@ -767,6 +935,57 @@ assert_test( $json_report['skipped'] === 1, 'json_streaming: Non-compliant produ
 $found_rower = Gear_Engine_CPT::get_product_by_ean( '7079999000001' );
 assert_test( $found_rower !== null, 'json_cpt: Product from JSON feed directly imported into exercise_gear CPT' );
 assert_test( $found_rower->post_title === 'Concept2 RowErg Romaskin', 'json_cpt: Post title matches JSON name' );
+
+// TEST 9B: Streaming JSON parser must keep nested arrays/objects inside item buffers
+// (TradeDoubler products nest offers[], categories[] and productImage{} objects).
+$td_nested_json = json_encode( array(
+	'productHeader' => array( 'totalHits' => 1 ),
+	'products'      => array(
+		array(
+			'name'         => 'Concept2 RowErg Romaskin 2026',
+			'description'  => 'Verdens mest brukte romaskin med PM5 monitor.',
+			'productImage' => array( 'url' => 'https://www.example-shop.no/rowerg.png' ),
+			'identifiers'  => array( 'ean' => 7079999000009 ),
+			'brand'        => 'Concept2',
+			'categories'   => array( array( 'name' => 'Trening > Romaskin' ) ),
+			'offers'       => array(
+				array(
+					'feedId'          => 37331,
+					'productUrl'      => 'https://pdt.tradedoubler.com/click?a(1)p(2)ttid(19)url(https%3A%2F%2Fwww.example-shop.no%2Frowerg)',
+					'price'           => array( 'value' => '11500.0', 'currency' => 'NOK' ),
+					'availability'    => 'in_stock',
+					'programName'     => 'Example Shop',
+					'sourceProductId' => 'RE-2026',
+				),
+			),
+		),
+	),
+) );
+
+$tmp_td_json = tempnam( sys_get_temp_dir(), 'gae_tdjson_' );
+file_put_contents( $tmp_td_json, $td_nested_json );
+
+$td_json_report = array(
+	'processed' => 0,
+	'inserted'  => 0,
+	'updated'   => 0,
+	'skipped'   => 0,
+	'errors'    => array(),
+);
+$sync_engine->process_feed( 'TradeDoublerNested', $tmp_td_json, $filter_rules, $td_json_report );
+unlink( $tmp_td_json );
+
+assert_test( $td_json_report['processed'] === 1, 'json_nested: Item with nested offers/categories arrays is parsed (not dropped)' );
+assert_test( $td_json_report['inserted'] === 1, 'json_nested: Nested TradeDoubler-style product imported' );
+
+$found_td = Gear_Engine_CPT::get_product_by_ean( '7079999000009' );
+assert_test( $found_td !== null, 'json_nested: Product found by identifiers.ean dedup key' );
+if ( $found_td ) {
+	$td_product_data = Gear_Engine_CPT::get_product_data( $found_td );
+	assert_test( str_contains( (string) $td_product_data['affiliate_url'], 'pdt.tradedoubler.com/click' ), 'json_nested: Offer productUrl persisted to affiliate meta' );
+	assert_test( str_contains( (string) $td_product_data['image_url'], 'rowerg.png' ), 'json_nested: productImage.url persisted to image meta' );
+	assert_test( $td_product_data['merchant'] === 'Concept2 (Example Shop)', 'json_nested: Brand + programName persisted to merchant meta' );
+}
 
 // TEST 10: NDJSON (JSON Lines) Streaming Parser
 $sample_ndjson = "{\"ean\":\"7079999000003\",\"name\":\"Assault AirBike Spinningsykkel\",\"description\":\"Klassisk AirBike\",\"price\":\"8999\",\"productUrl\":\"http://example.com/bike\",\"category\":\"Spinningsykkel\",\"merchant\":\"XXL\",\"instock\":true}\n"
