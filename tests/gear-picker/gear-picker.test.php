@@ -399,4 +399,21 @@ $GLOBALS['_test_post_meta'][303] = array(
 $res_plain = Gear_Engine_Gear_Picker::evaluate_post( $post_plain, $knee_config );
 t( 'merchant: plain shop name yields no brand', null !== $res_plain['item'] && '' === $res_plain['item']['brand'] && 'Bandasjeshop' === $res_plain['item']['shop'] );
 
+// Knee support: quick-preset coverage fixes (bandasjeshop feed wording).
+t( 'knee: sewn-in stays count as side support', true === $knee( 'ZAMST EK-1 designet med supertynne innsydde skinner som gir god støtte' )['side_support'] );
+t( 'knee: Regin Stays count as side support', true === $knee( 'ZK-PROTECT har funksjonelle Regin Stays som beskytter mot overdreven sidebevegelse' )['side_support'] );
+t( 'knee: elements on each side of the knee count as side support', true === $knee( 'Fire flate elastiske elementer – to på hver side av kneet – støtter leddbåndene' )['side_support'] );
+t( 'knee: silicone pad under kne cap is patella strap, not side support', false === $knee( 'Knestropp med anatomisk riktig silikonpute plassert direkte under kneskålen' )['side_support'] );
+t( 'knee: wash instructions about removing splints are not hinged', false === $knee( 'Når du har fjernet aluminiumsskinnene, kan du vaske produktet ved 30 grader' )['hinged'] );
+t( 'knee: compatibility mention of other braces is not hinged', false === $knee( 'Knesokken kan brukes med alle våre knebandasjer og kneskinner' )['hinged'] );
+t( 'knee: real hinged brace survives the new ignore patterns', true === $knee( 'Knestøtte med hengsler og slanke aluminiumsskinner som stabiliserer hele kneleddet' )['hinged'] );
+t( 'knee match: knestrømpe sock qualifies', '' === Gear_Engine_Gear_Picker::match_reason( 'Knestrømpe | 29K193 - XS/S', array(), $knee_config['match'] ) );
+t( 'knee match: patella strap brace qualifies', '' === Gear_Engine_Gear_Picker::match_reason( 'Patella-støtte | 8320N - Høyre, M', array(), $knee_config['match'] ) );
+t( 'knee match: kneskålstøtte qualifies', '' === Gear_Engine_Gear_Picker::match_reason( 'Kneskålstøtte | 8360 - L', array(), $knee_config['match'] ) );
+t( 'knee match: knestropp for hopperkne is not killed by accessory pattern', '' === Gear_Engine_Gear_Picker::match_reason( 'Knestropp for hoppers kne | 40202', array(), $knee_config['match'] ) );
+t( 'knee match: real accessory strap wording still excluded', 'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Knestøtte | justerbar stropp for ekstra kompresjon', array(), $knee_config['match'] ) );
+t( 'knee match: knebeskytter protection stays out of scope', 'other_type' === Gear_Engine_Gear_Picker::match_reason( 'Neopren knebeskytter med pute | 777 - L', array(), $knee_config['match'] ) );
+t( 'knee presets: acl budget reaches premium hinged braces', 3500 === $knee_config['presets'][0]['answers']['b'] );
+t( 'knee presets: moderate budget covers Regin Stays tier', 1500 === $knee_config['presets'][1]['answers']['b'] );
+
 exit( $failures ? 1 : 0 );

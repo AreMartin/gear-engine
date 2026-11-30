@@ -8,6 +8,10 @@
 			"kneortose",
 			"kneskinne",
 			"knestrømpe",
+			"knestropp",
+			"kneskål",
+			"patella-støtte",
+			"patellastøtte",
 			"patellastropp",
 			"patellabånd",
 			"genutrain",
@@ -67,7 +71,7 @@
 			"varmebind"
 		],
 		"exclude_patterns": [
-			"/(reim|stropp|pute|trekk|pose|ekstra|underlag)\\s+(til|for)\\b/iu"
+			"/(?:^|[^\\p{L}])\\s*(reim|stropp|pute|trekk|pose|ekstra|underlag)\\s+(til|for)\\b/iu"
 		],
 		"min_price": 149,
 		"dedupe_variants": true
@@ -105,7 +109,9 @@
 			"ignore_patterns": [
 				"/\\b(?:uten|ingen|ikke|fri for)\\s+(?:\\p{L}+\\s+){0,2}\\p{L}*(?:hengsl|hengsel|skinne)\\p{L}*/iu",
 				"/\\bhengsel(?:løs|fri)\\p{L}*/iu",
-				"/(?:myke|fleksible|fleksibel|tekstile|dynamiske|elastiske|integrerte|3d|3-d|spiral|fjær)[-\\s]*(?:side)?hengs(?:el|l)\\p{L}*/iu"
+				"/(?:myke|fleksible|fleksibel|tekstile|dynamiske|elastiske|integrerte|3d|3-d|spiral|fjær)[-\\s]*(?:side)?hengs(?:el|l)\\p{L}*/iu",
+				"/(?:brukes|kombineres|fungerer)[^.!?]{0,80}?(?:under|med)[^.!?]{0,80}?(?:skinner|hengsler)[^.!?]{0,40}/iu",
+				"/(?:fjern\\w*|tar av|tatt av)[^.!?]{0,80}?skinn\\w*[^.!?]{0,80}?(?:vaske|vask|rengj\\w*)/iu"
 			]
 		},
 		"side_support": {
@@ -127,12 +133,17 @@
 				"åpen patella",
 				"kryssbånd",
 				"strammestropp",
+				"innsydde skinner",
+				"innsydd skinne",
+				"regin stays",
+				"harpiksstag",
+				"hver side av kneet",
 				"aktiv støtte",
 				"genutrain"
 			],
 			"patterns": [
 				"/(?:fleksible|myke|integrerte|dynamiske|tekstile|elastiske)[-\\s]*(?:side)?(?:skinner|spiler|fjærer|staver|hengsler|hengsel)/iu",
-				"/(?:silikon|gel)[-\\s]?(?:ring|pute|innlegg)/iu"
+				"/(?:silikon|gel)[-\\s]?ring/iu"
 			],
 			"ignore_patterns": [
 				"/\\b(?:uten|ingen|ikke|fri for)\\s+(?:\\p{L}+\\s+){0,2}\\p{L}*(?:sideavstiv|sidestøtte|sidestabilisator|spiler|spiralspiler|stålfjær|spiralfjær)\\p{L}*/iu"
@@ -764,7 +775,7 @@
 				"condition": "ligament",
 				"instability": "high",
 				"fit": "any",
-				"b": 2500
+				"b": 3500
 			}
 		},
 		{
@@ -778,7 +789,7 @@
 				"condition": "meniscus_oa",
 				"instability": "moderate",
 				"fit": "any",
-				"b": 1200
+				"b": 1500
 			}
 		},
 		{
