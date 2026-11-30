@@ -63,7 +63,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<?php if ( ! empty( $last_report ) ) : ?>
 			<div class="gae-sync-report-summary" id="gae-last-sync-report">
 				<strong><?php esc_html_e( 'Last Sync Report:', 'gear-engine' ); ?></strong>
-				<span><?php printf( esc_html__( 'Inserted: %d | Updated: %d | Skipped (Filtered): %d | Total Processed: %d', 'gear-engine' ), absint( $last_report['inserted'] ?? 0 ), absint( $last_report['updated'] ?? 0 ), absint( $last_report['skipped'] ?? 0 ), absint( $last_report['processed'] ?? 0 ) ); ?></span>
+				<span><?php printf( esc_html__( 'Inserted: %d | Updated: %d | Unchanged: %d | Skipped (Filtered): %d | Total Processed: %d', 'gear-engine' ), absint( $last_report['inserted'] ?? 0 ), absint( $last_report['updated'] ?? 0 ), absint( $last_report['unchanged'] ?? 0 ), absint( $last_report['skipped'] ?? 0 ), absint( $last_report['processed'] ?? 0 ) ); ?></span>
 				<?php if ( ! empty( $last_report['errors'] ) ) : ?>
 					<div class="gae-report-errors" style="color:#ef4444; margin-top:4px;">
 						<?php echo esc_html( implode( ' | ', (array) $last_report['errors'] ) ); ?>

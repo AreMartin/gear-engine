@@ -43,12 +43,50 @@ class Gear_Engine_Sync_Engine {
 	public const CURSOR_OPTION = 'gae_sync_cursor';
 
 	/**
+	 * Whether the current run was started by a background (cron/queue) hook.
+	 *
+	 * @var bool
+	 */
+	private $background_run = false;
+
+	/**
+	 * Whether the current run resumes a capped feed from its saved cursor.
+	 *
+	 * @var bool
+	 */
+	private $continue_run = false;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
-		// Hook WP-Cron scheduled tasks.
-		add_action( self::CRON_HOOK, array( $this, 'run_sync' ) );
-		add_action( self::CONTINUE_HOOK, array( $this, 'run_sync' ) );
+		// Hook background scheduled tasks.
+		add_action( self::CRON_HOOK, array( $this, 'run_background_sync' ) );
+		add_action( self::CONTINUE_HOOK, array( $this, 'run_continue_sync' ) );
+	}
+
+	/**
+	 * Background entry point for the daily scheduled sync.
+	 *
+	 * @return void
+	 */
+	public function run_background_sync(): void {
+		$this->background_run = true;
+		$this->run_sync();
+		$this->background_run = false;
+	}
+
+	/**
+	 * Background entry point that resumes a capped feed from its saved cursor.
+	 *
+	 * @return void
+	 */
+	public function run_continue_sync(): void {
+		$this->background_run = true;
+		$this->continue_run   = true;
+		$this->run_sync();
+		$this->continue_run   = false;
+		$this->background_run = false;
 	}
 
 	/**
@@ -99,6 +137,7 @@ class Gear_Engine_Sync_Engine {
 			'processed'    => 0,
 			'inserted'     => 0,
 			'updated'      => 0,
+			'unchanged'    => 0,
 			'skipped'      => 0,
 			'skip_reasons' => array(),
 			'errors'       => array(),
@@ -144,8 +183,10 @@ class Gear_Engine_Sync_Engine {
 		// Chunked sync: daily cron cycles start fresh cursors; a continuation
 		// run resumes from saved scan offsets so capped feeds eventually finish
 		// instead of silently re-processing only their first chunk forever.
-		$in_cron         = function_exists( 'wp_doing_cron' ) && wp_doing_cron();
-		$is_continuation = $in_cron && function_exists( 'wp_next_scheduled' ) && wp_next_scheduled( self::CONTINUE_HOOK );
+		// Continuations are identified by the hook entry point, not by cron
+		// state: WordPress removes the single event before firing its action.
+		$in_cron         = $this->background_run || ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() );
+		$is_continuation = $this->continue_run;
 
 		$cursor = get_option( self::CURSOR_OPTION, array() );
 		if ( ! is_array( $cursor ) ) {
@@ -177,11 +218,8 @@ class Gear_Engine_Sync_Engine {
 				);
 			}
 
-			if ( ! empty( $report['total_capped'] ) ) {
-				// Catalog cap reached: nothing more to import until the cap changes.
-				break;
-			}
-
+			// A catalog cap only blocks new inserts (tracked via total_capped
+			// in the report); already-imported products keep being refreshed.
 			$capped = ! empty( $report['batch_capped'] ) || ! empty( $report['scan_capped'] );
 
 			if ( ! $capped ) {
@@ -201,8 +239,13 @@ class Gear_Engine_Sync_Engine {
 					'ts'      => time(),
 				);
 				update_option( self::CURSOR_OPTION, $cursor, false );
-				if ( function_exists( 'as_schedule_single_event' ) && function_exists( 'wp_next_scheduled' ) && ! wp_next_scheduled( self::CONTINUE_HOOK ) ) {
-					as_schedule_single_event( time() + 60, self::CONTINUE_HOOK );
+				// Prefer Action Scheduler; fall back to WP-Cron when absent.
+				if ( function_exists( 'as_schedule_single_action' ) ) {
+					if ( ! function_exists( 'as_next_scheduled_action' ) || ! as_next_scheduled_action( self::CONTINUE_HOOK ) ) {
+						as_schedule_single_action( time() + 60, self::CONTINUE_HOOK );
+					}
+				} elseif ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_single_event' ) && ! wp_next_scheduled( self::CONTINUE_HOOK ) ) {
+					wp_schedule_single_event( time() + 60, self::CONTINUE_HOOK );
 				}
 			}
 
@@ -899,9 +942,12 @@ class Gear_Engine_Sync_Engine {
 		$report['processed']++;
 		$batch_counter++;
 
-		// Apply pre-filters in-memory BEFORE touching the database.
+		// Apply pre-filters in-memory BEFORE touching the database. Filters gate
+		// new intake only: a product already in the catalog is always refreshed,
+		// so stale prices cannot survive because a rule stopped matching.
 		$skip_reason = '';
-		if ( ! $this->passes_pre_filters( $item, $filter_rules, $skip_reason ) ) {
+		if ( ! $this->passes_pre_filters( $item, $filter_rules, $skip_reason )
+			&& ! $this->upscaler()->product_exists( (string) ( $item['ean'] ?? '' ) ) ) {
 			$report['skipped']++;
 			if ( ! empty( $skip_reason ) ) {
 				$report['skip_reasons'][ $skip_reason ] = ( $report['skip_reasons'][ $skip_reason ] ?? 0 ) + 1;
@@ -925,6 +971,9 @@ class Gear_Engine_Sync_Engine {
 			$report['inserted']++;
 		} elseif ( 'updated' === $result ) {
 			$report['updated']++;
+		} elseif ( 'unchanged' === $result ) {
+			// Seen in the feed but no field changed: cheap, and not counted as work.
+			$report['unchanged'] = ( $report['unchanged'] ?? 0 ) + 1;
 		} elseif ( 'catalog_capped' === $result ) {
 			$report['skipped']++;
 			$report['total_capped'] = true;
@@ -1838,7 +1887,7 @@ class Gear_Engine_Sync_Engine {
 	 *
 	 * @param array<string, mixed> $item               Product data.
 	 * @param bool                 $prevent_new_insert Whether to prevent inserting if catalog is capped.
-	 * @return string 'inserted', 'updated', 'catalog_capped', or 'failed'
+	 * @return string 'inserted', 'updated', 'unchanged', 'catalog_capped', or 'failed'
 	 */
 	public function upsert_product( array $item, bool $prevent_new_insert = false ): string {
 		return $this->upscaler()->upsert( $item, $prevent_new_insert );

@@ -220,6 +220,11 @@ function gear_engine_deactivate_plugin(): void {
 	wp_clear_scheduled_hook( 'gae_daily_sync_event' );
 	wp_clear_scheduled_hook( 'gae_sync_continue_event' );
 
+	if ( function_exists( 'as_unschedule_all_actions' ) ) {
+		as_unschedule_all_actions( 'gae_sync_continue_event' );
+		as_unschedule_all_actions( 'gae_daily_sync_event' );
+	}
+
 	flush_rewrite_rules();
 }
 register_deactivation_hook( __FILE__, 'gear_engine_deactivate_plugin' );

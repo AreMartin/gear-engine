@@ -18,11 +18,38 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Gear_Engine_Product_Upscaler {
 
 	/**
+	 * Check whether a product with this EAN already exists in the catalog.
+	 *
+	 * @param string $ean Deduplication key.
+	 * @return bool
+	 */
+	public function product_exists( string $ean ): bool {
+		if ( '' === $ean ) {
+			return false;
+		}
+
+		global $wpdb;
+
+		$found = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s LIMIT 1",
+				Gear_Engine_CPT::META_EAN,
+				$ean
+			)
+		);
+
+		return ! empty( $found );
+	}
+
+	/**
 	 * Insert new post or update existing post based on EAN deduplication key.
+	 *
+	 * Existing products are only written when a field actually changed; the
+	 * sync timestamp is always refreshed so staleness stays measurable.
 	 *
 	 * @param array<string, mixed> $item               Product data.
 	 * @param bool                 $prevent_new_insert Whether to prevent inserting if catalog is capped.
-	 * @return string 'inserted', 'updated', 'catalog_capped', or 'failed'
+	 * @return string 'inserted', 'updated', 'unchanged', 'catalog_capped', or 'failed'
 	 */
 	public function upsert( array $item, bool $prevent_new_insert = false ): string {
 		global $wpdb;
@@ -42,34 +69,65 @@ class Gear_Engine_Product_Upscaler {
 
 		if ( $existing_post_id ) {
 			$post_id = (int) $existing_post_id;
+			$post    = get_post( $post_id );
+			$changed = false;
 
-			// Update post title/content if feed provided updated data.
-			$update_args = array(
-				'ID'         => $post_id,
-				'post_title' => wp_strip_all_tags( $item['title'] ),
-			);
-			if ( ! empty( $item['description'] ) ) {
-				$update_args['post_content'] = wp_kses_post( $item['description'] );
+			// Compare post fields, write only what changed.
+			$post_updates = array();
+			$new_title    = wp_strip_all_tags( $item['title'] );
+			if ( $post && (string) $post->post_title !== $new_title ) {
+				$post_updates['post_title'] = $new_title;
 			}
-			wp_update_post( $update_args );
+			if ( $post && ! empty( $item['description'] ) ) {
+				$new_content = wp_kses_post( $item['description'] );
+				if ( (string) $post->post_content !== $new_content ) {
+					$post_updates['post_content'] = $new_content;
+				}
+			}
+			if ( ! empty( $post_updates ) ) {
+				$post_updates['ID'] = $post_id;
+				wp_update_post( $post_updates );
+				$changed = true;
+			}
 
-			// Update all meta values.
-			update_post_meta( $post_id, Gear_Engine_CPT::META_PRICE, (float) $item['price'] );
-			update_post_meta( $post_id, Gear_Engine_CPT::META_REGULAR_PRICE, (float) $item['regular_price'] );
-			update_post_meta( $post_id, Gear_Engine_CPT::META_IN_STOCK, $item['in_stock'] ? 1 : 0 );
-			update_post_meta( $post_id, Gear_Engine_CPT::META_AFFILIATE_URL, esc_url_raw( $item['affiliate_url'] ) );
-			update_post_meta( $post_id, Gear_Engine_CPT::META_MERCHANT, sanitize_text_field( $item['merchant'] ) );
-			update_post_meta( $post_id, Gear_Engine_CPT::META_CURRENCY, sanitize_text_field( $item['currency'] ) );
+			// Compare affiliate meta, write only what changed.
+			$meta_candidates = array(
+				Gear_Engine_CPT::META_PRICE         => (float) $item['price'],
+				Gear_Engine_CPT::META_REGULAR_PRICE => (float) $item['regular_price'],
+				Gear_Engine_CPT::META_IN_STOCK      => $item['in_stock'] ? 1 : 0,
+				Gear_Engine_CPT::META_AFFILIATE_URL => esc_url_raw( $item['affiliate_url'] ),
+				Gear_Engine_CPT::META_MERCHANT      => sanitize_text_field( $item['merchant'] ),
+				Gear_Engine_CPT::META_CURRENCY      => sanitize_text_field( $item['currency'] ),
+			);
+			if ( ! empty( $item['image_url'] ) ) {
+				$meta_candidates[ Gear_Engine_CPT::META_IMAGE_URL ] = esc_url_raw( $item['image_url'] );
+			}
+
+			foreach ( $meta_candidates as $meta_key => $new_value ) {
+				$stored = get_post_meta( $post_id, $meta_key, true );
+				if ( is_float( $new_value ) ) {
+					$is_same = (float) $stored === $new_value;
+				} elseif ( is_int( $new_value ) ) {
+					$is_same = (int) $stored === $new_value;
+				} else {
+					$is_same = (string) $stored === (string) $new_value;
+				}
+				if ( ! $is_same ) {
+					update_post_meta( $post_id, $meta_key, $new_value );
+					$changed = true;
+				}
+			}
+
+			// Always re-stamp: records when this product was last seen in a feed.
 			update_post_meta( $post_id, Gear_Engine_CPT::META_LAST_SYNCED, $now );
 
-			if ( ! empty( $item['image_url'] ) ) {
-				update_post_meta( $post_id, Gear_Engine_CPT::META_IMAGE_URL, esc_url_raw( $item['image_url'] ) );
+			// Re-sync taxonomy when data changed or the product has no terms yet.
+			$existing_terms = wp_get_post_terms( $post_id, Gear_Engine_CPT::TAXONOMY, array( 'fields' => 'ids' ) );
+			if ( $changed || empty( $existing_terms ) ) {
+				$this->assign_category( $post_id, (string) ( $item['category'] ?? '' ), (string) ( $item['title'] ?? '' ) );
 			}
 
-			// Update taxonomy if category given.
-			$this->assign_category( $post_id, (string) ( $item['category'] ?? '' ), (string) ( $item['title'] ?? '' ) );
-
-			return 'updated';
+			return $changed ? 'updated' : 'unchanged';
 		}
 
 		// If catalog cap is reached and this is a new product, block new insert.

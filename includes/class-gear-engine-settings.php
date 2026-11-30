@@ -1095,11 +1095,12 @@ class Gear_Engine_Settings {
 		wp_send_json_success(
 			array(
 				'message'        => sprintf(
-					/* translators: 1: Processed count, 2: Inserted, 3: Updated, 4: Skipped, 5: Cap notice, 6: Error notice */
-					__( 'Sync complete! Processed: %1$d (Inserted: %2$d, Updated: %3$d, Skipped: %4$d)%5$s%6$s', 'gear-engine' ),
+					/* translators: 1: Processed count, 2: Inserted, 3: Updated, 4: Unchanged, 5: Skipped, 6: Cap notice, 7: Error notice */
+					__( 'Sync complete! Processed: %1$d (Inserted: %2$d, Updated: %3$d, Unchanged: %4$d, Skipped: %5$d)%6$s%7$s', 'gear-engine' ),
 					absint( $report['processed'] ?? 0 ),
 					absint( $report['inserted'] ?? 0 ),
 					absint( $report['updated'] ?? 0 ),
+					absint( $report['unchanged'] ?? 0 ),
 					absint( $report['skipped'] ?? 0 ),
 					$cap_notice,
 					$err_notice

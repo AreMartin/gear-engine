@@ -10,6 +10,10 @@
  */
 
 define( 'ABSPATH', __DIR__ . '/../' );
+define( 'MINUTE_IN_SECONDS', 60 );
+define( 'HOUR_IN_SECONDS', 3600 );
+define( 'DAY_IN_SECONDS', 86400 );
+define( 'WEEK_IN_SECONDS', 604800 );
 define( 'GEAR_ENGINE_VERSION', '1.0.0' );
 define( 'GEAR_ENGINE_FILE', ABSPATH . 'gear-engine.php' );
 define( 'GEAR_ENGINE_PATH', ABSPATH );
@@ -1131,8 +1135,10 @@ unlink( $gz_stream_file );
 assert_test( $gz_stream_report['processed'] === 3, 'gzip_streaming: Stream-parsed all 3 nodes directly from GZIP archive via compress.zlib://' );
 
 // 13.5 Chunked sync cursors: start_offset resumes where the previous chunk stopped.
+// Dedicated EANs keep every chunk a real first-time write, independent of earlier tests.
+$chunk_item_xml = str_replace( '888000000000', '888000000001', $multi_item_xml );
 $tmp_chunk_file = tempnam( sys_get_temp_dir(), 'gae_chunk_' );
-file_put_contents( $tmp_chunk_file, $multi_item_xml );
+file_put_contents( $tmp_chunk_file, $chunk_item_xml );
 
 $chunk1 = array( 'processed' => 0, 'inserted' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => array() );
 $sync_engine->stream_parse_xml( $tmp_chunk_file, 'TestChunk', array_merge( $filter_rules, array( 'max_items_per_sync' => 1 ) ), $chunk1 );
@@ -1179,6 +1185,93 @@ for ( $i = 0; $i < 30; $i++ ) {
 }
 assert_test( $skip_counter < 25, 'memory_cleanup: Batch counter cleared and recycled periodically even when 100% of items are skipped' );
 assert_test( $mock_report['skipped'] === 30, 'memory_cleanup: All 30 non-matching items tracked as skipped' );
+
+// 13.5b Refresh guarantees: existing products update even when filters stop matching,
+// unchanged products skip writes, and the catalog cap only blocks new inserts.
+// Prices stay above 5000 kr so the later product_service price assertions are untouched.
+$refresh_report = array( 'processed' => 0, 'inserted' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'skip_reasons' => array(), 'errors' => array() );
+$refresh_counter = 0;
+$refresh_item = array(
+	'ean'           => '8880000000099',
+	'title'         => 'Test Tredemølle Refresh',
+	'description'   => 'Testbeskrivelse for oppdatering.',
+	'price'         => 9000.0,
+	'regular_price' => 9000.0,
+	'affiliate_url' => 'http://shop.example/tredemoelle-refresh',
+	'image_url'     => 'http://shop.example/img1.jpg',
+	'merchant'      => 'TestShop',
+	'in_stock'      => true,
+	'category'      => 'Tredemølle',
+	'currency'      => 'kr',
+	'source'        => 'TestRefresh',
+);
+$sync_engine->process_single_item( $refresh_item, $filter_rules, $refresh_report, $refresh_counter );
+assert_test( 1 === $refresh_report['inserted'] && 0 === $refresh_report['updated'], 'refresh: matching item imports as new product' );
+
+$stale_rule_item = array_merge( $refresh_item, array( 'price' => 8500.0, 'category' => 'Uønsket' ) );
+$sync_engine->process_single_item( $stale_rule_item, $filter_rules, $refresh_report, $refresh_counter );
+assert_test( 1 === $refresh_report['updated'] && 0 === $refresh_report['skipped'], 'refresh: existing EAN updates even when it no longer passes the category filter' );
+
+$stored_price = null;
+foreach ( $GLOBALS['wp_postmeta'] as $pid => $meta ) {
+	if ( ( $meta['_product_ean'] ?? '' ) === '8880000000099' ) {
+		$stored_price = $meta['_affiliate_price'] ?? null;
+	}
+}
+assert_test( 8500.0 === (float) $stored_price, 'refresh: filtered-out existing product keeps its corrected price' );
+
+$sync_engine->process_single_item( $stale_rule_item, $filter_rules, $refresh_report, $refresh_counter );
+assert_test( 1 === $refresh_report['updated'] && 1 === $refresh_report['unchanged'], 'refresh: identical re-ingest counts as unchanged, not as an update' );
+
+$capped_then_known = array( 'processed' => 0, 'inserted' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'skip_reasons' => array(), 'errors' => array() );
+$capped_counter    = 0;
+$capped_rules      = array_merge( $filter_rules, array( 'max_total_products' => $sync_engine->get_catalog_product_count() ) );
+$new_blocked_item  = array_merge( $refresh_item, array( 'ean' => '8880000000098', 'title' => 'Ny Tredemølle Blokka', 'price' => 6000.0 ) );
+$sync_engine->process_single_item( $new_blocked_item, $capped_rules, $capped_then_known, $capped_counter );
+assert_test( ! empty( $capped_then_known['total_capped'] ) && 0 === $capped_then_known['inserted'], 'cap: new product is blocked at catalog limit' );
+$sync_engine->process_single_item( array_merge( $refresh_item, array( 'price' => 8200.0 ) ), $capped_rules, $capped_then_known, $capped_counter );
+assert_test( 1 === $capped_then_known['updated'], 'cap: existing products keep updating after the catalog cap trips' );
+
+// 13.5c Background continuation: a capped cron run must queue the next chunk
+// and the follow-up run must resume from the saved cursor instead of restarting.
+$GLOBALS['scheduled_single_events'] = array();
+if ( ! function_exists( 'wp_next_scheduled' ) ) {
+	function wp_next_scheduled( $hook, $args = array() ) { return false; }
+}
+if ( ! function_exists( 'wp_schedule_single_event' ) ) {
+	function wp_schedule_single_event( $timestamp, $hook, $args = array() ) {
+		$GLOBALS['scheduled_single_events'][] = $hook;
+		return true;
+	}
+}
+
+$cont_feed_file = tempnam( sys_get_temp_dir(), 'gae_cont_' );
+file_put_contents( $cont_feed_file, str_replace( '888000000000', '888000000002', $multi_item_xml ) );
+$GLOBALS['wp_options']['gae_feeds']              = array( array( 'name' => 'ChunkedFeed', 'network' => 'Adtraction', 'url' => $cont_feed_file, 'enabled' => 1 ) );
+$GLOBALS['wp_options']['gae_max_items_per_sync'] = 1;
+$GLOBALS['wp_options']['gae_max_total_products'] = 0;
+$GLOBALS['wp_options']['gae_max_scan_items']     = 5000;
+
+$sync_engine->run_background_sync();
+$cont_report = $GLOBALS['wp_options']['gae_last_sync_report'];
+assert_test( 1 === $cont_report['inserted'] + $cont_report['updated'] && ! empty( $cont_report['batch_capped'] ), 'continue: background run processes one chunk and reports the cap' );
+assert_test( in_array( 'gae_sync_continue_event', $GLOBALS['scheduled_single_events'], true ), 'continue: capped background run schedules the follow-up chunk' );
+$cont_cursor = get_option( Gear_Engine_Sync_Engine::CURSOR_OPTION, array() );
+assert_test( 1 === (int) ( $cont_cursor['ChunkedFeed']['scanned'] ?? 0 ), 'continue: cursor stores the scan offset after the chunk' );
+
+$sync_engine->run_continue_sync();
+$cont_report2 = $GLOBALS['wp_options']['gae_last_sync_report'];
+assert_test( 1 === $cont_report2['inserted'] + $cont_report2['updated'] && 2 === $cont_report2['feed_scanned'], 'continue: follow-up run resumes from the saved cursor instead of restarting' );
+
+$sync_engine->run_continue_sync();
+$cont_report3 = $GLOBALS['wp_options']['gae_last_sync_report'];
+assert_test( empty( $cont_report3['batch_capped'] ) && 3 === $cont_report3['feed_scanned'], 'continue: final chunk drains the feed' );
+$cont_cursor3 = get_option( Gear_Engine_Sync_Engine::CURSOR_OPTION, array() );
+assert_test( empty( $cont_cursor3['ChunkedFeed'] ?? null ), 'continue: completed feed cursor is cleared' );
+
+unlink( $cont_feed_file );
+unset( $GLOBALS['wp_options']['gae_feeds'], $GLOBALS['wp_options']['gae_max_items_per_sync'], $GLOBALS['wp_options']['gae_max_total_products'], $GLOBALS['wp_options']['gae_max_scan_items'], $GLOBALS['wp_options']['gae_last_sync_report'], $GLOBALS['scheduled_single_events'] );
+delete_option( Gear_Engine_Sync_Engine::CURSOR_OPTION );
 
 // 13.6 Verify word boundary keyword matching: 'Manualer' (dumbbells) not blocked by 'manual'
 $dumbbell_item = array(
