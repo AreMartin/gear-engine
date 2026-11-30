@@ -50,6 +50,7 @@ function gear_engine_class_map(): array {
 		'Gear_Engine_Price_Comparison'   => 'modules/price-comparison/class-gear-engine-price-comparison.php',
 		'Gear_Engine_Starter_Rehab'      => 'modules/exercises/class-gear-engine-starter-rehab.php',
 		'Gear_Engine_Recommended_Stack'  => 'modules/admin/class-gear-engine-recommended-stack.php',
+		'Gear_Engine_Quiet_Skin'         => 'modules/admin/class-gear-engine-recommended-stack.php',
 	);
 
 	// Legacy GAE_ aliases resolve to the same files; each class file creates

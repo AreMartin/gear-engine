@@ -132,29 +132,29 @@ $paths = array_column( Gear_Engine_Shortcode_Guide::get_page_map(), 'path' );
 t( 'map follows configured paths', in_array( 'pain', $paths, true ) && in_array( 'pain/rygg', $paths, true ) && in_array( 'programs', $paths, true ) );
 
 // Kjøpsveiledere Hub and sub-guides page map test.
-$GLOBALS['pages']['kjopsveiledere'] = page( 201, '[gear_engine_gear_picker_hub]' );
-unset( $GLOBALS['pages']['kjopsveiledere/treadmill'] );
+$GLOBALS['pages']['utstyrsvelgere'] = page( 201, '[gear_engine_gear_picker_hub]' );
+unset( $GLOBALS['pages']['utstyrsvelgere/treadmill'] );
 $map_hub = Gear_Engine_Shortcode_Guide::get_page_map();
 $by_hub  = array();
 foreach ( $map_hub as $row ) {
 	$by_hub[ $row['path'] ?: $row['tag'] ] = $row;
 }
-t( 'hub row ok when page published with shortcode', 'ok' === ( $by_hub['kjopsveiledere']['state'] ?? '' ) );
-t( 'sub-guide row is in_hub when hub is active', 'in_hub' === ( $by_hub['kjopsveiledere/treadmill']['state'] ?? '' ) );
+t( 'hub row ok when page published with shortcode', 'ok' === ( $by_hub['utstyrsvelgere']['state'] ?? '' ) );
+t( 'sub-guide row is in_hub when hub is active', 'in_hub' === ( $by_hub['utstyrsvelgere/treadmill']['state'] ?? '' ) );
 list( $hub_state_label, $hub_state_class ) = Gear_Engine_Shortcode_Guide::describe_state( 'in_hub' );
 t( 'in_hub describes as Aktiv i Hub with ok class', 'Aktiv i Hub' === $hub_state_label && 'ok' === $hub_state_class );
-list( $hub_link_url, $hub_link_label ) = Gear_Engine_Shortcode_Guide::get_action_link( $by_hub['kjopsveiledere/treadmill'] );
-t( 'in_hub links to hub with type parameter', false !== strpos( $hub_link_url, '/kjopsveiledere/?type=treadmill' ) && 'Åpne i Hub' === $hub_link_label );
+list( $hub_link_url, $hub_link_label ) = Gear_Engine_Shortcode_Guide::get_action_link( $by_hub['utstyrsvelgere/treadmill'] );
+t( 'in_hub links to hub with type parameter', false !== strpos( $hub_link_url, '/utstyrsvelgere/?type=treadmill' ) && 'Åpne i Hub' === $hub_link_label );
 
 // Dedicated subpage test.
-$GLOBALS['pages']['kjopsveiledere/treadmill'] = page( 202, '[gear_engine_gear_picker type="treadmill"]' );
+$GLOBALS['pages']['utstyrsvelgere/treadmill'] = page( 202, '[gear_engine_gear_picker type="treadmill"]' );
 $map_dedicated = Gear_Engine_Shortcode_Guide::get_page_map();
 $by_dedicated  = array();
 foreach ( $map_dedicated as $row ) {
 	$by_dedicated[ $row['path'] ?: $row['tag'] ] = $row;
 }
-t( 'dedicated subpage overrides in_hub to ok', 'ok' === ( $by_dedicated['kjopsveiledere/treadmill']['state'] ?? '' ) );
-list( $ded_link_url, $ded_link_label ) = Gear_Engine_Shortcode_Guide::get_action_link( $by_dedicated['kjopsveiledere/treadmill'] );
+t( 'dedicated subpage overrides in_hub to ok', 'ok' === ( $by_dedicated['utstyrsvelgere/treadmill']['state'] ?? '' ) );
+list( $ded_link_url, $ded_link_label ) = Gear_Engine_Shortcode_Guide::get_action_link( $by_dedicated['utstyrsvelgere/treadmill'] );
 t( 'dedicated subpage links to edit', false !== strpos( $ded_link_url, 'post=202' ) && 'Edit page' === $ded_link_label );
 
 // Links and rendering.
@@ -177,15 +177,15 @@ $inserted_before = count( $GLOBALS['inserted_posts'] );
 $guide = new Gear_Engine_Shortcode_Guide();
 $guide->handle_create_core_pages();
 t( 'handle_create_core_pages inserts core pages', count( $GLOBALS['inserted_posts'] ) > $inserted_before );
-t( 'handle_create_core_pages creates kjopsveiledere', isset( $GLOBALS['pages']['kjopsveiledere'] ) );
+t( 'handle_create_core_pages creates utstyrsvelgere', isset( $GLOBALS['pages']['utstyrsvelgere'] ) );
 t( 'handle_create_core_pages creates priser', isset( $GLOBALS['pages']['priser'] ) && false !== strpos( $GLOBALS['pages']['priser']->post_content, 'gear_engine_price_comparison' ) );
 t( 'handle_create_core_pages redirects with success flag', false !== strpos( $GLOBALS['redirected_to'], 'gear_engine_pages_created=1' ) );
 
 // Existing page lacking shortcode test.
-$GLOBALS['pages']['kjopsveiledere'] = page( 101, 'Kun tekst, ingen kortkode' );
+$GLOBALS['pages']['utstyrsvelgere'] = page( 101, 'Kun tekst, ingen kortkode' );
 $updated_before = count( $GLOBALS['updated_posts'] );
 $guide->handle_create_core_pages();
 t( 'handle_create_core_pages updates existing page lacking shortcode', count( $GLOBALS['updated_posts'] ) > $updated_before );
-t( 'existing page now has shortcode', false !== strpos( $GLOBALS['pages']['kjopsveiledere']->post_content, 'gear_engine_gear_picker_hub' ) );
+t( 'existing page now has shortcode', false !== strpos( $GLOBALS['pages']['utstyrsvelgere']->post_content, 'gear_engine_gear_picker_hub' ) );
 
 exit( $failures ? 1 : 0 );

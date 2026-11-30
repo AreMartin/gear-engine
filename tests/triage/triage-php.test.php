@@ -67,7 +67,14 @@ t( 'unknown region is error', is_wp_error( Gear_Engine_Triage::get_config( '../.
 t( 'invalid config rejected', ! Gear_Engine_Triage::validate_config( array( 'title' => 'x' ) ) );
 
 $cards = Gear_Engine_Triage::get_region_cards();
-t( 'cards have label and url', isset( $cards[0] ) && 'Rygg' === $cards[0]['label'] && 'http://example.com/symptomsjekker/rygg/' === $cards[0]['url'] );
+$by_region = array_column( $cards, null, 'region' );
+$cards_ok   = ! empty( $cards );
+$prev_order = -1;
+foreach ( $cards as $card ) {
+	$cards_ok   = $cards_ok && '' !== ( $card['label'] ?? '' ) && '' !== ( $card['url'] ?? '' ) && (int) $card['order'] >= $prev_order;
+	$prev_order = (int) $card['order'];
+}
+t( 'cards have label and url', $cards_ok && 'Nakke' === ( $cards[0]['label'] ?? '' ) && 'Rygg' === ( $by_region['rygg']['label'] ?? '' ) && 'http://example.com/symptomsjekker/rygg/' === ( $by_region['rygg']['url'] ?? '' ) );
 
 t( 'icon svg for known key', false !== strpos( Gear_Engine_Triage::get_icon_svg( 'knee' ), '<circle cx="11" cy="12.5"' ) );
 t( 'icon falls back', false !== strpos( Gear_Engine_Triage::get_icon_svg( 'nope' ), 'points="22 12 18 12' ) );

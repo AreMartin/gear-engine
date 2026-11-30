@@ -152,7 +152,7 @@ assert_test(
 assert_test( strpos( $html, 'id="fysionett-prissok-root"' ) !== false, 'Rendered HTML contains #fysionett-prissok-root' );
 assert_test( strpos( $html, 'data-feed="' ) !== false, 'Rendered HTML contains encoded data-feed' );
 assert_test( strpos( $html, 'ge-price-comp-guide-banner' ) !== false, 'Rendered HTML contains guide cross-link banner' );
-assert_test( strpos( $html, '/kjopsveiledere/' ) !== false, 'Rendered HTML guide banner links to /kjopsveiledere/' );
+assert_test( strpos( $html, '/utstyrsvelgere/' ) !== false, 'Rendered HTML guide banner links to /utstyrsvelgere/' );
 
 // 4. Del 1: Sorting by savings_desc (størst kroneavslag)
 $sorted_by_savings = $fallback;
@@ -182,7 +182,7 @@ assert_test( strpos( $css_content, '@media (min-width: 840px)' ) !== false && st
 assert_test( strpos( $css_content, 'border-radius: 9999px;' ) !== false && strpos( $css_content, '.ge-filter-pill-btn.is-active' ) !== false, 'Filter chips use rounded Material 3 shapes and selected states' );
 assert_test( strpos( $css_content, '@container ge-m3-comp (max-width: 599px)' ) !== false, 'Quick filters move into the filter sheet on mobile' );
 assert_test( strpos( $css_content, 'border-radius: var(--md-sys-shape-corner-full);' ) !== false, 'Search input uses Material 3 full pill shape' );
-assert_test( strpos( $css_content, '.ge-card-grid-img-wrap .ge-discount-badge' ) !== false && strpos( $css_content, 'var(--md-sys-color-error-container)' ) !== false, 'Product discount badges use the prototype red tone' );
+assert_test( strpos( $css_content, '.ge-card-grid-img-wrap .ge-discount-badge' ) !== false && strpos( $css_content, 'background: #FEF3C7;' ) !== false, 'Product discount badges use the unified amber deal tone' );
 assert_test( strpos( $css_content, '.ge-m3-list-cta' ) !== false && strpos( $css_content, 'width: auto;' ) !== false, 'List view call-to-action keeps its compact prototype width on mobile' );
 assert_test( strpos( $css_content, '@container ge-m3-comp (min-width: 840px)' ) !== false, 'CSS contains 2-column container query at >=840px' );
 assert_test( strpos( $css_content, 'align-items: start' ) !== false, 'CSS list grid uses align-items: start' );
@@ -326,8 +326,8 @@ assert_test( strpos( $cpt_class_content, 'gae_department' ) !== false, 'CPT meta
 
 // Test 15: Cross-link integration & Shortcode Guide
 $hub_template = file_get_contents( GEAR_ENGINE_PATH . 'modules/gear-picker/templates/picker-hub.php' );
-assert_test( strpos( $hub_template, 'gear-engine-hub__price-banner' ) !== false, 'Hub template contains price banner cross-link' );
-assert_test( strpos( $hub_template, '/priser/' ) !== false, 'Hub price banner links to /priser/' );
+assert_test( strpos( $hub_template, 'gear-engine-hub__price-banner' ) === false, 'Hub template has no boilerplate price banner (removed in 4eb3c36)' );
+assert_test( strpos( $hub_template, '/priser/' ) === false, 'Hub template keeps no /priser/ price banner cross-link' );
 
 $hub_css = file_get_contents( GEAR_ENGINE_PATH . 'modules/gear-picker/assets/css/gear-picker.css' );
 assert_test( strpos( $hub_css, '.gear-engine-hub__price-banner' ) !== false, 'Gear picker CSS contains price banner styling' );
