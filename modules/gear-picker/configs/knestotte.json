@@ -56,7 +56,8 @@
 		"exclude_patterns": [
 			"/(reim|stropp|pute|trekk|pose|ekstra|underlag)\\s+(til|for)\\b/iu"
 		],
-		"min_price": 149
+		"min_price": 149,
+		"dedupe_variants": true
 	},
 	"specs": {
 		"hinged": {
@@ -67,9 +68,7 @@
 				"hengsler",
 				"hinge",
 				"hinged",
-				"kneskinne",
 				"leddskinne",
-				"kneortose",
 				"metallskinne",
 				"metallskinner",
 				"aluminiumsskinne",
@@ -78,10 +77,6 @@
 				"fleksjonsstopp",
 				"rom-ortose",
 				"rom ortose",
-				"korsbånd",
-				"acl",
-				"mcl",
-				"lcl",
 				"faste skinner",
 				"stive skinner"
 			],
@@ -104,6 +99,9 @@
 				"sideavstivere",
 				"sidestabilisator",
 				"sidestøtte",
+				"stålfjær",
+				"stålfjærer",
+				"spiralspiler",
 				"fjærstøtte",
 				"spiralfjær",
 				"spiler",
@@ -185,23 +183,25 @@
 	"pills": [
 		{
 			"field": "hinged",
-			"text": "Hengslet kneskinne (sidestabilitet)"
+			"text": "Hengslet"
 		},
 		{
 			"field": "side_support",
-			"text": "Sideavstivere / stabiliserende støtte"
+			"text": "Sideavstivere",
+			"unless": "hinged"
 		},
 		{
 			"field": "sleeve",
-			"text": "Elastisk kompresjon (sleeve)"
+			"text": "Kompresjon",
+			"unless": "hinged"
 		},
 		{
 			"field": "patella",
-			"text": "Kneskål- / patellastøtte"
+			"text": "Patellastøtte"
 		},
 		{
 			"field": "wrap",
-			"text": "Justerbar omslagsmodell (borrelås)"
+			"text": "Omslagsmodell"
 		}
 	],
 	"limit": 4,

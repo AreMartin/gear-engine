@@ -400,6 +400,106 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
+	 * Strip trailing clothing/brace size suffixes (e.g. " - XL", " - XXXL", ", Str. M", "(L)") from a title.
+	 *
+	 * @param string $title Product title.
+	 * @return array{base: string, size: string}
+	 */
+	public static function strip_size_variant( string $title ): array {
+		$trimmed = trim( $title );
+		$size    = '';
+		$base    = $trimmed;
+
+		$patterns = array(
+			'/(?:\s*[-–—,|\/]|\s)\s*(?:str\.?|størrelse|size)\s*:?\s*(XXXS|XXXL|XXS|XXL|XS|XL|S\/M|M\/L|L\/XL|XL\/XXL|S|M|L|ONE\s*SIZE)\s*$/iu',
+			'/(?:\s*[-–—,|\/]\s*|\s*\()(XXXS|XXXL|XXS|XXL|XS|XL|S\/M|M\/L|L\/XL|XL\/XXL|S|M|L|ONE\s*SIZE)\)?\s*$/iu',
+		);
+
+		foreach ( $patterns as $pattern ) {
+			if ( 1 === @preg_match( $pattern, $trimmed, $m ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+				$size = strtoupper( (string) preg_replace( '/\s+/', ' ', trim( $m[1] ) ) );
+				$base = (string) preg_replace( '/[\s\-–—,|\/]+$/u', '', substr( $trimmed, 0, -strlen( $m[0] ) ) );
+				break;
+			}
+		}
+
+		return array(
+			'base' => '' !== $base ? $base : $trimmed,
+			'size' => $size,
+		);
+	}
+
+	/**
+	 * Collapse size-variant duplicates from the same merchant into one representative item.
+	 *
+	 * Prefers the lowest price, then common medium sizes over extreme sizes when prices match.
+	 * Strips the size suffix from the display name whenever multiple sizes were merged.
+	 *
+	 * @param array<int, array<string, mixed>> $items Qualifying items.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function dedupe_variants( array $items ): array {
+		$size_rank = array(
+			'M'        => 1,
+			'L'        => 2,
+			'M/L'      => 3,
+			'S/M'      => 4,
+			'ONE SIZE' => 5,
+			'L/XL'     => 6,
+			'XL'       => 7,
+			'S'        => 8,
+			'XXL'      => 9,
+			'XL/XXL'   => 10,
+			'XS'       => 11,
+			'XXXL'     => 12,
+			'XXS'      => 13,
+			'XXXS'     => 14,
+			''         => 15,
+		);
+
+		$groups = array();
+		foreach ( $items as $item ) {
+			$parsed = self::strip_size_variant( (string) ( $item['name'] ?? '' ) );
+			$shop   = self::lower( (string) ( $item['shop'] ?? '' ) );
+			$key    = $shop . '|' . self::lower( $parsed['base'] );
+
+			$groups[ $key ][] = array(
+				'item' => $item,
+				'base' => $parsed['base'],
+				'size' => $parsed['size'],
+			);
+		}
+
+		$result = array();
+		foreach ( $groups as $group ) {
+			if ( 1 === count( $group ) ) {
+				$result[] = $group[0]['item'];
+				continue;
+			}
+
+			usort(
+				$group,
+				static function ( array $a, array $b ) use ( $size_rank ): int {
+					$price_a = (float) ( $a['item']['price'] ?? 0 );
+					$price_b = (float) ( $b['item']['price'] ?? 0 );
+					if ( $price_a !== $price_b ) {
+						return $price_a <=> $price_b;
+					}
+					$rank_a = $size_rank[ $a['size'] ] ?? 99;
+					$rank_b = $size_rank[ $b['size'] ] ?? 99;
+					return $rank_a <=> $rank_b;
+				}
+			);
+
+			$winner         = $group[0]['item'];
+			$winner['name'] = $group[0]['base'];
+			$result[]       = $winner;
+		}
+
+		return $result;
+	}
+
+	/**
 	 * Qualifying products for a picker type, cached.
 	 *
 	 * @param string               $type     Type slug.
@@ -408,8 +508,9 @@ class Gear_Engine_Gear_Picker {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function get_products( string $type, array $config, array $category = array() ): array {
-		$cache_key = 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . get_option( self::OPTION_CACHE_VERSION, 0 ) );
-		$cached    = get_transient( $cache_key );
+		$config_sig = md5( (string) wp_json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) ) );
+		$cache_key  = 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . get_option( self::OPTION_CACHE_VERSION, 0 ) . '|' . $config_sig );
+		$cached     = get_transient( $cache_key );
 		if ( is_array( $cached ) ) {
 			return $cached;
 		}
@@ -427,6 +528,10 @@ class Gear_Engine_Gear_Picker {
 			if ( $item ) {
 				$items[] = $item;
 			}
+		}
+
+		if ( ! empty( $config['match']['dedupe_variants'] ) ) {
+			$items = self::dedupe_variants( $items );
 		}
 
 		set_transient( $cache_key, $items, (int) apply_filters( 'gear_engine_gear_picker_cache_ttl', defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 ) );

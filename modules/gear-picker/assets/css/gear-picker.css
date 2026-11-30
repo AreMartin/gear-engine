@@ -413,6 +413,10 @@
 	font-weight: 700;
 	color: var(--md-sys-color-primary, #0C2340);
 	line-height: 1.35;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
 }
 .gear-engine-picker .fp-deal-card:hover .fp-deal-card__title {
 	text-decoration: underline;
@@ -1121,6 +1125,10 @@
 	letter-spacing: -0.01em;
 	color: var(--md-sys-color-primary, #0C2340);
 	margin: 12px 0 6px;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
 }
 .gear-engine-picker .alt .pricebar { margin-top: 14px; }
 
