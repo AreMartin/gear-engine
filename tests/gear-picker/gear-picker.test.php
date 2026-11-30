@@ -312,6 +312,8 @@ t( 'knee: metal splints alone count as hinged', true === $knee( 'Kneortose med a
 t( 'knee: negation does not hide a later real hinge ("uten hengsler" then metal splints)', true === $knee( 'Uten hengsler i foringen, men med aluminiumsskinner på sidene' )['hinged'] );
 t( 'knee: "rom" as a plain word followed by adjustable straps is not ROM evidence', false === $knee( 'Gir rom for bevegelse. Justerbare stropper.' )['hinged'] );
 t( 'knee: "uten sideavstivere" is not side support', false === $knee( 'Enkel kneleddsstøtte uten sideavstivere' )['side_support'] );
+t( 'knee: "patellastabiliserende ring" is patella support, not side support', false === $knee( 'Komfort knestøtte med patellastabiliserende ring for optimal stabilitet' )['side_support'] );
+t( 'knee: patellastabiliserende ring still counts as patella', true === $knee( 'Komfort knestøtte med patellastabiliserende ring for optimal stabilitet' )['patella'] );
 t( 'knee: price estimates are gone from structural flags', ! isset( $knee_config['specs']['hinged']['estimate'] ) && ! isset( $knee_config['specs']['side_support']['estimate'] ) );
 
 // Size-variant parsing and dedupe (bandasjeshop feed: ZK-X S–XXXXL, 50K90 side+size).
