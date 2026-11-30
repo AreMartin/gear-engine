@@ -281,6 +281,14 @@
 					"val": "quiet",
 					"title": "Veldig viktig",
 					"desc": "Bor i leilighet eller trener når andre sover.",
+					"warn_if": {
+						"when": {
+							"step": "resistance",
+							"op": "is",
+							"value": "air"
+						},
+						"text": "Luftmotstand gir mer lyd"
+					},
 					"require": [
 						{
 							"any": [

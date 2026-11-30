@@ -473,6 +473,25 @@
 			"id": "b",
 			"type": "slider",
 			"title": "Maks budsjett?",
+			"hints": [
+				{
+					"when": {
+						"any": [
+							{
+								"step": "goal",
+								"op": "is",
+								"value": "interval"
+							},
+							{
+								"step": "freq",
+								"op": "is",
+								"value": "heavy"
+							}
+						]
+					},
+					"text": "Kraftige intervallmøller ligger vanligvis fra 12 000–15 000 kr og oppover."
+				}
+			],
 			"min": 5000,
 			"max": 80000,
 			"step": 1000,

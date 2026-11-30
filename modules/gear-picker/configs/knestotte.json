@@ -396,6 +396,14 @@
 					"val": "none",
 					"title": "Kneet er stabilt – ønsker kompresjon og smertelindring",
 					"desc": "En smidig sleeve-type gir varme, hevelseskontroll og bedre leddfølelse.",
+					"warn_if": {
+						"when": {
+							"step": "condition",
+							"op": "is",
+							"value": "ligament"
+						},
+						"text": "Gir ikke leddbåndstøtte"
+					},
 					"require": [
 						{
 							"field": "hinged",
@@ -471,6 +479,32 @@
 			"type": "slider",
 			"title": "Maks budsjett?",
 			"subtitle": "Tips: Enkle sleeves koster ofte 300–700 kr, mellomting 600–1 200 kr og hengslede kneskinner fra ca. 1 200 kr.",
+			"hints": [
+				{
+					"when": {
+						"step": "instability",
+						"op": "is",
+						"value": "high"
+					},
+					"text": "Hengslede kneskinner for ustabilt kne starter vanligvis rundt 1 200–1 800 kr."
+				},
+				{
+					"when": {
+						"step": "instability",
+						"op": "is",
+						"value": "moderate"
+					},
+					"text": "Knestøtter med fleksible sideavstivere koster typisk mellom 600 og 1 200 kr."
+				},
+				{
+					"when": {
+						"step": "instability",
+						"op": "is",
+						"value": "none"
+					},
+					"text": "Enkle kompresjonssleeves ligger vanligvis mellom 300 og 700 kr."
+				}
+			],
 			"min": 200,
 			"max": 3000,
 			"step": 100,

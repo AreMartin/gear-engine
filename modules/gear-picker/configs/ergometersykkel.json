@@ -318,6 +318,14 @@
 					"val": "low",
 					"title": "Ja, lavt innsteg er viktig",
 					"desc": "Må være enkelt å gå på/av uten å løfte benet høyt – ideelt ved stive ledd, opptrening eller balanse.",
+					"warn_if": {
+						"when": {
+							"step": "bike_type",
+							"op": "is",
+							"value": "spinning"
+						},
+						"text": "Uvanlig på spinningsykkel"
+					},
 					"require": [
 						{
 							"field": "low_step",
@@ -438,6 +446,16 @@
 			"id": "b",
 			"type": "slider",
 			"title": "Maks budsjett?",
+			"hints": [
+				{
+					"when": {
+						"step": "bike_type",
+						"op": "is",
+						"value": "recumbent"
+					},
+					"text": "Sittesykler med ryggstøtte ligger vanligvis fra 6 000 kr og oppover."
+				}
+			],
 			"min": 2500,
 			"max": 35000,
 			"step": 500,

@@ -388,6 +388,7 @@
 			var total = items.length || 1;
 			return {
 				count: count,
+				isFallback: !! ranked.isFallback,
 				pct: Math.round( ( count / total ) * 100 )
 			};
 		}
@@ -479,12 +480,23 @@
 				'</div>';
 		}
 
+		function liveTextHtml( live, total ) {
+			if ( live.count === 0 ) {
+				return 'Ingen treff: <b id="ge-live-lbl">juster et krav eller budsjett</b>';
+			}
+			if ( live.isFallback ) {
+				return 'Utvidet søk: <b id="ge-live-lbl">viser nærmeste trygge valg</b>';
+			}
+			return 'Finner modeller: <b id="ge-live-lbl">' + ( live.count === 1 ? '1 modell matcher valgene dine' : live.count + ' av ' + total + ' matcher valgene dine' ) + '</b>';
+		}
+
 		function renderLiveCard() {
 			var live = getLiveCount();
 			var total = items.length;
-			return '<div class="live">' +
+			var cls = 'live' + ( live.count === 0 ? ' live--empty' : ( live.isFallback ? ' live--fallback' : '' ) );
+			return '<div class="' + cls + '" id="ge-live-card">' +
 				'<span class="dotp"></span>' +
-				'<span class="body-s" style="color:var(--md-sys-color-on-surface,#0C2340);flex:1">Finner modeller: <b id="ge-live-lbl">' + ( live.count === 1 ? '1 modell matcher valgene dine' : live.count + ' av ' + total + ' matcher valgene dine' ) + '</b></span>' +
+				'<span class="body-s" id="ge-live-text" style="color:var(--md-sys-color-on-surface,#0C2340);flex:1">' + liveTextHtml( live, total ) + '</span>' +
 				'<div class="lp"><i id="ge-live-bar" style="width:' + live.pct + '%"></i></div>' +
 				'</div>';
 		}
@@ -492,10 +504,15 @@
 		function updateLiveElements() {
 			var live = getLiveCount();
 			var total = items.length;
-			var lbl = root.querySelector( '#ge-live-lbl' );
+			var card = root.querySelector( '#ge-live-card' );
+			var txt = root.querySelector( '#ge-live-text' );
 			var bar = root.querySelector( '#ge-live-bar' );
-			if ( lbl ) {
-				lbl.textContent = live.count === 1 ? '1 modell matcher valgene dine' : live.count + ' av ' + total + ' matcher valgene dine';
+			if ( card ) {
+				card.classList.toggle( 'live--empty', live.count === 0 );
+				card.classList.toggle( 'live--fallback', live.count > 0 && live.isFallback );
+			}
+			if ( txt ) {
+				txt.innerHTML = liveTextHtml( live, total );
 			}
 			if ( bar ) { bar.style.width = live.pct + '%'; }
 		}
@@ -588,21 +605,35 @@
 				? 'Tilbake til anbefalinger'
 				: ( state.step === 1 ? 'Tilbake til start' : 'Forrige spørsmål' );
 
+			var stepSub = s.subtitle || '';
+			if ( Array.isArray( s.hints ) ) {
+				for ( var hi = 0; hi < s.hints.length; hi++ ) {
+					if ( s.hints[ hi ] && s.hints[ hi ].text && Scoring.evaluate( s.hints[ hi ].when, {}, filters ) === true ) {
+						stepSub = s.hints[ hi ].text;
+						break;
+					}
+				}
+			}
+
 			var h = renderAppbar( guideTitle, 'step' ) +
 				renderProgressBar();
 
 			h += '<h2 class="headline-s quiz-question-title">' + esc( s.title ) + '</h2>';
 
 			if ( s.type === 'choice' ) {
-				if ( s.subtitle ) {
-					h += '<p class="body-m muted quiz-question-sub">' + esc( s.subtitle ) + '</p>';
+				if ( stepSub ) {
+					h += '<p class="body-m muted quiz-question-sub">' + esc( stepSub ) + '</p>';
 				}
 				h += '<div class="opts" role="group" aria-label="' + esc( s.title ) + '">';
 				( s.options || [] ).forEach( function ( o ) {
 					var on = filters[ s.id ] === o.val;
+					var warnText = ( o.warn_if && o.warn_if.text && Scoring.evaluate( o.warn_if.when, {}, filters ) === true ) ? o.warn_if.text : '';
+					var titleHtml = warnText
+						? '<span class="opt-title-row"><b>' + esc( o.title ) + '</b><span class="opt-warn">' + esc( warnText ) + '</span></span>'
+						: '<b>' + esc( o.title ) + '</b>';
 
 					h += '<button type="button" class="opt sl' + ( on ? ' is-active' : '' ) + '" data-action="choice" data-id="' + s.id + '" data-val="' + esc( o.val ) + '" aria-pressed="' + on + '">' +
-						'<span class="ot"><b>' + esc( o.title ) + '</b>' + ( o.desc ? '<small>' + esc( o.desc ) + '</small>' : '' ) + '</span>' +
+						'<span class="ot">' + titleHtml + ( o.desc ? '<small>' + esc( o.desc ) + '</small>' : '' ) + '</span>' +
 						'<span class="ctl">' + ( on ? ic( 'check', 14 ) : '' ) + '</span>' +
 						'</button>';
 				} );
@@ -621,7 +652,7 @@
 				var pct = Math.max( 0, Math.min( 100, ( ( val - s.min ) / ( s.max - s.min ) ) * 100 ) );
 				var formatted = s.format ? Number( val ).toLocaleString( 'nb-NO' ) : val;
 
-				h += ( s.subtitle ? '<p class="body-m muted quiz-question-sub">' + esc( s.subtitle ) + '</p>' : '' ) +
+				h += ( stepSub ? '<p class="body-m muted quiz-question-sub">' + esc( stepSub ) + '</p>' : '' ) +
 					'<div class="card outlined slider-card">' +
 						'<div class="big-val">' +
 							'<div class="overline muted" style="margin-bottom:4px">' + ( s.id === 'b' ? 'Valgt maksgrense' : 'Valgt vekt' ) + '</div>' +
