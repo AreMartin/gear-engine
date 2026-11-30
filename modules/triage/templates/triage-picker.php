@@ -54,15 +54,4 @@ if ( ! defined( 'ABSPATH' ) ) {
 			</a>
 		<?php endforeach; ?>
 	</div>
-
-	<div class="trust-banner">
-		<div class="trust-item">
-			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-			<span><b><?php esc_html_e( '100% anonymt:', 'gear-engine' ); ?></b> <?php esc_html_e( 'Ingen innlogging eller registrering kreves', 'gear-engine' ); ?></span>
-		</div>
-		<div class="trust-item">
-			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-			<span><b><?php esc_html_e( 'Klinisk forankret:', 'gear-engine' ); ?></b> <?php esc_html_e( 'Basert på anerkjente faglige retningslinjer for primærhelsetjenesten', 'gear-engine' ); ?></span>
-		</div>
-	</div>
 </div>

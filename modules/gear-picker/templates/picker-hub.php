@@ -110,34 +110,5 @@ if ( ! function_exists( 'gear_engine_hub_icon' ) ) {
 			<?php endif; ?>
 		<?php endforeach; ?>
 	</div>
-
-	<!-- Price Comparison Cross-Link Banner -->
-	<aside class="gear-engine-hub__price-banner" aria-label="<?php esc_attr_e( 'Prissammenligning', 'gear-engine' ); ?>">
-		<div class="gear-engine-hub__price-banner-content">
-			<div class="gear-engine-hub__price-banner-icon">
-				<span class="material-symbols-outlined" aria-hidden="true" style="font-size: 22px; line-height: 1;">sell</span>
-			</div>
-			<div class="gear-engine-hub__price-banner-text">
-				<strong><?php esc_html_e( 'Vet du allerede hva du leter etter?', 'gear-engine' ); ?></strong>
-				<span><?php esc_html_e( 'Sammenlign dagspriser, tekniske spesifikasjoner og tilbud i vår komplette priskatalog.', 'gear-engine' ); ?></span>
-			</div>
-		</div>
-		<a href="<?php echo esc_url( function_exists( 'home_url' ) ? home_url( '/priser/' ) : '/priser/' ); ?>" class="gear-engine-hub__price-banner-btn">
-			<span><?php esc_html_e( 'Gå til Prissammenligning', 'gear-engine' ); ?></span>
-			<span class="material-symbols-outlined" aria-hidden="true" style="font-size: 18px; line-height: 1;">arrow_forward</span>
-		</a>
-	</aside>
-
-	<!-- Trust Signals Footer -->
-	<div class="gear-engine-hub__trust-banner">
-		<div class="gear-engine-hub__trust-item">
-			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-			<span><strong><?php esc_html_e( '100% uavhengig scoring:', 'gear-engine' ); ?></strong> <?php esc_html_e( 'Rådene styres av dine fysiske forutsetninger, ikke butikkfortjeneste.', 'gear-engine' ); ?></span>
-		</div>
-		<div class="gear-engine-hub__trust-item">
-			<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-			<span><strong><?php esc_html_e( 'Daglige prisoppdateringer:', 'gear-engine' ); ?></strong> <?php esc_html_e( 'Vi sjekker lagerstatus og rabatter automatisk på tvers av ledende forhandlere.', 'gear-engine' ); ?></span>
-		</div>
-	</div>
 </div>
 
