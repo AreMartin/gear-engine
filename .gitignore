@@ -1,0 +1,8 @@
+# Local scratch prototypes, test runners, and working notes
+scratch/
+
+# Keep root planning/note markdown docs out of git (preserve README.md and agents.md)
+/*.md
+!README.md
+!agents.md
+!AGENTS.md

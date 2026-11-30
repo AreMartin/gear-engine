@@ -60,7 +60,7 @@ To prevent naming collisions with WordPress core, themes, and third-party plugin
 - **Database Tables & Options:**
   - Options: `gear_engine_*` (e.g., `get_option( 'gear_engine_settings' )`).
   - Transients: `gear_engine_*` (e.g., `get_transient( 'gear_engine_cached_feed' )`).
-  - Custom tables: `$wpdb->prefix . 'gear_engine_*'`.
+  - Custom tables: `$wpdb->prefix . 'gear_engine_*'`. **Products are NOT custom tables** — product feed data is stored in the `exercise_gear` CPT (sanctioned SSOT decision for fysionett.no, < 10,000 products). Reserve custom tables for plugin-internal data only (logs, sync state, etc.).
 - **Enqueued Assets:**
   - Script & style handles: `gear-engine-*` or `gear_engine_*` (e.g., `wp_enqueue_style( 'gear-engine-admin', ... )`).
 
@@ -263,3 +263,25 @@ Before completing any task or committing changes in this repository, verify:
 - [ ] Capability checks (`current_user_can()`) and nonce verifications (`check_admin_referer`, `check_ajax_referer`, `wp_verify_nonce`) protect sensitive actions.
 - [ ] All custom database queries use `$wpdb->prepare()`.
 - [ ] All translatable strings use the text domain `'gear-engine'`.
+
+---
+
+## 9. 2026 WordPress & Gutenberg Standards (Shared — fysionett project family)
+
+Canonical machine-wide rules live in `~/.config/kilo/AGENTS.md` and in the `wordpress-styring-fysionett` workspace `AGENTS.md`. These sections apply to gear-engine too and override older examples in this file where they conflict:
+
+- **PHP:** target 8.2+, `declare(strict_types=1);` in every new PHP file.
+- **Blocks:** `"apiVersion": 3` in every `block.json`; dynamic rendering via `render.php` + `get_block_wrapper_attributes()`; editor imports only from `@wordpress/block-editor`; `useBlockProps()` on the root of `edit.js`.
+- **Interactivity:** front-end behavior via `@wordpress/interactivity` with `viewScriptModule`. No jQuery in new code (the jQuery example in section 7 is legacy) — use `wp_enqueue_script_module()` or vanilla JS.
+- **Sync/background work:** Action Scheduler when available (`as_enqueue_async_action()`, `as_schedule_single_action()`, `as_schedule_recurring_action()` — there is **no** `as_schedule_single_event()`); transient locks; idempotent EAN-keyed upserts; never parse feeds in a front-end request.
+- **REST:** auth via `permission_callback`, params validated with schema args / `rest_sanitize_variable()`.
+- **Cross-plugin contract:** gear-engine **owns** the `exercise_gear` product CPT. Downstream plugins (e.g., fysio-product-score) must read products only through `Gear_Engine_Product_Service` / the public REST surface and `gear_engine_*` hooks — never touch product postmeta directly or parse feeds themselves. Publish changes via `do_action( 'gear_engine_product_synced', ... )`-style domain hooks.
+
+---
+
+## 10. Forward-Only Applicability & Autonomy Limits
+
+- Section 9 and the 2026 standards apply to **new code and newly created files only**. Legacy patterns in this codebase (missing `strict_types`, jQuery asset deps, procedural `GAE_*` aliases, `wp_schedule_event` sync, `gae_*` legacy option names) are findings to REPORT — never mass-convert, reformat, or "align" existing code unless the user explicitly asks.
+- When editing a file for an assigned task, modernize only the lines you are already touching — no drive-by refactors.
+- **Always ask the user before any major or ecosystem-wide change:** storage/schema, CPT names or EAN/meta keys, hook/option names, REST routes, sync-engine behavior or chunking, the gear-engine ↔ fysio-product-score read contract, or anything touching fysionett.no production (including via MCP abilities).
+- If a task conflicts with a rule, stop and ask — do not silently refactor around it.

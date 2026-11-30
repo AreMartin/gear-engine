@@ -51,7 +51,7 @@ The Exercise Library dashboard has an **Import Exercises** submenu with a CSV te
 
 ## Shortcodes & Pages (admin overview)
 
-**Settings → Gear Engine: Shortcodes** lists every shortcode with a copy button, and a page map showing which page should hold which shortcode, how the pages link to each other (front page card → picker → region quiz → program page), and a live status per page (OK, page missing, not published, shortcode missing). Missing pages have a "Create page" link that prefills the title and shortcode; set the slug to match the shown path. Paths follow the settings under **Settings → Smertesjekk**. The chat page has no fixed path, so it is found by searching pages and posts for `[gae_physio_chat]`. Test with `php tests/admin/shortcode-guide.test.php`.
+**Settings → Gear Engine: Shortcodes** lists every shortcode with a copy button, and a page map showing which page should hold which shortcode, how the pages link to each other (front page card → picker → region quiz → program page), and a live status per page (OK, page missing, not published, shortcode missing). Missing pages have a "Create page" link that prefills the title and shortcode; set the slug to match the shown path. Paths follow the settings under **Settings → Smertesjekk**. The chat page has no fixed path, so it is found by searching pages and posts for `[gae_physio_chat]` (canonical tag; aliases `[gear_engine_physio_chat]` and `[digital_fysio_chat]` are also registered). Test with `php tests/admin/shortcode-guide.test.php`.
 
 ## Triage module
 
