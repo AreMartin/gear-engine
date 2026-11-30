@@ -573,6 +573,10 @@
 			}
 		],
 		"best_offer": "Godt dagstilbud på en solid knestøtte som passer dine kriterier.",
+		"ranking_first": {
+			"title": "1. Riktig støttenivå og trygghet først",
+			"desc": "Vi prioriterer alltid stabiliteten kneet ditt trenger (kompresjon, sideavstivere eller hengslet skinne) før pris og tilbud avgjør rekkefølgen."
+		},
 		"fallback_notice": "Budsjettet ditt var lavere enn modeller med riktig støttenivå vanligvis koster. For å ikke anbefale en for svak støtte, viser vi de rimeligste alternativene som dekker stabilitetsbehovet ditt.",
 		"pool": [
 			{

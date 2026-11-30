@@ -630,7 +630,21 @@
 					'</div>';
 
 				if ( s.id === 'b' ) {
-					var bPresets = Array.isArray( s.presets ) ? s.presets : ( ( s.max || 30000 ) >= 10000 ? [ 12000, 16000, 20000, 30000 ] : [] );
+					var bPresets = Array.isArray( s.presets ) ? s.presets : ( function () {
+						var minB = s.min || 0;
+						var maxB = s.max || 30000;
+						var unit = maxB >= 50000 ? 5000 : ( maxB >= 15000 ? 1000 : ( maxB >= 4000 ? 500 : 100 ) );
+						var seen = {};
+						return [ 0.15, 0.35, 0.60, 0.85 ].map( function ( frac ) {
+							var raw = minB + ( maxB - minB ) * frac;
+							var snapped = Math.round( raw / unit ) * unit;
+							return Math.max( minB, Math.min( maxB, snapped ) );
+						} ).filter( function ( v ) {
+							if ( seen[ v ] ) { return false; }
+							seen[ v ] = true;
+							return true;
+						} );
+					}() );
 					if ( bPresets.length ) {
 						h += '<div class="chips-row" style="margin-top:14px;justify-content:center">' +
 							bPresets.map( function ( x ) {
@@ -1084,6 +1098,19 @@
 
 		/* --- Ranking Transparency Bottom Sheet Modal --- */
 		function renderRankingSheet() {
+			var customFirst = config && config.notes && config.notes.ranking_first;
+			var hasWeight = steps.some( function ( s ) { return s.id === 'w'; } );
+			var firstTitle = ( customFirst && customFirst.title )
+				|| ( config.id === 'treadmill'
+					? '1. Faglige sikkerhetsmarginer først'
+					: ( hasWeight ? '1. Faglige krav og sikkerhetsmarginer først' : '1. Faglige behov og riktig funksjon først' ) );
+			var firstDesc = ( customFirst && customFirst.desc )
+				|| ( config.id === 'treadmill'
+					? 'Vi beregner motorkraft, toppfart og legger automatisk inn en sikkerhetsmargin på 10–20 kg over din oppgitte kroppsvekt så motoren ikke overbelastes under hard bruk.'
+					: ( hasWeight
+						? 'Vi vurderer først om produktet oppfyller kravene dine til funksjon og stabilitet, og legger automatisk inn en sikkerhetsmargin over din oppgitte kroppsvekt.'
+						: 'Vi prioriterer først modellene som faktisk dekker de fysiske og funksjonelle kravene dine, før pris og tilbud avgjør rekkefølgen.' ) );
+
 			return '<div class="scrim" data-action="close-sheet"></div>' +
 				'<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ge-rank-title">' +
 					'<div class="grabber"></div>' +
@@ -1095,8 +1122,8 @@
 						'<div style="display:flex;gap:12px">' +
 							'<span style="flex:none;color:var(--md-sys-color-tertiary,#005236);margin-top:2px">' + ic( 'check', 20 ) + '</span>' +
 							'<div>' +
-								'<b style="display:block;margin-bottom:2px">1. Faglige sikkerhetsmarginer først</b>' +
-								'<span class="body-s muted" style="line-height:19px;display:block">Vi beregner motorkraft, toppfart og legger automatisk inn en sikkerhetsmargin på 10–20 kg over din oppgitte kroppsvekt så motoren ikke overbelastes under hard bruk.</span>' +
+								'<b style="display:block;margin-bottom:2px">' + esc( firstTitle ) + '</b>' +
+								'<span class="body-s muted" style="line-height:19px;display:block">' + esc( firstDesc ) + '</span>' +
 							'</div>' +
 						'</div>' +
 						'<div style="display:flex;gap:12px">' +
