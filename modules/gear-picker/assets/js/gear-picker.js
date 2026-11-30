@@ -485,7 +485,11 @@
 				return 'Ingen treff: <b id="ge-live-lbl">juster et krav eller budsjett</b>';
 			}
 			if ( live.isFallback ) {
-				return 'Utvidet søk: <b id="ge-live-lbl">viser nærmeste trygge valg</b>';
+				var curStep = steps[ state.step - 1 ];
+				if ( curStep && curStep.id === 'b' && filters.b != null ) {
+					return 'Ingen trygge alternativer under ' + esc( money( filters.b ) ) + ' – <b id="ge-live-lbl">viser rimeligste</b>';
+				}
+				return 'Ingen eksakt match – <b id="ge-live-lbl">viser nærmeste alternativ</b>';
 			}
 			return 'Finner modeller: <b id="ge-live-lbl">' + ( live.count === 1 ? '1 modell matcher valgene dine' : live.count + ' av ' + total + ' matcher valgene dine' ) + '</b>';
 		}

@@ -538,23 +538,24 @@
 			}
 		},
 		{
+			"field": "side_support",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "instability",
+				"op": "is",
+				"value": "moderate"
+			}
+		},
+		{
 			"field": "price",
 			"op": "lte",
 			"ref": "b",
 			"mul": 1.5,
 			"if": {
-				"any": [
-					{
-						"step": "instability",
-						"op": "is",
-						"value": "moderate"
-					},
-					{
-						"step": "instability",
-						"op": "is",
-						"value": "none"
-					}
-				]
+				"step": "instability",
+				"op": "is",
+				"value": "none"
 			}
 		}
 	],
