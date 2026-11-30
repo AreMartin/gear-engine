@@ -231,7 +231,7 @@
 							"field": "hinged",
 							"op": "is",
 							"value": true,
-							"points": 6
+							"points": 12
 						}
 					]
 				},
@@ -244,7 +244,7 @@
 							"field": "side_support",
 							"op": "is",
 							"value": true,
-							"points": 5
+							"points": 8
 						}
 					]
 				},
@@ -257,7 +257,7 @@
 							"field": "patella",
 							"op": "is",
 							"value": true,
-							"points": 8
+							"points": 10
 						}
 					]
 				},
@@ -277,7 +277,7 @@
 							"field": "sleeve",
 							"op": "is",
 							"value": true,
-							"points": 6
+							"points": 8
 						}
 					]
 				}
@@ -304,7 +304,7 @@
 							"field": "hinged",
 							"op": "is",
 							"value": true,
-							"points": 10
+							"points": 12
 						}
 					]
 				},
@@ -329,7 +329,7 @@
 							"field": "side_support",
 							"op": "is",
 							"value": true,
-							"points": 8
+							"points": 10
 						}
 					]
 				},
@@ -397,10 +397,17 @@
 			"id": "b",
 			"type": "slider",
 			"title": "Maks budsjett?",
+			"subtitle": "Tips: Enkle sleeves koster ofte 300–700 kr, mellomting 600–1 200 kr og hengslede kneskinner fra ca. 1 200 kr.",
 			"min": 200,
 			"max": 3000,
 			"step": 100,
 			"default": 1200,
+			"presets": [
+				500,
+				1000,
+				1500,
+				2500
+			],
 			"unit": "kr",
 			"format": true,
 			"rules": [
@@ -427,7 +434,21 @@
 			"field": "price",
 			"op": "lte",
 			"ref": "b",
-			"mul": 1.5
+			"mul": 1.5,
+			"if": {
+				"any": [
+					{
+						"step": "instability",
+						"op": "is",
+						"value": "moderate"
+					},
+					{
+						"step": "instability",
+						"op": "is",
+						"value": "none"
+					}
+				]
+			}
 		}
 	],
 	"scoring": {
@@ -435,7 +456,7 @@
 		"fallback_score": 68,
 		"price_margin": {
 			"ref": "b",
-			"factor": 8
+			"factor": 3
 		},
 		"margins": [],
 		"min_offer_discount": 5
@@ -443,6 +464,7 @@
 	"notes": {
 		"best_match": "Vår toppanbefaling som matcher ditt behov for stabilitet, passform og avlastning.",
 		"best_offer": "Godt dagstilbud på en solid knestøtte som passer dine kriterier.",
+		"fallback_notice": "Budsjettet ditt var lavere enn modeller med riktig støttenivå vanligvis koster. For å ikke anbefale en for svak støtte, viser vi de rimeligste alternativene som dekker stabilitetsbehovet ditt.",
 		"pool": [
 			{
 				"when": {

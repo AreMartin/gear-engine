@@ -630,11 +630,15 @@
 					'</div>';
 
 				if ( s.id === 'b' ) {
-					h += '<div class="chips-row" style="margin-top:14px;justify-content:center">' +
-						[ 12000, 16000, 20000, 30000 ].map( function ( x ) {
-							return '<button type="button" class="chip sl' + ( val === x ? ' sel' : '' ) + '" data-action="bpreset" data-val="' + x + '">≈ ' + ( x / 1000 ) + 'k kr</button>';
-						} ).join( '' ) +
-						'</div>';
+					var bPresets = Array.isArray( s.presets ) ? s.presets : ( ( s.max || 30000 ) >= 10000 ? [ 12000, 16000, 20000, 30000 ] : [] );
+					if ( bPresets.length ) {
+						h += '<div class="chips-row" style="margin-top:14px;justify-content:center">' +
+							bPresets.map( function ( x ) {
+								var lbl = x >= 10000 ? ( '≈ ' + ( x / 1000 ) + 'k kr' ) : ( Number( x ).toLocaleString( 'nb-NO' ) + ' kr' );
+								return '<button type="button" class="chip sl' + ( val === x ? ' sel' : '' ) + '" data-action="bpreset" data-val="' + x + '">' + esc( lbl ) + '</button>';
+							} ).join( '' ) +
+							'</div>';
+					}
 				}
 
 				h += renderLiveCard();
@@ -777,7 +781,8 @@
 			} );
 			h += '</div></div>';
 
-			if ( state.presetApplied ) {
+			var hasWeightStep = steps.some( function ( s ) { return s.id === 'w'; } );
+			if ( state.presetApplied && hasWeightStep ) {
 				h += '<div class="results-notice results-notice--info">' +
 					'<span class="results-notice__icon">' + ic( 'info', 18 ) + '</span>' +
 					'<span class="body-s">' +
@@ -787,9 +792,11 @@
 			}
 
 			if ( ranked.isFallback && results.length ) {
+				var fallbackMsg = ( config.notes && config.notes.fallback_notice )
+					|| 'Ingen modell oppfylte absolutt alle enkeltkrav samtidig, så vi viser det nærmeste alternativet som dekker vekt og budsjett.';
 				h += '<div class="results-notice results-notice--warn">' +
 					'<span class="results-notice__icon">' + ic( 'info', 18 ) + '</span>' +
-					'<span class="body-s"><b>Utvidet søk:</b> Ingen modell oppfylte absolutt alle enkeltkrav samtidig, så vi viser det nærmeste alternativet som dekker vekt og budsjett.</span>' +
+					'<span class="body-s"><b>Utvidet søk:</b> ' + esc( fallbackMsg ) + '</span>' +
 				'</div>';
 			}
 
