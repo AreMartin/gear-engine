@@ -598,8 +598,30 @@
 			return h;
 		}
 
+		function isOptionDisabled( o ) {
+			return !! ( o && o.disable_if && Scoring.evaluate( o.disable_if.when, {}, filters ) === true );
+		}
+
+		function sanitizeDisabledFilters() {
+			var firstInvalid = 0;
+			steps.forEach( function ( st, idx ) {
+				if ( st.type !== 'choice' ) { return; }
+				var cur = filters[ st.id ];
+				if ( cur === undefined || cur === null ) { return; }
+				var matched = ( st.options || [] ).filter( function ( o ) { return o.val === cur; } )[ 0 ];
+				if ( matched && isOptionDisabled( matched ) ) {
+					delete filters[ st.id ];
+					if ( ! firstInvalid ) {
+						firstInvalid = idx + 1;
+					}
+				}
+			} );
+			return firstInvalid;
+		}
+
 		/* --- Step / Quiz View --- */
 		function renderStep() {
+			sanitizeDisabledFilters();
 			var s = steps[ state.step - 1 ];
 			var n = steps.length;
 			var isLast = state.step === n;
@@ -630,13 +652,16 @@
 				}
 				h += '<div class="opts" role="group" aria-label="' + esc( s.title ) + '">';
 				( s.options || [] ).forEach( function ( o ) {
-					var on = filters[ s.id ] === o.val;
-					var warnText = ( o.warn_if && o.warn_if.text && Scoring.evaluate( o.warn_if.when, {}, filters ) === true ) ? o.warn_if.text : '';
-					var titleHtml = warnText
-						? '<span class="opt-title-row"><b>' + esc( o.title ) + '</b><span class="opt-warn">' + esc( warnText ) + '</span></span>'
+					var isDisabled = isOptionDisabled( o );
+					var on = ! isDisabled && filters[ s.id ] === o.val;
+					var badgeText = isDisabled
+						? ( o.disable_if.text || 'Ikke tilgjengelig' )
+						: ( ( o.warn_if && o.warn_if.text && Scoring.evaluate( o.warn_if.when, {}, filters ) === true ) ? o.warn_if.text : '' );
+					var titleHtml = badgeText
+						? '<span class="opt-title-row"><b>' + esc( o.title ) + '</b><span class="opt-warn">' + esc( badgeText ) + '</span></span>'
 						: '<b>' + esc( o.title ) + '</b>';
 
-					h += '<button type="button" class="opt sl' + ( on ? ' is-active' : '' ) + '" data-action="choice" data-id="' + s.id + '" data-val="' + esc( o.val ) + '" aria-pressed="' + on + '">' +
+					h += '<button type="button" class="opt sl' + ( on ? ' is-active' : '' ) + ( isDisabled ? ' is-disabled' : '' ) + '" data-action="choice" data-id="' + s.id + '" data-val="' + esc( o.val ) + '" aria-pressed="' + on + '"' + ( isDisabled ? ' disabled' : '' ) + '>' +
 						'<span class="ot">' + titleHtml + ( o.desc ? '<small>' + esc( o.desc ) + '</small>' : '' ) + '</span>' +
 						'<span class="ctl">' + ( on ? ic( 'check', 14 ) : '' ) + '</span>' +
 						'</button>';
@@ -1251,7 +1276,10 @@
 						window.clearTimeout( state.advanceTimer );
 						state.advanceTimer = null;
 					}
-					if ( state.editingFromResults ) {
+					var invalidNextStep = sanitizeDisabledFilters();
+					if ( invalidNextStep ) {
+						go( invalidNextStep, 'forward' );
+					} else if ( state.editingFromResults ) {
 						state.editingFromResults = false;
 						go( steps.length + 1, 'forward' );
 					} else if ( state.step <= steps.length ) {
@@ -1308,11 +1336,15 @@
 					} );
 					updateLiveElements();
 				} else if ( act === 'choice' ) {
+					if ( target.disabled ) {
+						return;
+					}
 					state.presetApplied = false;
 
 					var qId = target.getAttribute( 'data-id' );
 					var qVal = target.getAttribute( 'data-val' );
 					filters[ qId ] = qVal;
+					var invalidStep = sanitizeDisabledFilters();
 
 					// Immediate Option tactile feedback
 					stage.querySelectorAll( '.opt' ).forEach( function ( o ) {
@@ -1341,7 +1373,9 @@
 					}
 					state.advanceTimer = window.setTimeout( function () {
 						state.advanceTimer = null;
-						if ( state.editingFromResults ) {
+						if ( invalidStep ) {
+							go( invalidStep, 'forward' );
+						} else if ( state.editingFromResults ) {
 							state.editingFromResults = false;
 							go( steps.length + 1, 'forward' );
 						} else if ( state.step <= steps.length ) {

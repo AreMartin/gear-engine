@@ -55,7 +55,16 @@
 			"knepute",
 			"knematte",
 			"hagepute",
-			"hund"
+			"hund",
+			"gelé",
+			"varm og kald",
+			"kald og varm",
+			"kuldepakning",
+			"kjølepose",
+			"ispose",
+			"varmepakning",
+			"kuldebind",
+			"varmebind"
 		],
 		"exclude_patterns": [
 			"/(reim|stropp|pute|trekk|pose|ekstra|underlag)\\s+(til|for)\\b/iu"
@@ -396,13 +405,13 @@
 					"val": "none",
 					"title": "Kneet er stabilt – ønsker kompresjon og smertelindring",
 					"desc": "En smidig sleeve-type gir varme, hevelseskontroll og bedre leddfølelse.",
-					"warn_if": {
+					"disable_if": {
 						"when": {
 							"step": "condition",
 							"op": "is",
 							"value": "ligament"
 						},
-						"text": "Gir ikke leddbåndstøtte"
+						"text": "Ikke egnet ved leddbåndsskade"
 					},
 					"require": [
 						{

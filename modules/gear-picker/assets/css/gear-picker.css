@@ -593,10 +593,17 @@
 	box-shadow: 0 2px 6px rgba(12, 35, 64, 0.03);
 	transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
-.gear-engine-picker .opt:hover {
+.gear-engine-picker .opt:hover:not(:disabled) {
 	background: #FAFBFD;
 	border-color: var(--md-sys-color-outline-variant, #D5DCE4);
 	box-shadow: 0 4px 14px rgba(12, 35, 64, 0.06);
+}
+.gear-engine-picker .opt.is-disabled,
+.gear-engine-picker .opt:disabled {
+	opacity: 0.62;
+	cursor: not-allowed;
+	background: #F8FAFC;
+	box-shadow: none;
 }
 .gear-engine-picker .opt[aria-pressed=true],
 .gear-engine-picker .opt.is-active {
@@ -631,7 +638,7 @@
 	flex: none;
 	transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.gear-engine-picker .opt:hover .ctl {
+.gear-engine-picker .opt:hover:not(:disabled) .ctl {
 	border-color: var(--md-sys-color-primary, #0C2340);
 }
 .gear-engine-picker .opt[aria-pressed=true] .ctl,
