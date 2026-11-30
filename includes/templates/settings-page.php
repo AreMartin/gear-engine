@@ -67,12 +67,31 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<?php if ( ! empty( $last_report['skip_reasons'] ) ) : ?>
 					<div class="gae-report-skips" style="color:#b45309; margin-top:4px; font-size:12px;">
 						<?php
-						$gae_skip_parts = array();
+						$gae_skip_groups = array();
 						foreach ( (array) $last_report['skip_reasons'] as $gae_reason => $gae_count ) {
-							$gae_skip_parts[] = sprintf( '%s ×%d', (string) $gae_reason, (int) $gae_count );
+							$gae_group = trim( (string) preg_replace( '/\s*\([^()]*\)\s*$/u', '', (string) $gae_reason ) );
+							if ( '' === $gae_group ) {
+								$gae_group = (string) $gae_reason;
+							}
+							$gae_skip_groups[ $gae_group ] = ( $gae_skip_groups[ $gae_group ] ?? 0 ) + (int) $gae_count;
 						}
-						echo esc_html( implode( ' | ', $gae_skip_parts ) );
-						?>
+						arsort( $gae_skip_groups );
+						$gae_parts = array();
+						foreach ( array_slice( $gae_skip_groups, 0, 5, true ) as $gae_group_name => $gae_group_count ) {
+							$gae_parts[] = sprintf( '%s ×%d', $gae_group_name, $gae_group_count );
+						}
+						echo esc_html( implode( ' | ', $gae_parts ) );
+						if ( count( $gae_skip_groups ) > 5 ) :
+							$gae_all_parts = array();
+							foreach ( $gae_skip_groups as $gae_group_name => $gae_group_count ) {
+								$gae_all_parts[] = sprintf( '%s ×%d', $gae_group_name, $gae_group_count );
+							}
+							?>
+							<details style="margin-top:2px;">
+								<summary style="cursor:pointer;"><?php printf( esc_html__( 'Show all (%d)', 'gear-engine' ), count( $gae_skip_groups ) ); ?></summary>
+								<div><?php echo esc_html( implode( ' | ', $gae_all_parts ) ); ?></div>
+							</details>
+						<?php endif; ?>
 					</div>
 				<?php endif; ?>
 				<?php if ( ! empty( $last_report['errors'] ) ) : ?>

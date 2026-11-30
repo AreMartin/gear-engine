@@ -485,11 +485,21 @@
 							}
 							$repEl.find('.gae-report-skips').remove();
 							if (rep.skip_reasons && Object.keys(rep.skip_reasons).length) {
-								var skipParts = [];
+								var skipGroups = {};
 								Object.keys(rep.skip_reasons).forEach(function(reason) {
-									skipParts.push(reason + ' \u00d7' + rep.skip_reasons[reason]);
+									var group = String(reason).replace(/\s*\([^()]*\)\s*$/, '').trim() || String(reason);
+									skipGroups[group] = (skipGroups[group] || 0) + rep.skip_reasons[reason];
 								});
-								var $skipDiv = $('<div class="gae-report-skips" style="color:#b45309; margin-top:4px; font-size:12px;"></div>').text(skipParts.join(' | '));
+								var skipEntries = Object.keys(skipGroups).map(function(k) { return [k, skipGroups[k]]; }).sort(function(a, b) { return b[1] - a[1]; });
+								var fmt = function(list) { return list.map(function(e) { return e[0] + ' \u00d7' + e[1]; }).join(' | '); };
+								var $skipDiv = $('<div class="gae-report-skips" style="color:#b45309; margin-top:4px; font-size:12px;"></div>');
+								$skipDiv.text(fmt(skipEntries.slice(0, 5)));
+								if (skipEntries.length > 5) {
+									var $det = $('<details style="margin-top:2px;"></details>');
+									$('<summary style="cursor:pointer;"></summary>').text('Show all (' + skipEntries.length + ')').appendTo($det);
+									$('<div></div>').text(fmt(skipEntries)).appendTo($det);
+									$skipDiv.append($det);
+								}
 								var $errDiv = $repEl.find('.gae-report-errors');
 								if ($errDiv.length) {
 									$skipDiv.insertBefore($errDiv);
