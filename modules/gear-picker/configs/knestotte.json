@@ -206,7 +206,7 @@
 	],
 	"limit": 4,
 	"intro": {
-		"eyebrow": "Rehab & Helse",
+		"eyebrow": "Rehab og Helse",
 		"title": "Finn riktig knestøtte for ditt kne.",
 		"desc": "Svar på 4 raske spørsmål om plage, stabilitetsbehov og passform, så skiller vi mellom enkel kompresjon, fleksible sideavstivere og hengslede kneskinner.",
 		"benefits": [
@@ -512,9 +512,9 @@
 	"presets": [
 		{
 			"key": "acl_hinged",
-			"label": "Hengslet kneskinne (Korsbånd / Ustabilt kne)",
+			"label": "Hengslet kneskinne",
 			"icon": "shield",
-			"lead": "Maksimal mekanisk sidestabilitet når kneet svikter eller etter leddbåndsskade.",
+			"lead": "Maks sidestabilitet ved korsbånd og svikt",
 			"badge": "Høy støtte",
 			"answers": {
 				"condition": "ligament",
@@ -525,9 +525,9 @@
 		},
 		{
 			"key": "active_mid",
-			"label": "Mellomting med sideavstivere (Menisk / Artrose)",
-			"icon": "medical",
-			"lead": "Fleksible spiler og stabiliserende støtte uten tunge metallhengsler.",
+			"label": "Sideavstivere (mellomting)",
+			"icon": "target",
+			"lead": "Fleksibel støtte for menisk og artrose",
 			"badge": "Mest allsidig",
 			"answers": {
 				"condition": "meniscus_oa",
@@ -538,15 +538,28 @@
 		},
 		{
 			"key": "sleeve_run",
-			"label": "Kompresjonssleeve (Løping / Lett støtte)",
+			"label": "Kompresjonssleeve",
 			"icon": "zap",
-			"lead": "Smidig og pustende strømpe for varme, kompresjon og fremre knesmerter.",
-			"badge": "Lett & smidig",
+			"lead": "Lett og smidig til løping og trening",
+			"badge": "Lett og smidig",
 			"answers": {
-				"condition": "patella",
+				"condition": "prevention",
 				"instability": "none",
 				"fit": "pull_on",
 				"b": 800
+			}
+		},
+		{
+			"key": "patella_focus",
+			"label": "Fremre knesmerter",
+			"icon": "tag",
+			"lead": "Avlastning for kneskål og hopperkne",
+			"badge": "Patella",
+			"answers": {
+				"condition": "patella",
+				"instability": "none",
+				"fit": "any",
+				"b": 900
 			}
 		}
 	]
