@@ -34,11 +34,23 @@ class Gear_Engine_Gear_Picker {
 	public const OPTION_CACHE_VERSION = 'gear_engine_picker_cache_version';
 
 	/**
+	 * Minimum qualifying products required to show a picker in the hub or cross-links.
+	 */
+	public const MIN_HUB_PRODUCTS = 3;
+
+	/**
 	 * Decoded configs cache, keyed by type.
 	 *
 	 * @var array<string, array|WP_Error>
 	 */
 	private static $config_cache = array();
+
+	/**
+	 * Request-level cache of qualifying product counts per picker type.
+	 *
+	 * @var array<string, int>|null
+	 */
+	private static $product_counts_cache = null;
 
 	/**
 	 * Constructor.
@@ -83,7 +95,10 @@ class Gear_Engine_Gear_Picker {
 	 * @return void
 	 */
 	public static function flush_cache(): void {
-		update_option( self::OPTION_CACHE_VERSION, time(), false );
+		self::$product_counts_cache = null;
+		if ( function_exists( 'update_option' ) ) {
+			update_option( self::OPTION_CACHE_VERSION, time(), false );
+		}
 	}
 
 	/**
@@ -563,6 +578,100 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
+	 * Qualifying product counts per picker type, computed in a single raw post scan and cached.
+	 *
+	 * Returns null when the product catalog service is unavailable (for isolated config tests).
+	 *
+	 * @return array<string, int>|null
+	 */
+	public static function get_product_counts(): ?array {
+		if ( ! class_exists( 'Gear_Engine_Product_Service' ) ) {
+			return null;
+		}
+		if ( is_array( self::$product_counts_cache ) ) {
+			return self::$product_counts_cache;
+		}
+
+		$configs   = array();
+		$sig_parts = array();
+		foreach ( self::get_types() as $type ) {
+			$config = self::get_config( $type );
+			if ( is_wp_error( $config ) ) {
+				continue;
+			}
+			$configs[ $type ] = $config;
+			$sig_parts[ $type ] = array(
+				'match' => $config['match'] ?? array(),
+				'specs' => $config['specs'] ?? array(),
+			);
+		}
+
+		$encoded_sigs = function_exists( 'wp_json_encode' )
+			? (string) wp_json_encode( $sig_parts )
+			: (string) json_encode( $sig_parts );
+		$cache_ver    = function_exists( 'get_option' ) ? get_option( self::OPTION_CACHE_VERSION, 0 ) : 0;
+		$cache_key    = 'gear_engine_picker_counts_' . md5( (string) $cache_ver . '|' . $encoded_sigs );
+
+		if ( function_exists( 'get_transient' ) ) {
+			$cached = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				self::$product_counts_cache = $cached;
+				return $cached;
+			}
+		}
+
+		$posts = Gear_Engine_Product_Service::get_raw_posts(
+			array(
+				'posts_per_page' => (int) apply_filters( 'gear_engine_gear_picker_max_products', 1000 ),
+			)
+		);
+
+		$counts = array();
+		foreach ( $configs as $type => $config ) {
+			$items = array();
+			foreach ( $posts as $post ) {
+				$item = self::build_item( $post, $config, false );
+				if ( $item ) {
+					$items[] = $item;
+				}
+			}
+			if ( ! empty( $config['match']['dedupe_variants'] ) ) {
+				$items = self::dedupe_variants( $items );
+			}
+			$counts[ $type ] = count( $items );
+		}
+
+		if ( function_exists( 'set_transient' ) ) {
+			$ttl = (int) apply_filters( 'gear_engine_gear_picker_cache_ttl', defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 );
+			set_transient( $cache_key, $counts, $ttl );
+		}
+
+		self::$product_counts_cache = $counts;
+		return $counts;
+	}
+
+	/**
+	 * Whether a picker type exists and matches at least the required minimum number of products.
+	 *
+	 * @param string $type Picker slug.
+	 * @param int    $min  Minimum qualifying products required.
+	 * @return bool
+	 */
+	public static function has_products( string $type, int $min = self::MIN_HUB_PRODUCTS ): bool {
+		$type = sanitize_key( $type );
+		if ( '' === $type || ! in_array( $type, self::get_types(), true ) ) {
+			return false;
+		}
+
+		$counts = self::get_product_counts();
+		if ( null === $counts ) {
+			return true;
+		}
+
+		return ( $counts[ $type ] ?? 0 ) >= max( 1, $min );
+	}
+
+	/**
 	 * Config subset needed by the browser (extraction rules stay on the server).
 	 *
 	 * @param array<string, mixed> $config Picker config.
@@ -876,6 +985,38 @@ class Gear_Engine_Gear_Picker {
 		}
 		unset( $item );
 
+		$product_counts = self::get_product_counts();
+		if ( is_array( $product_counts ) ) {
+			foreach ( $items as &$item ) {
+				$item['product_count'] = (int) ( $product_counts[ $item['slug'] ] ?? 0 );
+			}
+			unset( $item );
+
+			$items = array_values(
+				array_filter(
+					$items,
+					static function ( array $item ) use ( $product_counts ): bool {
+						return ! empty( $item['available'] ) && ( $product_counts[ $item['slug'] ] ?? 0 ) >= self::MIN_HUB_PRODUCTS;
+					}
+				)
+			);
+
+			$active_cats = array();
+			foreach ( $items as $item ) {
+				if ( ! empty( $item['category'] ) ) {
+					$active_cats[ (string) $item['category'] ] = true;
+				}
+			}
+
+			$categories = array_filter(
+				$categories,
+				static function ( string $cat_id ) use ( $active_cats ): bool {
+					return 'all' === $cat_id || isset( $active_cats[ $cat_id ] );
+				},
+				ARRAY_FILTER_USE_KEY
+			);
+		}
+
 		return apply_filters(
 			'gear_engine_gear_picker_hub_data',
 			array(
@@ -928,6 +1069,10 @@ class Gear_Engine_Gear_Picker {
 			$initial_category = sanitize_key( wp_unslash( $_GET['kategori'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		} elseif ( '' === $initial_category && isset( $_GET['cat'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$initial_category = sanitize_key( wp_unslash( $_GET['cat'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		}
+
+		if ( '' !== $initial_category && ! isset( $categories[ $initial_category ] ) ) {
+			$initial_category = 'all';
 		}
 
 		wp_enqueue_style( 'gear-engine-gear-picker' );

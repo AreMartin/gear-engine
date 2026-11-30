@@ -239,4 +239,55 @@ $hub_html_second = $picker_instance->render_hub();
 t( 'hub: renders successfully without redeclaration error', false !== strpos( $hub_html_first, 'gear-engine-hub' ) );
 t( 'hub: idempotent multiple renders work cleanly', false !== strpos( $hub_html_second, 'gear-engine-hub' ) );
 
+// Product-count gating for hub pickers (requires >= MIN_HUB_PRODUCTS = 3 qualifying products).
+$GLOBALS['_test_filters']['gear_engine_picker_item'] = array();
+
+if ( ! class_exists( 'Gear_Engine_Product_Service', false ) ) {
+	class Gear_Engine_Product_Service {
+		public static $raw_posts = array();
+		public static function get_raw_posts( array $args = array() ): array {
+			return self::$raw_posts;
+		}
+	}
+}
+
+$make_mock_gear_post = static function ( int $id, string $title, float $price ): WP_Post {
+	$p = new WP_Post();
+	$p->ID = $id;
+	$p->post_title = $title;
+	$p->post_excerpt = $title;
+	$p->post_content = $title;
+	$GLOBALS['_test_post_meta'][ $id ] = array(
+		Gear_Engine_CPT::META_IN_STOCK      => '1',
+		Gear_Engine_CPT::META_PRICE         => $price,
+		Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/product/' . $id,
+		Gear_Engine_CPT::META_MERCHANT      => 'TestShop',
+	);
+	return $p;
+};
+
+Gear_Engine_Product_Service::$raw_posts = array(
+	$make_mock_gear_post( 201, 'Titan Tredemølle A', 12990 ),
+	$make_mock_gear_post( 202, 'Titan Tredemølle B', 14990 ),
+	$make_mock_gear_post( 203, 'Titan Tredemølle C', 16990 ),
+	$make_mock_gear_post( 204, 'Concept Romaskin 1', 11990 ),
+	$make_mock_gear_post( 205, 'Concept Romaskin 2', 13990 ),
+);
+Gear_Engine_Gear_Picker::flush_cache();
+
+$counts = Gear_Engine_Gear_Picker::get_product_counts();
+t( 'hub gating: counts treadmill=3 and romaskin=2', is_array( $counts ) && 3 === ( $counts['treadmill'] ?? -1 ) && 2 === ( $counts['romaskin'] ?? -1 ) );
+t( 'hub gating: has_products enforces minimum 3 by default', Gear_Engine_Gear_Picker::has_products( 'treadmill' ) && ! Gear_Engine_Gear_Picker::has_products( 'romaskin' ) && Gear_Engine_Gear_Picker::has_products( 'romaskin', 2 ) );
+
+$gated_hub  = Gear_Engine_Gear_Picker::get_hub_data();
+$gated_slug = array_column( $gated_hub['items'], 'slug' );
+t( 'hub gating: only pickers with >= 3 products stay in hub', array( 'treadmill' ) === $gated_slug );
+t( 'hub gating: item carries product_count=3', 3 === ( $gated_hub['items'][0]['product_count'] ?? 0 ) );
+t( 'hub gating: empty categories are omitted from hub tabs', isset( $gated_hub['categories']['all'], $gated_hub['categories']['kondisjon'] ) && ! isset( $gated_hub['categories']['styrke'], $gated_hub['categories']['rehab'] ) );
+
+Gear_Engine_Product_Service::$raw_posts = array();
+Gear_Engine_Gear_Picker::flush_cache();
+$empty_hub_html = $picker_instance->render_hub();
+t( 'hub gating: empty hub renders empty notice without category chips', false !== strpos( $empty_hub_html, 'gear-engine-hub__empty' ) && false === strpos( $empty_hub_html, 'gear-engine-hub__chips' ) );
+
 exit( $failures ? 1 : 0 );

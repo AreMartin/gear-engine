@@ -1783,6 +1783,17 @@
 	line-height: 1.4;
 }
 
+.gear-engine-hub__empty {
+	margin-top: 24px;
+	padding: 32px 24px;
+	border: 1px dashed var(--md-sys-color-outline-variant, #E4E7EC);
+	border-radius: 20px;
+	background: #FFFFFF;
+	text-align: center;
+	color: var(--md-sys-color-on-surface-variant, #667085);
+	font-size: 14.5px;
+}
+
 @media (max-width: 640px) {
 	.gear-engine-hub {
 		padding: 0 12px 36px;
