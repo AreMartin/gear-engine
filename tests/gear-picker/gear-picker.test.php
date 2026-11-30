@@ -314,4 +314,44 @@ t( 'knee: "rom" as a plain word followed by adjustable straps is not ROM evidenc
 t( 'knee: "uten sideavstivere" is not side support', false === $knee( 'Enkel kneleddsstøtte uten sideavstivere' )['side_support'] );
 t( 'knee: price estimates are gone from structural flags', ! isset( $knee_config['specs']['hinged']['estimate'] ) && ! isset( $knee_config['specs']['side_support']['estimate'] ) );
 
+// Size-variant parsing and dedupe (bandasjeshop feed: ZK-X S–XXXXL, 50K90 side+size).
+$parsed_xxxxl = Gear_Engine_Gear_Picker::strip_size_variant( 'Hengslet knestøtte | ZK-X - XXXXL' );
+t( 'size: XXXXL suffix stripped', 'Hengslet knestøtte | ZK-X' === $parsed_xxxxl['base'] && 'XXXXL' === $parsed_xxxxl['size'] );
+$parsed_xxxl = Gear_Engine_Gear_Picker::strip_size_variant( 'Hengslet knestøtte | ZK-X - XXXL' );
+t( 'size: XXXL suffix still stripped', 'Hengslet knestøtte | ZK-X' === $parsed_xxxl['base'] && 'XXXL' === $parsed_xxxl['size'] );
+$parsed_side = Gear_Engine_Gear_Picker::strip_size_variant( 'Knestøtte med hengsler | 50K90 - Høyre, L' );
+t( 'size: side and size suffixes stripped', 'Knestøtte med hengsler | 50K90' === $parsed_side['base'] && 'L' === $parsed_side['size'] );
+
+$mk_variant = static function ( string $name, float $price ): array {
+	return array( 'name' => $name, 'shop' => 'Bandasjeshop', 'price' => $price, 'old' => 0 );
+};
+$zkx = Gear_Engine_Gear_Picker::dedupe_variants(
+	array(
+		$mk_variant( 'Hengslet knestøtte | ZK-X - S', 1999 ),
+		$mk_variant( 'Hengslet knestøtte | ZK-X - M', 1999 ),
+		$mk_variant( 'Hengslet knestøtte | ZK-X - L', 1999 ),
+		$mk_variant( 'Hengslet knestøtte | ZK-X - XL', 1999 ),
+		$mk_variant( 'Hengslet knestøtte | ZK-X - XXL', 1999 ),
+		$mk_variant( 'Hengslet knestøtte | ZK-X - XXXL', 1999 ),
+		$mk_variant( 'Hengslet knestøtte | ZK-X - XXXXL', 1749 ),
+	)
+);
+t( 'dedupe: extreme-size sale does not hijack the representative', 1 === count( $zkx ) && 'Hengslet knestøtte | ZK-X' === $zkx[0]['name'] && 1999.0 === $zkx[0]['price'] );
+
+$only_extreme = Gear_Engine_Gear_Picker::dedupe_variants(
+	array(
+		$mk_variant( 'Hengslet knestøtte | ZK-X - XXXXL', 1749 ),
+	)
+);
+t( 'dedupe: lone extreme variant is kept', 1 === count( $only_extreme ) && 'Hengslet knestøtte | ZK-X - XXXXL' === $only_extreme[0]['name'] );
+
+$unsized = Gear_Engine_Gear_Picker::dedupe_variants(
+	array(
+		$mk_variant( 'Knestøtte med hengsler | 50K90', 3279 ),
+		$mk_variant( 'Knestøtte med hengsler | 50K90 - M', 3279 ),
+		$mk_variant( 'Knestøtte med hengsler | 50K90 - XL', 3279 ),
+	)
+);
+t( 'dedupe: unsized listing wins as canonical representative', 1 === count( $unsized ) && 'Knestøtte med hengsler | 50K90' === $unsized[0]['name'] );
+
 exit( $failures ? 1 : 0 );

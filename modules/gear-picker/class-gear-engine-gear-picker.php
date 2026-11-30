@@ -434,7 +434,7 @@ class Gear_Engine_Gear_Picker {
 		$base = trim( $title );
 		$size = '';
 
-		$size_tokens = '4XL|3XL|2XL|XXXS|XXXL|2XS|XXS|XXL|XS|XL|S\/M|M\/L|L\/XL|XL\/XXL|S-M|M-L|L-XL|S|M|L|ONE\s*SIZE';
+		$size_tokens = 'XXXXL|4XL|3XL|2XL|XXXL|XXXXS|XXXS|2XS|XXS|XXL|XS|XL|S\/M|M\/L|L\/XL|XL\/XXL|S-M|M-L|L-XL|S|M|L|ONE\s*SIZE';
 		$side_tokens = 'Venstre|Høyre|Left|Right';
 
 		$patterns = array(
@@ -474,7 +474,8 @@ class Gear_Engine_Gear_Picker {
 	/**
 	 * Collapse size-variant duplicates from the same merchant into one representative item.
 	 *
-	 * Prefers the lowest price, then common medium sizes over extreme sizes when prices match.
+	 * Prefers common medium sizes over extreme sizes, then the lowest price within the same size.
+	 * Listings without a parseable size suffix are preferred as the canonical representative.
 	 * Strips the size suffix from the display name whenever multiple sizes were merged.
 	 *
 	 * @param array<int, array<string, mixed>> $items Qualifying items.
@@ -482,6 +483,7 @@ class Gear_Engine_Gear_Picker {
 	 */
 	public static function dedupe_variants( array $items ): array {
 		$size_rank = array(
+			''         => 0,
 			'M'        => 1,
 			'L'        => 2,
 			'M/L'      => 3,
@@ -499,11 +501,12 @@ class Gear_Engine_Gear_Picker {
 			'XS'       => 11,
 			'XXXL'     => 12,
 			'3XL'      => 12,
+			'XXXXL'    => 13,
 			'4XL'      => 13,
 			'XXS'      => 14,
 			'2XS'      => 14,
 			'XXXS'     => 15,
-			''         => 20,
+			'XXXXS'    => 16,
 		);
 
 		$groups = array();
@@ -529,14 +532,14 @@ class Gear_Engine_Gear_Picker {
 			usort(
 				$group,
 				static function ( array $a, array $b ) use ( $size_rank ): int {
-					$price_a = (float) ( $a['item']['price'] ?? 0 );
-					$price_b = (float) ( $b['item']['price'] ?? 0 );
-					if ( $price_a !== $price_b ) {
-						return $price_a <=> $price_b;
-					}
 					$rank_a = $size_rank[ $a['size'] ] ?? 99;
 					$rank_b = $size_rank[ $b['size'] ] ?? 99;
-					return $rank_a <=> $rank_b;
+					if ( $rank_a !== $rank_b ) {
+						return $rank_a <=> $rank_b;
+					}
+					$price_a = (float) ( $a['item']['price'] ?? 0 );
+					$price_b = (float) ( $b['item']['price'] ?? 0 );
+					return $price_a <=> $price_b;
 				}
 			);
 
