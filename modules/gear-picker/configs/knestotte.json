@@ -81,8 +81,8 @@
 				"stive skinner"
 			],
 			"patterns": [
-				"/(?:med|avtakbare|stive|faste|mekaniske)\\s*(?:side)?skinner/iu",
-				"/(?:hengsl|ledd)(?:et|ede)/iu",
+				"/(?:avtakbare|stive|faste|mekaniske|metall|aluminium)\\s*(?:side)?skinner/iu",
+				"/\\bhengsl(?:et|ede)\\b/iu",
 				"/\\brom\\b.*(?:stopp|begrens|juster)/iu"
 			],
 			"estimate": [
@@ -236,7 +236,13 @@
 							"field": "hinged",
 							"op": "is",
 							"value": true,
-							"points": 12
+							"points": 7
+						},
+						{
+							"field": "wrap",
+							"op": "is",
+							"value": true,
+							"points": 3
 						}
 					]
 				},
@@ -249,7 +255,13 @@
 							"field": "side_support",
 							"op": "is",
 							"value": true,
-							"points": 8
+							"points": 6
+						},
+						{
+							"field": "patella",
+							"op": "is",
+							"value": true,
+							"points": 3
 						}
 					]
 				},
@@ -262,7 +274,13 @@
 							"field": "patella",
 							"op": "is",
 							"value": true,
-							"points": 10
+							"points": 8
+						},
+						{
+							"field": "side_support",
+							"op": "is",
+							"value": true,
+							"points": 2
 						}
 					]
 				},
@@ -282,7 +300,13 @@
 							"field": "sleeve",
 							"op": "is",
 							"value": true,
-							"points": 8
+							"points": 6
+						},
+						{
+							"field": "patella",
+							"op": "is",
+							"value": true,
+							"points": 2
 						}
 					]
 				}
@@ -309,7 +333,19 @@
 							"field": "hinged",
 							"op": "is",
 							"value": true,
-							"points": 12
+							"points": 7
+						},
+						{
+							"field": "wrap",
+							"op": "is",
+							"value": true,
+							"points": 3
+						},
+						{
+							"field": "patella",
+							"op": "is",
+							"value": true,
+							"points": 2
 						}
 					]
 				},
@@ -334,7 +370,19 @@
 							"field": "side_support",
 							"op": "is",
 							"value": true,
-							"points": 10
+							"points": 6
+						},
+						{
+							"field": "wrap",
+							"op": "is",
+							"value": true,
+							"points": 3
+						},
+						{
+							"field": "patella",
+							"op": "is",
+							"value": true,
+							"points": 2
 						}
 					]
 				},
@@ -354,7 +402,13 @@
 							"field": "sleeve",
 							"op": "is",
 							"value": true,
-							"points": 8
+							"points": 6
+						},
+						{
+							"field": "patella",
+							"op": "is",
+							"value": true,
+							"points": 2
 						}
 					]
 				}
@@ -387,14 +441,22 @@
 							"field": "wrap",
 							"op": "is",
 							"value": true,
-							"points": 8
+							"points": 6
 						}
 					]
 				},
 				{
 					"val": "any",
 					"title": "Spiller ingen rolle",
-					"desc": "Velg løsningen som gir best støtte for behovet mitt."
+					"desc": "Velg løsningen som gir best støtte for behovet mitt.",
+					"bonus": [
+						{
+							"field": "wrap",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
+					]
 				}
 			]
 		},
@@ -457,11 +519,11 @@
 		}
 	],
 	"scoring": {
-		"base": 78,
-		"fallback_score": 68,
+		"base": 70,
+		"fallback_score": 64,
 		"price_margin": {
 			"ref": "b",
-			"factor": 3
+			"factor": 4
 		},
 		"margins": [],
 		"min_offer_discount": 5
