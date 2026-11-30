@@ -648,7 +648,8 @@
 		{
 			"key": "acl_hinged",
 			"label": "Hengslet kneskinne",
-			"icon": "shield",
+			"icon": "check",
+			"tone": "purple",
 			"lead": "Maks sidestabilitet ved korsbånd og svikt",
 			"badge": "Høy støtte",
 			"answers": {
@@ -661,7 +662,8 @@
 		{
 			"key": "active_mid",
 			"label": "Sideavstivere (mellomting)",
-			"icon": "target",
+			"icon": "check",
+			"tone": "blue",
 			"lead": "Fleksibel støtte for menisk og artrose",
 			"badge": "Mest allsidig",
 			"answers": {
@@ -674,7 +676,8 @@
 		{
 			"key": "sleeve_run",
 			"label": "Kompresjonssleeve",
-			"icon": "zap",
+			"icon": "check",
+			"tone": "teal",
 			"lead": "Lett og smidig til løping og trening",
 			"badge": "Lett og smidig",
 			"answers": {
@@ -687,7 +690,8 @@
 		{
 			"key": "patella_focus",
 			"label": "Fremre knesmerter",
-			"icon": "tag",
+			"icon": "check",
+			"tone": "green",
 			"lead": "Avlastning for kneskål og hopperkne",
 			"badge": "Patella",
 			"answers": {

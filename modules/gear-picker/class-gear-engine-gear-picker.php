@@ -888,7 +888,7 @@ class Gear_Engine_Gear_Picker {
 					. '<a href="' . $back_url . '" class="gear-engine-hub__back-btn" aria-label="' . esc_attr__( 'Tilbake til alle utstyrsvelgere', 'gear-engine' ) . '" title="' . esc_attr__( 'Tilbake til alle utstyrsvelgere', 'gear-engine' ) . '">'
 					. '<span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>'
 					. '</a>'
-					. '<span class="gear-engine-hub__back-title">' . esc_html( (string) ( $type_config['label'] ?? '' ) ) . '</span>'
+					. '<a href="' . $back_url . '" class="gear-engine-hub__back-title" style="text-decoration:none">' . esc_html__( 'Alle utstyrsvelgere', 'gear-engine' ) . '</a>'
 					. '</nav>';
 				$output .= $this->render( array( 'type' => $selected_type ) );
 				return $output;
