@@ -462,6 +462,35 @@ $xml_url_only_sample = simplexml_load_string( '<product><name>Test Gear 2</name>
 $extracted_url_only = $sync_engine->extract_item_data( $xml_url_only_sample, 'TradeTracker' );
 assert_test( str_starts_with( $extracted_url_only['ean'], 'url_' ), 'extract_xml: Fallback to deterministic URL hash when no explicit barcode or ID' );
 
+// TEST: Curated brand detection for feeds without a brand field (Addrevenue-style titles).
+$xml_brand_otto = simplexml_load_string( '<item><title>Knestøtte med hengsler | 50K90</title><description>Ottobock Agilium Softfit 50K90 er en knestøtte. Sammenlignes ofte med Zamst.</description><price>3279 NOK</price><mpn>1170</mpn><link>https://addrevenue.io/t?u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fknestotte-50k90</link></item>' );
+$extracted_otto = $sync_engine->extract_item_data( $xml_brand_otto, 'addrevenue', 'Addrevenue' );
+assert_test( 'Ottobock (Bandasjeshop)' === $extracted_otto['merchant'], 'extract_xml: Curated brand detected from description when brand tag is empty' );
+
+$xml_brand_zamst = simplexml_load_string( '<item><title>Hengslet knestøtte | ZK-X</title><description>ZAMST ZK-X gir stabilitet. Et alternativ fra Ottobock finnes også.</description><price>1999 NOK</price><mpn>1218</mpn><link>https://addrevenue.io/t?u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fzkx</link></item>' );
+$extracted_zamst = $sync_engine->extract_item_data( $xml_brand_zamst, 'addrevenue', 'Addrevenue' );
+assert_test( 'Zamst (Bandasjeshop)' === $extracted_zamst['merchant'], 'extract_xml: Earliest brand mention in description wins' );
+
+$xml_brand_none = simplexml_load_string( '<item><title>Patella-støtte | 8320N</title><description>Enkel patellastøtte for kneskålen.</description><price>999 NOK</price><mpn>1300</mpn><link>https://addrevenue.io/t?u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fp</link></item>' );
+$extracted_none = $sync_engine->extract_item_data( $xml_brand_none, 'addrevenue', 'Addrevenue' );
+assert_test( 'Bandasjeshop' === $extracted_none['merchant'], 'extract_xml: No dictionary match keeps plain shop merchant' );
+
+$xml_brand_explicit = simplexml_load_string( '<item><title>Knestøtte X</title><description>Produsert av Zamst.</description><price>1000 NOK</price><mpn>1400</mpn><brand>Donjoy</brand><link>https://addrevenue.io/t?u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fx</link></item>' );
+$extracted_explicit = $sync_engine->extract_item_data( $xml_brand_explicit, 'addrevenue', 'Addrevenue' );
+assert_test( 'Donjoy (Bandasjeshop)' === $extracted_explicit['merchant'], 'extract_xml: Explicit brand tag wins over description detection' );
+
+$xml_brand_sorb = simplexml_load_string( '<item><title>Innsåle | SOR-001</title><description>Sorbothane demper sjokk bedre enn Orthoteh.</description><price>599 NOK</price><mpn>1500</mpn><link>https://addrevenue.io/t?u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fs</link></item>' );
+$extracted_sorb = $sync_engine->extract_item_data( $xml_brand_sorb, 'addrevenue', 'Addrevenue' );
+assert_test( 'Sorbothane (Bandasjeshop)' === $extracted_sorb['merchant'], 'extract_xml: Expanded dictionary covers full Bandasjeshop brand lineup' );
+
+$xml_brand_varmekilde = simplexml_load_string( '<item><title>Varmesokker Bambus</title><description>Gir en behagelig varmekilde for kalde føtter.</description><price>249 NOK</price><mpn>1600</mpn><link>https://addrevenue.io/t?u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fv</link></item>' );
+$extracted_varmekilde = $sync_engine->extract_item_data( $xml_brand_varmekilde, 'addrevenue', 'Addrevenue' );
+assert_test( 'Bandasjeshop' === $extracted_varmekilde['merchant'], 'extract_xml: Compound word varmekilde does not trigger Kilde brand' );
+
+$xml_tt_brand_guard = simplexml_load_string( '<product ID="55"><name>Abilica - SP 900 Spinningsykkel</name><price currency="NOK">14999</price><URL>https://partner.treningspartner.no/c?c=8591&amp;u=https%3A%2F%2Fwww.treningspartner.no%2Fabilica</URL><description>Ikke sammenlignbar med Zamst eller Ottobock.</description></product>' );
+$extracted_tt = $sync_engine->extract_item_data( $xml_tt_brand_guard, 'TradeTracker' );
+assert_test( 'Abilica (Treningspartner)' === $extracted_tt['merchant'], 'extract_xml: TradeTracker title-prefix brand untouched by curated dictionary' );
+
 // TEST 3A: Real TradeTracker feed XML schema extraction test
 $real_tradetracker_xml = <<<XML
 <product ID="409448">

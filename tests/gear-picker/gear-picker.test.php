@@ -354,4 +354,47 @@ $unsized = Gear_Engine_Gear_Picker::dedupe_variants(
 );
 t( 'dedupe: unsized listing wins as canonical representative', 1 === count( $unsized ) && 'Knestøtte med hengsler | 50K90' === $unsized[0]['name'] );
 
+// Merchant "Brand (Shop)" parsing: brand exposed for the card eyebrow, suppressed when the title already names it.
+$post_otto = new WP_Post();
+$post_otto->ID = 301;
+$post_otto->post_title = 'Knestøtte med hengsler | 50K90';
+$post_otto->post_excerpt = 'Ottobock Agilium Softfit 50K90 gir stabilitet.';
+$post_otto->post_content = 'Ottobock Agilium Softfit 50K90 gir stabilitet.';
+$GLOBALS['_test_post_meta'][301] = array(
+	Gear_Engine_CPT::META_IN_STOCK      => '1',
+	Gear_Engine_CPT::META_PRICE         => 3279,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/50k90',
+	Gear_Engine_CPT::META_MERCHANT      => 'Ottobock (Bandasjeshop)',
+);
+$res_otto = Gear_Engine_Gear_Picker::evaluate_post( $post_otto, $knee_config );
+t( 'merchant: brand parsed from "Brand (Shop)"', null !== $res_otto['item'] && 'Ottobock' === $res_otto['item']['brand'] && 'Bandasjeshop' === $res_otto['item']['shop'] );
+
+$post_dup = new WP_Post();
+$post_dup->ID = 302;
+$post_dup->post_title = 'Abilica - SP 900 Tredemølle';
+$post_dup->post_excerpt = 'Robust spinningsykkel.';
+$post_dup->post_content = 'Robust spinningsykkel.';
+$GLOBALS['_test_post_meta'][302] = array(
+	Gear_Engine_CPT::META_IN_STOCK      => '1',
+	Gear_Engine_CPT::META_PRICE         => 14990,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/sp900',
+	Gear_Engine_CPT::META_MERCHANT      => 'Abilica (Treningspartner)',
+);
+$res_dup = Gear_Engine_Gear_Picker::evaluate_post( $post_dup, $config );
+t( 'merchant: brand eyebrow suppressed when title already contains the brand', null !== $res_dup['item'] && '' === $res_dup['item']['brand'] && 'Treningspartner' === $res_dup['item']['shop'] );
+
+$post_plain = new WP_Post();
+$post_plain->ID = 303;
+$post_plain->post_title = 'Hengslet knestøtte | ZK-X';
+$post_plain->post_excerpt = 'Zamst ZK-X med borrelås.';
+$post_plain->post_content = 'Zamst ZK-X med borrelås.';
+$GLOBALS['_test_post_meta'][303] = array(
+	Gear_Engine_CPT::META_IN_STOCK      => '1',
+	Gear_Engine_CPT::META_PRICE         => 1999,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/zkx',
+	Gear_Engine_CPT::META_MERCHANT      => 'Bandasjeshop',
+);
+$res_plain = Gear_Engine_Gear_Picker::evaluate_post( $post_plain, $knee_config );
+t( 'merchant: plain shop name yields no brand', null !== $res_plain['item'] && '' === $res_plain['item']['brand'] && 'Bandasjeshop' === $res_plain['item']['shop'] );
+
 exit( $failures ? 1 : 0 );

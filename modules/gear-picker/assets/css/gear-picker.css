@@ -978,6 +978,15 @@
 	flex-direction: column;
 	justify-content: center;
 }
+.gear-engine-picker .brand-eyebrow {
+	font-size: 11.5px;
+	line-height: 16px;
+	font-weight: 700;
+	letter-spacing: 0.6px;
+	text-transform: uppercase;
+	color: var(--md-sys-color-on-surface-variant, #667085);
+	margin: 0 0 4px;
+}
 .gear-engine-picker .results-disclosure {
 	margin: 22px 0 0;
 	text-align: center;

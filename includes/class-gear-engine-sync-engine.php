@@ -1344,6 +1344,54 @@ class Gear_Engine_Sync_Engine {
 	}
 
 	/**
+	 * Detect a known manufacturer from product text for feeds that omit the brand field.
+	 *
+	 * Curated word-boundary dictionary only — never free-form title guessing.
+	 * Runs only for feeds where title-prefix brand guessing is disabled
+	 * (Addrevenue/TradeDoubler-style), so Adtraction/TradeTracker parsing stays
+	 * byte-for-byte on the legacy path. The earliest mention in the title wins;
+	 * otherwise the earliest mention in the description, where product intros
+	 * typically name their own brand first.
+	 *
+	 * @param string $title       Product title.
+	 * @param string $description Product description.
+	 * @return string Matched brand display name, or empty string.
+	 */
+	protected function detect_known_brand( string $title, string $description ): string {
+		/**
+		 * Filter the curated brand dictionary used at extraction time.
+		 *
+		 * @param string[] $brands Brand display names, checked in order.
+		 */
+		$dictionary = (array) apply_filters( 'gear_engine_brand_dictionary', array( 'Acutop', 'Biofrost', 'Falke', 'FootGel', 'Kilde', 'LP Support', 'Orthoteh', 'OS1st', 'Ottobock', 'Reflexwear', 'Sorbothane', 'Zamst' ) );
+
+		foreach ( array( $title, wp_strip_all_tags( $description ) ) as $text ) {
+			$text = (string) $text;
+			if ( '' === $text ) {
+				continue;
+			}
+
+			$best_name = '';
+			$best_pos  = PHP_INT_MAX;
+			foreach ( $dictionary as $brand_name ) {
+				$brand_name = trim( (string) $brand_name );
+				if ( '' === $brand_name ) {
+					continue;
+				}
+				if ( preg_match( '/\b' . preg_quote( $brand_name, '/' ) . '\b/iu', $text, $offset_match, PREG_OFFSET_CAPTURE ) && $offset_match[0][1] < $best_pos ) {
+					$best_pos  = $offset_match[0][1];
+					$best_name = $brand_name;
+				}
+			}
+			if ( '' !== $best_name ) {
+				return $best_name;
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * Build normalized merchant string ("Brand (Shop)" when brand exists, otherwise clean shop name).
 	 *
 	 * @param string $brand             Explicit brand/manufacturer tag from feed.
@@ -1698,7 +1746,10 @@ class Gear_Engine_Sync_Engine {
 		}
 
 		$allow_title_brand = $this->allows_title_brand_guessing( $feed_network, $source_name, $affiliate_url, ( $offer instanceof \SimpleXMLElement ) || '' !== $original_link );
-		$merchant          = $this->resolve_merchant_label( $brand, $merchant, $store_name, $title, $source_name, $allow_title_brand );
+		if ( '' === $brand && ! $allow_title_brand ) {
+			$brand = $this->detect_known_brand( $title, $description );
+		}
+		$merchant = $this->resolve_merchant_label( $brand, $merchant, $store_name, $title, $source_name, $allow_title_brand );
 
 		// 8. Stock Status.
 		$raw_stock = '';

@@ -160,6 +160,10 @@
 		return m ? m[ 1 ].trim() : s;
 	}
 
+	function brandEyebrow( p ) {
+		return ( p && p.brand ) ? '<div class="brand-eyebrow">' + esc( p.brand ) + '</div>' : '';
+	}
+
 	function initials( n ) {
 		var clean = cleanShopName( n ).replace( /[()[\]{}_-]/g, ' ' ).trim();
 		var parts = clean.split( /\s+/ ).filter( Boolean );
@@ -915,7 +919,7 @@
 						( dDisc ? '<span class="pill disc">-' + dDisc + ' %</span>' : '' ) +
 						( best.img ? '<img src="' + esc( best.img ) + '" alt="' + esc( best.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
 					'</div>' +
-					'<div class="best-body"><h3 class="title-l" style="line-height:1.35;margin:0">' + esc( best.name ) + '</h3>' +
+					'<div class="best-body">' + brandEyebrow( best ) + '<h3 class="title-l" style="line-height:1.35;margin:0">' + esc( best.name ) + '</h3>' +
 						( best.note ? '<p class="best-reason">' + esc( best.note ) + '</p>' : '' ) +
 						'<ul class="why">' +
 							whyList.map( function ( x ) {
@@ -955,7 +959,7 @@
 							( oDisc ? '<span class="pill disc">-' + oDisc + ' %</span>' : '' ) +
 							( o.img ? '<img src="' + esc( o.img ) + '" alt="' + esc( o.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
 						'</div>' +
-						'<h4>' + esc( o.name ) + '</h4>' +
+						brandEyebrow( o ) + '<h4>' + esc( o.name ) + '</h4>' +
 						'<div class="specs">' + renderProductPills( config, o, true ) + '</div></div>' +
 						'<div class="pricebar">' +
 							'<div class="price">' +
@@ -1036,7 +1040,7 @@
 						( bestDisc ? '<span class="pill disc">-' + bestDisc + ' %</span>' : '' ) +
 						( best.img ? '<img src="' + esc( best.img ) + '" alt="' + esc( best.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
 					'</div>' +
-					'<div class="best-body"><h3 class="title-l" style="line-height:1.35;margin:0">' + esc( best.name ) + '</h3>' +
+					'<div class="best-body">' + brandEyebrow( best ) + '<h3 class="title-l" style="line-height:1.35;margin:0">' + esc( best.name ) + '</h3>' +
 						'<ul class="why">' +
 							( bestSave ? '<li>' + ic( 'check', 18 ) + '<span>' + esc( topWhyPoint ) + '</span></li>' : '' ) +
 							topWhyPoints.map( function ( x ) {
@@ -1074,7 +1078,7 @@
 							( oDisc ? '<span class="pill disc">-' + oDisc + ' %</span>' : '' ) +
 							( o.img ? '<img src="' + esc( o.img ) + '" alt="' + esc( o.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
 						'</div>' +
-						'<h4>' + esc( o.name ) + '</h4>' +
+						brandEyebrow( o ) + '<h4>' + esc( o.name ) + '</h4>' +
 						'<div class="specs">' + renderProductPills( config, o, true ) + '</div></div>' +
 						'<div class="pricebar"><div class="price"><b class="num" style="font-size:21px;line-height:26px">' + money( o.price, o.cur ) + '</b>' + ( o.old > o.price ? '<s class="num">' + money( o.old, o.cur ) + '</s>' : '' ) + '</div>' +
 						'<div class="actions"><button type="button" class="btn outlined sl" data-action="cmp" data-id="' + o.id + '">' + ic( 'compare', 18 ) + 'Sammenlign</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored">Butikk' + ic( 'ext', 16 ) + '</a></div></div></div>';
@@ -1162,7 +1166,8 @@
 						'<button type="button" class="ibtn tonal sl" data-action="close-sheet" aria-label="Lukk">' + ic( 'close', 18 ) + '</button>' +
 					'</div>' +
 					'<table class="cmp"><tbody>' +
-						row( 'Modell', '<b>' + esc( p1.name ) + '</b>', '<b>' + esc( p2.name ) + '</b>' ) +
+						row( 'Merke', esc( p1.brand || '—' ), esc( p2.brand || '—' ) ) +
+					row( 'Modell', '<b>' + esc( p1.name ) + '</b>', '<b>' + esc( p2.name ) + '</b>' ) +
 						row( 'Forhandler', esc( cleanShopName( p1.shop ) ), esc( cleanShopName( p2.shop ) ) ) +
 						metricRow +
 						row( 'Pris', '<b class="num">' + money( p1.price, p1.cur ) + '</b>', '<b class="num">' + money( p2.price, p2.cur ) + '</b>' ) +
