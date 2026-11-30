@@ -477,6 +477,7 @@
 	text-align: left;
 }
 .gear-engine-triage-picker {
+	max-width: 960px;
 	container-type: inline-size;
 	container-name: get-picker;
 }

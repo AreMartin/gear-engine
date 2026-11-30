@@ -693,6 +693,7 @@
 
 /* Protocol Cards Grid (1 column when < 860px container width, 2 columns if widened >= 860px) */
 .gear-engine-program--hub {
+	max-width: 960px;
 	container-type: inline-size;
 	container-name: gep-hub;
 }

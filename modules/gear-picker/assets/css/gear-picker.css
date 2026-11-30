@@ -1303,7 +1303,7 @@
 
 .gear-engine-hub {
 	box-sizing: border-box;
-	max-width: 760px;
+	max-width: 960px;
 	margin: 0 auto;
 	padding: 0 16px 48px;
 	color: var(--md-sys-color-primary, #0C2340);
@@ -1737,7 +1737,7 @@
 	display: flex;
 	align-items: center;
 	gap: 4px;
-	max-width: 760px;
+	max-width: 800px;
 	min-height: 56px;
 	margin: 0 auto 4px;
 	padding: 0 16px 0 4px;
