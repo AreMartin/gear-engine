@@ -183,25 +183,30 @@
 	"pills": [
 		{
 			"field": "hinged",
-			"text": "Hengslet"
+			"text": "Hengslet",
+			"why": "Hengslede skinner gir mekanisk sidestabilitet"
 		},
 		{
 			"field": "side_support",
 			"text": "Sideavstivere",
+			"why": "Fleksible sideavstivere støtter uten stive hengsler",
 			"unless": "hinged"
 		},
 		{
 			"field": "sleeve",
 			"text": "Kompresjon",
+			"why": "Elastisk kompresjon gir varme og leddfølelse",
 			"unless": "hinged"
 		},
 		{
 			"field": "patella",
-			"text": "Patellastøtte"
+			"text": "Patellastøtte",
+			"why": "Avlaster trykket rundt kneskålen"
 		},
 		{
 			"field": "wrap",
-			"text": "Omslagsmodell"
+			"text": "Omslagsmodell",
+			"why": "Borrelås gjør den enkel å ta på og justere"
 		}
 	],
 	"limit": 4,
@@ -462,7 +467,111 @@
 		"min_offer_discount": 5
 	},
 	"notes": {
-		"best_match": "Vår toppanbefaling som matcher ditt behov for stabilitet, passform og avlastning.",
+		"best_match": "Anbefales for deg fordi den gir den beste balansen mellom stabilitet, passform og pris for dine svar.",
+		"best_match_rules": [
+			{
+				"when": {
+					"all": [
+						{
+							"step": "instability",
+							"op": "is",
+							"value": "high"
+						},
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi kneet trenger mekanisk sidestabilitet – hengslede skinner hindrer svikt."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "condition",
+							"op": "is",
+							"value": "ligament"
+						},
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi leddbåndsskade krever ekstra mekanisk sikring mot vridning."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "instability",
+							"op": "is",
+							"value": "moderate"
+						},
+						{
+							"field": "side_support",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi fleksible sideavstivere gir trygg støtte ved belastning uten stive metallhengsler."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "condition",
+							"op": "is",
+							"value": "patella"
+						},
+						{
+							"field": "patella",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi utformingen avlaster trykket foran på kneet og rundt kneskålen."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "fit",
+							"op": "is",
+							"value": "wrap"
+						},
+						{
+							"field": "wrap",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi omslagsmodellen med borrelås er enkel å ta på og justere uten å bøye kneet mye."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "instability",
+							"op": "is",
+							"value": "none"
+						},
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi en smidig kompresjonssleeve gir varme, sirkulasjon og støtte uten å hemme bevegelsen."
+			}
+		],
 		"best_offer": "Godt dagstilbud på en solid knestøtte som passer dine kriterier.",
 		"fallback_notice": "Budsjettet ditt var lavere enn modeller med riktig støttenivå vanligvis koster. For å ikke anbefale en for svak støtte, viser vi de rimeligste alternativene som dekker stabilitetsbehovet ditt.",
 		"pool": [

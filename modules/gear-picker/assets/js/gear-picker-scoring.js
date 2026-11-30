@@ -165,8 +165,16 @@
 
 	function expertNote( config, item, index, filters ) {
 		var notes = config.notes || {};
-		if ( item.isBestMatch && notes.best_match ) {
-			return notes.best_match;
+		if ( item.isBestMatch ) {
+			var rules = notes.best_match_rules || [];
+			for ( var i = 0; i < rules.length; i++ ) {
+				if ( rules[ i ] && rules[ i ].text && evaluate( rules[ i ].when, item, filters ) === true ) {
+					return rules[ i ].text;
+				}
+			}
+			if ( notes.best_match ) {
+				return notes.best_match;
+			}
 		}
 		if ( item.isBestOffer && notes.best_offer ) {
 			return notes.best_offer;

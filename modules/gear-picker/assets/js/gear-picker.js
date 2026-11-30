@@ -685,15 +685,20 @@
 			}
 
 			// 3. Dynamic points based on config pills
+			var activeFields = {};
 			pillsDefs.forEach( function ( p ) {
 				if ( p.field === 'weight' || p.field === 'speed' ) {
+					return;
+				}
+				if ( p.unless && activeFields[ p.unless ] ) {
 					return;
 				}
 				var val = getSpec( item, p.field );
 				if ( val === null || val === undefined || val === false ) {
 					return;
 				}
-				var text = p.text || String( val );
+				activeFields[ p.field ] = true;
+				var text = p.why || p.text || String( val );
 				if ( typeof val === 'number' || typeof val === 'string' ) {
 					text = text.replace( '{v}', val );
 				}
@@ -821,6 +826,7 @@
 						( best.img ? '<img src="' + esc( best.img ) + '" alt="' + esc( best.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
 					'</div>' +
 					'<div class="best-body"><h3 class="title-l" style="line-height:1.35;margin:0">' + esc( best.name ) + '</h3>' +
+						( best.note ? '<p class="best-reason">' + esc( best.note ) + '</p>' : '' ) +
 						'<ul class="why">' +
 							whyList.map( function ( x ) {
 								return '<li class="' + ( x.neutral ? 'neutral' : '' ) + '">' + ic( x.neutral ? 'minus' : 'check', 18 ) + '<span>' + esc( x.t ) + '</span></li>';

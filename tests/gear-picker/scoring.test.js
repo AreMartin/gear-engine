@@ -137,4 +137,17 @@ test( 'expert notes: fixed for best match/offer, conditional pool otherwise', ()
 	assert.ok( third.note.length > 0 );
 } );
 
+test( 'best_match_rules personalize top pick note before falling back to best_match', () => {
+	const kneeCfg = require( '../../modules/gear-picker/configs/knestotte.json' );
+	const kneeItems = [
+		{ id: 1, name: 'Sleeve', shop: 'Test', price: 399, old: 0, specs: { hinged: false, side_support: false, sleeve: true, patella: false, wrap: false } },
+		{ id: 2, name: 'Mellomting', shop: 'Test', price: 849, old: 0, specs: { hinged: false, side_support: true, sleeve: true, patella: true, wrap: false } },
+		{ id: 3, name: 'Hengslet', shop: 'Test', price: 1890, old: 0, specs: { hinged: true, side_support: true, sleeve: false, patella: true, wrap: true } },
+	];
+	const rHigh = Scoring.rank( kneeCfg, kneeItems, { condition: 'ligament', instability: 'high', fit: 'any', b: 2500 } );
+	assert.ok( rHigh.items[ 0 ].note.includes( 'mekanisk sidestabilitet' ) );
+	const rMod = Scoring.rank( kneeCfg, kneeItems, { condition: 'meniscus_oa', instability: 'moderate', fit: 'any', b: 1200 } );
+	assert.ok( rMod.items[ 0 ].note.includes( 'fleksible sideavstivere' ) );
+} );
+
 console.log( n + ' passed' );
