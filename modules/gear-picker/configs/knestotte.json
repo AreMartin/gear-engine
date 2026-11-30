@@ -100,13 +100,12 @@
 				"/(?:avtakbare|stive|faste|mekaniske|metall|aluminium)\\s*(?:side)?skinner/iu",
 				"/(?:aluminium|metall|stål)(?:skinner|hengsler|støtter)/iu",
 				"/\\bhengsl(?:et|ede)\\b/iu",
-				"/\\brom\\b.*(?:stopp|begrens|juster)/iu"
+				"/\\brom[-\\s]?(?:stopp|begrens|juster|innstill)/iu"
 			],
-			"estimate": [
-				{
-					"gte": 1400,
-					"value": true
-				}
+			"ignore_patterns": [
+				"/\\b(?:uten|ingen|ikke|fri for)\\s+(?:\\p{L}+\\s+){0,2}\\p{L}*(?:hengsl|hengsel|skinne)\\p{L}*/iu",
+				"/\\bhengsel(?:løs|fri)\\p{L}*/iu",
+				"/(?:myke|fleksible|fleksibel|tekstile|dynamiske|elastiske|integrerte|3d|3-d|spiral|fjær)[-\\s]*(?:side)?hengs(?:el|l)\\p{L}*/iu"
 			]
 		},
 		"side_support": {
@@ -133,14 +132,11 @@
 				"genutrain"
 			],
 			"patterns": [
-				"/(?:fleksible|myke|integrerte)\\s*(?:side)?(?:skinner|spiler|fjærer|staver)/iu",
+				"/(?:fleksible|myke|integrerte|dynamiske|tekstile|elastiske)[-\\s]*(?:side)?(?:skinner|spiler|fjærer|staver|hengsler|hengsel)/iu",
 				"/(?:silikon|gel)[-\\s]?(?:ring|pute|innlegg)/iu"
 			],
-			"estimate": [
-				{
-					"gte": 550,
-					"value": true
-				}
+			"ignore_patterns": [
+				"/\\b(?:uten|ingen|ikke|fri for)\\s+(?:\\p{L}+\\s+){0,2}\\p{L}*(?:sideavstiv|sidestøtte|sidestabilisator|spiler|spiralspiler|stålfjær|spiralfjær)\\p{L}*/iu"
 			]
 		},
 		"sleeve": {

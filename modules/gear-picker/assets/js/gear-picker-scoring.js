@@ -7,6 +7,9 @@
  *   { any: [...] } / { all: [...] }                          groups
  * Any condition may carry "if" (a condition); when that is false the condition is skipped (passes).
  * A numeric field that is unknown (null) neither fails a hard rule nor counts as a preference.
+ * Fields read from product text are facts; fields in item.est were guessed (e.g. from price). Guessed values
+ * still satisfy hard rules (unchanged behaviour) unless the rule has "verified": true, but never earn bonus
+ * points, never trigger expert notes and are not shown as facts in the UI.
  */
 ( function ( root, factory ) {
 	if ( typeof module === 'object' && module.exports ) {
@@ -39,6 +42,11 @@
 		return item.specs && field in item.specs ? item.specs[ field ] : null;
 	}
 
+	// True when the field value was guessed (e.g. from price) rather than read from the product text.
+	function isEstimated( item, field ) {
+		return !! ( item && item.est && item.est.indexOf( field ) !== -1 );
+	}
+
 	function targetValue( cond, filters ) {
 		if ( cond.ref === undefined ) {
 			return cond.value;
@@ -53,26 +61,31 @@
 		return v;
 	}
 
-	// true / false / null (unknown)
-	function evaluate( cond, item, filters ) {
-		if ( cond[ 'if' ] && evaluate( cond[ 'if' ], item, filters ) !== true ) {
+	// true / false / null (unknown).
+	// strict = estimated product values are treated as unknown (used for bonuses and notes, never for hard rules).
+	// A hard rule with "verified": true is never satisfied by an estimated value.
+	function evaluate( cond, item, filters, strict ) {
+		if ( cond[ 'if' ] && evaluate( cond[ 'if' ], item, filters, strict ) !== true ) {
 			return true;
 		}
 		var results;
 		if ( cond.any ) {
 			results = cond.any.map( function ( c ) {
-				return evaluate( c, item, filters );
+				return evaluate( c, item, filters, strict );
 			} );
 			return results.indexOf( true ) !== -1 ? true : ( results.indexOf( null ) !== -1 ? null : false );
 		}
 		if ( cond.all ) {
 			results = cond.all.map( function ( c ) {
-				return evaluate( c, item, filters );
+				return evaluate( c, item, filters, strict );
 			} );
 			return results.indexOf( false ) !== -1 ? false : ( results.indexOf( null ) !== -1 ? null : true );
 		}
 		if ( cond.step ) {
 			return compare( cond.op, cond.op === 'gt' ? Number( filters[ cond.step ] ) : filters[ cond.step ], cond.value );
+		}
+		if ( ( strict || cond.verified ) && isEstimated( item, cond.field ) ) {
+			return strict ? null : false;
 		}
 		return compare( cond.op, fieldValue( item, cond.field ), targetValue( cond, filters ) );
 	}
@@ -134,7 +147,7 @@
 		}
 
 		( s.margins || [] ).forEach( function ( m ) {
-			var value = fieldValue( item, m.field );
+			var value = isEstimated( item, m.field ) ? null : fieldValue( item, m.field );
 			if ( value === null ) {
 				return;
 			}
@@ -147,7 +160,7 @@
 		config.steps.forEach( function ( step ) {
 			var opt = step.type === 'choice' ? selectedOption( step, filters ) : null;
 			( ( opt && opt.bonus ) || [] ).forEach( function ( b ) {
-				if ( evaluate( b, item, filters ) === true ) {
+				if ( evaluate( b, item, filters, true ) === true ) {
 					total += b.points;
 				}
 			} );
@@ -168,7 +181,7 @@
 		if ( item.isBestMatch ) {
 			var rules = notes.best_match_rules || [];
 			for ( var i = 0; i < rules.length; i++ ) {
-				if ( rules[ i ] && rules[ i ].text && evaluate( rules[ i ].when, item, filters ) === true ) {
+				if ( rules[ i ] && rules[ i ].text && evaluate( rules[ i ].when, item, filters, true ) === true ) {
 					return rules[ i ].text;
 				}
 			}
@@ -180,7 +193,7 @@
 			return notes.best_offer;
 		}
 		var pool = ( notes.pool || [] ).filter( function ( n ) {
-			return evaluate( n.when, item, filters ) === true;
+			return evaluate( n.when, item, filters, true ) === true;
 		} ).map( function ( n ) {
 			return n.text;
 		} ).concat( notes.generic || [] );
@@ -273,5 +286,5 @@
 		return { items: results, isFallback: isFallback };
 	}
 
-	return { rank: rank, defaults: defaults, evaluate: evaluate, hardRules: hardRules };
+	return { rank: rank, defaults: defaults, evaluate: evaluate, hardRules: hardRules, isEstimated: isEstimated };
 } ) );

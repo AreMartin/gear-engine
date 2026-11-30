@@ -150,4 +150,40 @@ test( 'best_match_rules personalize top pick note before falling back to best_ma
 	assert.ok( rMod.items[ 0 ].note.includes( 'fleksible sideavstivere' ) );
 } );
 
+test( 'estimated values (item.est): still pass hard rules by default, but never earn bonus or notes', () => {
+	const kneeCfg = require( '../../modules/gear-picker/configs/knestotte.json' );
+	const real = { id: 1, name: 'Ekte', shop: 'T', price: 1900, old: 0, specs: { hinged: true, side_support: true, sleeve: false, patella: false, wrap: false }, est: [] };
+	const guessed = { id: 2, name: 'Gjettet', shop: 'T', price: 1900, old: 0, specs: { hinged: true, side_support: true, sleeve: false, patella: false, wrap: false }, est: [ 'hinged' ] };
+	const a = { condition: 'ligament', instability: 'high', fit: 'any', b: 2500 };
+
+	// Unchanged hard-rule behaviour: both pass "hinged is true".
+	assert.deepStrictEqual( Scoring.rank( kneeCfg, [ real, guessed ], a ).items.map( ( p ) => p.id ).sort(), [ 1, 2 ] );
+
+	// But the guessed one gets no bonus points and no "mekanisk sidestabilitet" note.
+	const r = Scoring.rank( kneeCfg, [ real, guessed ], a );
+	const rReal = r.items.filter( ( p ) => p.id === 1 )[ 0 ];
+	const rGuess = r.items.filter( ( p ) => p.id === 2 )[ 0 ];
+	assert.ok( rReal.rawScore > rGuess.rawScore );
+	assert.ok( rReal.isBestMatch && /mekanisk sidestabilitet/.test( rReal.note ) );
+	assert.ok( ! /mekanisk sidestabilitet/.test( rGuess.note ) );
+} );
+
+test( 'a hard rule with "verified": true is not satisfied by an estimate', () => {
+	const cfg = JSON.parse( JSON.stringify( require( '../../modules/gear-picker/configs/knestotte.json' ) ) );
+	cfg.steps.filter( ( s ) => s.id === 'instability' )[ 0 ].options[ 0 ].require[ 0 ].verified = true;
+	const base = { shop: 'T', price: 1900, old: 0, specs: { hinged: true, side_support: true, sleeve: false, patella: false, wrap: false } };
+	const items2 = [ Object.assign( { id: 1, name: 'A', est: [] }, base ), Object.assign( { id: 2, name: 'B', est: [ 'hinged' ] }, base ) ];
+	const a = { condition: 'ligament', instability: 'high', fit: 'any', b: 2500 };
+	assert.deepStrictEqual( Scoring.rank( cfg, items2, a ).items.map( ( p ) => p.id ), [ 1 ] );
+	assert.strictEqual( Scoring.isEstimated( items2[ 1 ], 'hinged' ), true );
+	assert.strictEqual( Scoring.isEstimated( items2[ 0 ], 'hinged' ), false );
+} );
+
+test( 'estimated numbers earn no margin points', () => {
+	const mk = ( est ) => item( 9, 9000, { speed: 16, weight: 200 }, { est } );
+	const fact = Scoring.rank( config, [ mk( [] ) ], answers( { b: 35000 } ) ).items[ 0 ].rawScore;
+	const guess = Scoring.rank( config, [ mk( [ 'weight' ] ) ], answers( { b: 35000 } ) ).items[ 0 ].rawScore;
+	assert.ok( fact >= guess );
+} );
+
 console.log( n + ' passed' );

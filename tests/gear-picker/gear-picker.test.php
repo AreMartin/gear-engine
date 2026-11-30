@@ -290,4 +290,28 @@ Gear_Engine_Gear_Picker::flush_cache();
 $empty_hub_html = $picker_instance->render_hub();
 t( 'hub gating: empty hub renders empty notice without category chips', false !== strpos( $empty_hub_html, 'gear-engine-hub__empty' ) && false === strpos( $empty_hub_html, 'gear-engine-hub__chips' ) );
 
+// Knee support: structural flags must come from text evidence, never from price or negated/soft wording.
+$knee_config = json_decode( (string) file_get_contents( __DIR__ . '/../../modules/gear-picker/configs/knestotte.json' ), true );
+$knee        = static function ( string $text, float $price = 1600.0 ) use ( $knee_config ): array {
+	return Gear_Engine_Gear_Picker::extract_specs( $text, $knee_config['specs'], $price )['specs'];
+};
+
+$plain_sleeve = $knee( 'Premium knestøtte sleeve i strikk, pustende og komfortabel', 2000 );
+t( 'knee: expensive plain sleeve is not hinged and has no side support (no price guessing)', false === $plain_sleeve['hinged'] && false === $plain_sleeve['side_support'] && true === $plain_sleeve['sleeve'] );
+t( 'knee: negated hinges ("uten hengsler") do not count', false === $knee( 'Kneskinne uten hengsler, enkel kompresjon' )['hinged'] );
+t( 'knee: "ikke hengslet" does not count', false === $knee( 'Knebandasje, ikke hengslet modell' )['hinged'] );
+t( 'knee: "hengselløs" does not count', false === $knee( 'Hengselløs knestøtte i neopren' )['hinged'] );
+
+$soft = $knee( 'Knestøtte med myke sidehengsler i strikk', 900 );
+t( 'knee: soft side hinges are side support, not hinged', false === $soft['hinged'] && true === $soft['side_support'] );
+t( 'knee: 3D-hengsler (spiral springs) are not hinged', false === $knee( 'Knebandasje med 3D-hengsler for dynamisk støtte' )['hinged'] );
+t( 'knee: spring-hinge wording is not hinged', false === $knee( 'Kneortose med fjærhengsel i tekstil' )['hinged'] );
+
+t( 'knee: real hinged brace is hinged', true === $knee( 'Hengslet kneskinne med aluminiumsskinner og ROM-justerbar' , 2200 )['hinged'] );
+t( 'knee: metal splints alone count as hinged', true === $knee( 'Kneortose med aluminiumsskinner på begge sider' )['hinged'] );
+t( 'knee: negation does not hide a later real hinge ("uten hengsler" then metal splints)', true === $knee( 'Uten hengsler i foringen, men med aluminiumsskinner på sidene' )['hinged'] );
+t( 'knee: "rom" as a plain word followed by adjustable straps is not ROM evidence', false === $knee( 'Gir rom for bevegelse. Justerbare stropper.' )['hinged'] );
+t( 'knee: "uten sideavstivere" is not side support', false === $knee( 'Enkel kneleddsstøtte uten sideavstivere' )['side_support'] );
+t( 'knee: price estimates are gone from structural flags', ! isset( $knee_config['specs']['hinged']['estimate'] ) && ! isset( $knee_config['specs']['side_support']['estimate'] ) );
+
 exit( $failures ? 1 : 0 );

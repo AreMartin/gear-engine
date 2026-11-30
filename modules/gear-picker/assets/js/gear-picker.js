@@ -238,6 +238,16 @@
 		return item.specs[ key ];
 	}
 
+	// Guessed values (item.est, e.g. from price) are not facts: flags are hidden, numbers are shown as "ca.".
+	function isEst( item, key ) {
+		return !! ( item && item.est && item.est.indexOf( key ) !== -1 );
+	}
+
+	// Spec value only when it was read from the product text.
+	function getFact( item, key ) {
+		return isEst( item, key ) ? null : getSpec( item, key );
+	}
+
 	function renderProductPills( config, item, isCompact ) {
 		var defs = ( config && config.pills ) || [];
 		var pills = [];
@@ -251,10 +261,14 @@
 			if ( val === null || val === undefined || val === false ) {
 				return;
 			}
+			var guessed = isEst( item, p.field );
+			if ( guessed && typeof val === 'boolean' ) {
+				return;
+			}
 			activeFields[ p.field ] = true;
 			var text = p.text || String( val );
 			if ( typeof val === 'number' || typeof val === 'string' ) {
-				text = text.replace( '{v}', val );
+				text = text.replace( '{v}', guessed ? 'ca. ' + val : val );
 			}
 			pills.push( text );
 		} );
@@ -262,9 +276,9 @@
 		if ( ! pills.length ) {
 			var sp = getSpec( item, 'speed' );
 			var wt = getSpec( item, 'weight' );
-			var fd = getSpec( item, 'foldable' );
-			if ( sp ) { pills.push( 'Toppfart: ' + sp + ' km/t' ); }
-			if ( wt ) { pills.push( 'Maks brukervekt: ' + wt + ' kg' ); }
+			var fd = getFact( item, 'foldable' );
+			if ( sp ) { pills.push( 'Toppfart: ' + ( isEst( item, 'speed' ) ? 'ca. ' : '' ) + sp + ' km/t' ); }
+			if ( wt ) { pills.push( 'Maks brukervekt: ' + ( isEst( item, 'weight' ) ? 'ca. ' : '' ) + wt + ' kg' ); }
 			if ( fd ) { pills.push( 'Sammenleggbar' ); }
 		}
 
@@ -732,10 +746,10 @@
 		function generateWhyPoints( item, a ) {
 			var list = [];
 			var pillsDefs = ( config && config.pills ) || [];
-			var wt = getSpec( item, 'weight' );
-			var sp = getSpec( item, 'speed' );
+			var wt = getFact( item, 'weight' );
+			var sp = getFact( item, 'speed' );
 
-			// 1. Weight capacity check with safety margin
+			// 1. Weight capacity check with safety margin (verified values only, never price estimates)
 			if ( wt ) {
 				var diff = ( a && a.w ) ? ( wt - a.w ) : 0;
 				if ( diff >= 30 ) {
@@ -769,7 +783,7 @@
 				if ( p.unless && activeFields[ p.unless ] ) {
 					return;
 				}
-				var val = getSpec( item, p.field );
+				var val = getFact( item, p.field );
 				if ( val === null || val === undefined || val === false ) {
 					return;
 				}
@@ -782,12 +796,12 @@
 			} );
 
 			// 4. Incline or frame notes if not already covered in pills
-			var inc = getSpec( item, 'motor_incline' );
+			var inc = getFact( item, 'motor_incline' );
 			if ( inc && ! pillsDefs.some( function ( p ) { return p.field === 'motor_incline'; } ) ) {
 				list.push( { t: 'Motorisert stigning for effektiv motbakketrening' } );
 			}
 
-			var fd = getSpec( item, 'foldable' );
+			var fd = getFact( item, 'foldable' );
 			if ( fd !== null && fd !== undefined && ! pillsDefs.some( function ( p ) { return p.field === 'foldable'; } ) ) {
 				if ( fd ) {
 					list.push( { t: 'Sammenleggbar ramme – enkel å oppbevare' } );

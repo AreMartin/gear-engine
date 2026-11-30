@@ -256,13 +256,23 @@ class Gear_Engine_Gear_Picker {
 			$def     = (array) $def;
 			$is_flag = 'flag' === ( $def['type'] ?? '' );
 
+			// Optional "ignore_patterns": phrases (negations such as "uten hengsler", look-alikes such as
+			// "myke hengsler") removed from the text before this spec is read, so they cannot count as evidence.
+			$spec_text = $lower;
+			foreach ( (array) ( $def['ignore_patterns'] ?? array() ) as $ignore ) {
+				$stripped = @preg_replace( (string) $ignore, ' ', $spec_text ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Config patterns may be malformed.
+				if ( is_string( $stripped ) ) {
+					$spec_text = $stripped;
+				}
+			}
+
 			if ( $is_flag ) {
-				$value = self::contains_any( $lower, (array) ( $def['keywords'] ?? array() ) )
-					|| self::matches_any_pattern( $lower, (array) ( $def['patterns'] ?? array() ) );
+				$value = self::contains_any( $spec_text, (array) ( $def['keywords'] ?? array() ) )
+					|| self::matches_any_pattern( $spec_text, (array) ( $def['patterns'] ?? array() ) );
 			} else {
 				$value = null;
 				foreach ( (array) ( $def['patterns'] ?? array() ) as $pattern ) {
-					if ( 1 !== @preg_match( (string) $pattern, $lower, $m ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Config patterns may be malformed.
+					if ( 1 !== @preg_match( (string) $pattern, $spec_text, $m ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Config patterns may be malformed.
 						continue;
 					}
 					$number = (float) str_replace( ',', '.', $m[1] );
