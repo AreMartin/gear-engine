@@ -118,13 +118,13 @@ class Gear_Engine_Price_Comparison {
 	public static function infer_department( string $category, string $post_title = '' ): string {
 		$text = mb_strtolower( $category . ' ' . $post_title, 'UTF-8' );
 
-		if ( preg_match( '/tredem[øo]lle|romaskin|sykkel|spinningsykkel|ellipse|ski/ui', $text ) ) {
+		if ( preg_match( '/tredem[øo]lle|romaskin|sykkel|spinningsykkel|ellipse|\bski(?:erg|maskin|trainer)?\b/ui', $text ) ) {
 			return 'kondisjon';
 		}
 		if ( preg_match( '/manual|dumbbell|vektstang|barbell|kettlebell|rack|stativ|vektplate|benk/ui', $text ) ) {
 			return 'styrke';
 		}
-		if ( preg_match( '/knest[øo]tte|ankelst[øo]tte|ryggbelte|st[øo]tte|kne|ankel|rygg|strikk|powerband|rehab/ui', $text ) ) {
+		if ( preg_match( '/knest[øo]tte|ankelst[øo]tte|ryggbelte|st[øo]tte|skinne|ortose|bandasje|tommel|h[åa]ndledd|albue|stokk|krykke|balanse|pedaltrener|kne|ankel|rygg|strikk|powerband|rehab/ui', $text ) ) {
 			return 'rehabilitering';
 		}
 		if ( preg_match( '/massasje|theragun|foam|tens|restitusjon/ui', $text ) ) {
@@ -382,7 +382,7 @@ class Gear_Engine_Price_Comparison {
 	 */
 	public static function get_feed(): array {
 		$cache_version = get_option( self::OPTION_CACHE_VERSION, 0 );
-		$cache_key     = 'gear_engine_price_comparison_feed_v2_' . $cache_version;
+		$cache_key     = 'gear_engine_price_comparison_feed_v3_' . $cache_version;
 		$cached        = get_transient( $cache_key );
 
 		if ( is_array( $cached ) && ! empty( $cached ) ) {
@@ -460,26 +460,13 @@ class Gear_Engine_Price_Comparison {
 				$category = $terms[0]->name;
 			}
 
-			// Resolve merchant shop name and brand.
+			// Resolve merchant shop name and explicit brand (never guess brand from title words or shop name).
 			$shop_name = $raw_merchant;
 			$brand     = '';
 
 			if ( preg_match( '/^(.*?)\s*\(([^)]+)\)$/', $raw_merchant, $merchant_match ) ) {
 				$brand     = trim( $merchant_match[1] );
 				$shop_name = trim( $merchant_match[2] );
-			}
-
-			// If brand is still missing, attempt extraction from title prefix.
-			if ( empty( $brand ) ) {
-				if ( false !== strpos( $post->post_title, ' - ' ) ) {
-					$parts = explode( ' - ', $post->post_title );
-					$brand = trim( $parts[0] );
-				} elseif ( preg_match( '/^([A-Z0-9][a-zA-Z0-9+]+)\b/', $post->post_title, $title_match ) ) {
-					$brand = trim( $title_match[1] );
-				}
-			}
-			if ( empty( $brand ) ) {
-				$brand = $shop_name ?: 'Merke';
 			}
 			if ( empty( $shop_name ) ) {
 				$shop_name = 'Nettbutikk';
@@ -564,6 +551,7 @@ class Gear_Engine_Price_Comparison {
 
 			$feed[] = array(
 				'id'            => $post_id,
+				'ean'           => $ean,
 				'department'    => $department,
 				'category'      => $category,
 				'brand'         => $brand,
@@ -815,12 +803,6 @@ class Gear_Engine_Price_Comparison {
 				$specs['Materiale'] = 'Massivt stål';
 			}
 			return $specs;
-		}
-
-		// 7. Generell fallback dersom ingen specs fantes
-		if ( empty( $specs ) ) {
-			$specs['Kategori'] = ! empty( $category ) ? $category : 'Treningsutstyr';
-			$specs['Kvalitet'] = 'Testet og godkjent';
 		}
 
 		return $specs;
@@ -1082,6 +1064,7 @@ class Gear_Engine_Price_Comparison {
 
 		return array(
 			'priserUrl'   => $priser_url,
+			'hubUrl'      => $hub_url,
 			'programsUrl' => $programs_url,
 			'tools'       => $tools,
 			'programs'    => $programs,

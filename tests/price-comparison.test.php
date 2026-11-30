@@ -362,6 +362,15 @@ assert_test( strpos( $js_content, 'renderProductDetailModal' ) !== false && strp
 assert_test( strpos( $js_content, 'data-detail-id' ) !== false, 'Product cards and related items include data-detail-id triggers' );
 assert_test( strpos( $css_content, '.ge-product-modal-card' ) !== false && strpos( $css_content, '.ge-prod-modal-hero' ) !== false, 'CSS contains Material 3 styling for extended product detail modal' );
 
+// Test 18: Redesigned modal layout, 100% zoom scroll chain, scoring bridge & standalone omnisearch
+assert_test( Gear_Engine_Price_Comparison::infer_department( 'Treningsutstyr', 'Tommelskinne | 729MN' ) === 'rehabilitering', 'infer_department maps orthotic skinne products to rehabilitering' );
+assert_test( Gear_Engine_Price_Comparison::extract_product_specs( 'Tommelskinne | 729MN', '', 'Treningsutstyr', 729.0, array() ) === array(), 'extract_product_specs returns empty array without fabricated Testet og godkjent fallback' );
+assert_test( isset( $search_index['hubUrl'] ) && '' !== $search_index['hubUrl'], 'get_global_search_index exposes hubUrl for gear picker footer links' );
+assert_test( strpos( $css_content, '#ge-product-modal-content' ) !== false && strpos( $css_content, 'min-height: 0;' ) !== false, 'CSS fixes #ge-product-modal-content flex scroll chain for 100% zoom' );
+assert_test( strpos( $css_content, '.ge-prod-modal-score-card' ) !== false && strpos( $css_content, '.ge-prod-modal-articles-card' ) !== false && strpos( $css_content, '.ge-prod-modal-picker-link' ) !== false, 'CSS defines styling for score breakdown, article links, and picker link' );
+assert_test( strpos( $js_content, 'findFysioScoreRecord' ) !== false && strpos( $js_content, 'data-fps-enhanced' ) !== false && strpos( $js_content, 'matchGearPickerForProduct' ) !== false && strpos( $js_content, 'ge-standalone-modal-host' ) !== false, 'JS integrates FysioProductScores, picker matching, and standalone modal host' );
+assert_test( strpos( $js_content, 'Alternativer i samme kategori' ) === false && strpos( $js_content, 'Ingen spesielle forbehold registrert for standard bruk.' ) === false, 'JS removes generic alternatives section and empty boilerplate caution message' );
+
 echo "========================================================\n";
 if ( $failed === 0 ) {
 	echo "ALL PRICE COMPARISON TESTS PASSED ($passed/$passed)\n";

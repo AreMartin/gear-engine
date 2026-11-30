@@ -4004,16 +4004,24 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	to { transform: none; opacity: 1; }
 }
 
+.ge-price-comp-wrapper.ge-standalone-modal-host {
+	position: static;
+	width: 0;
+	height: 0;
+	margin: 0;
+	padding: 0;
+}
+
 .ge-m3-modal-scrim,
 .ge-cmp-modal-scrim {
 	position: fixed;
 	inset: 0;
-	z-index: 999;
+	z-index: 100000;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: 24px;
-	background: rgba(0, 0, 0, 0.32);
+	padding: 20px;
+	background: rgba(12, 35, 64, 0.36);
 	animation: ge-fade var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
 }
 
@@ -4576,13 +4584,25 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 }
 
 .ge-product-modal-card {
-	max-width: 960px;
+	max-width: 840px;
 	width: 100%;
+	max-height: min(88dvh, 800px);
+}
+
+#ge-product-modal-content {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: 100%;
+	overflow: hidden;
 }
 
 .ge-prod-modal-head {
+	flex-shrink: 0;
 	align-items: flex-start;
 	gap: 16px;
+	padding: 18px 20px 14px 24px;
 }
 
 .ge-prod-modal-head-text {
@@ -4592,48 +4612,46 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	min-width: 0;
 }
 
-.ge-prod-modal-breadcrumbs {
+.ge-prod-modal-meta {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px;
-}
-
-.ge-prod-modal-bc-sep {
-	color: var(--md-sys-color-on-surface-variant);
-	font-weight: 600;
+	gap: 8px;
 }
 
 .ge-prod-modal-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
 	display: flex;
 	flex-direction: column;
-	gap: 24px;
-	padding: 20px 24px 28px;
+	gap: 18px;
+	padding: 20px 24px 24px;
 }
 
 .ge-prod-modal-hero {
 	display: grid;
-	grid-template-columns: minmax(260px, 0.9fr) minmax(320px, 1.1fr);
-	gap: 24px;
-	align-items: start;
+	grid-template-columns: minmax(200px, 0.78fr) minmax(0, 1.22fr);
+	gap: 20px;
+	align-items: stretch;
 }
 
 .ge-prod-modal-visual {
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
 }
 
 .ge-prod-modal-img-card {
 	position: relative;
-	height: 240px;
-	border-radius: 16px;
+	height: 200px;
+	border-radius: 14px;
 	background: #ffffff;
 	border: 1px solid rgba(12, 35, 64, 0.08);
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: 20px;
+	padding: 16px;
 	overflow: hidden;
 }
 
@@ -4643,39 +4661,54 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	object-fit: contain;
 }
 
-.ge-prod-modal-stock {
-	position: absolute;
-	top: 12px;
-	right: 12px;
-	background: rgba(255, 255, 255, 0.92);
-	padding: 4px 10px;
-	border-radius: 999px;
-	border: 1px solid rgba(12, 35, 64, 0.08);
+.ge-prod-modal-img-empty {
+	font-size: 44px;
+	color: #94a3b8;
 }
 
-.ge-prod-modal-best-box {
+.ge-prod-modal-offer-panel {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	padding: 16px;
-	border-radius: 16px;
-	background: var(--md-sys-color-surface-container-low, #f4f7f9);
-	border: 1px solid rgba(15, 118, 110, 0.18);
+	gap: 8px;
+	min-width: 0;
 }
 
-.ge-prod-modal-best-meta {
+.ge-prod-modal-single-offer {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	justify-content: space-between;
+	gap: 14px;
+	flex: 1 1 auto;
+	padding: 18px;
+	border-radius: 14px;
+	background: #f8fafc;
+	border: 1px solid rgba(12, 35, 64, 0.1);
 }
 
-.ge-prod-modal-best-label {
-	font: var(--md-sys-typescale-body-small);
-	color: var(--md-sys-color-on-surface-variant);
+.ge-prod-modal-offer-top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
 }
 
-.ge-prod-modal-best-label strong {
-	color: var(--md-sys-color-on-surface);
+.ge-prod-modal-offer-shop {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	color: #334155;
+}
+
+.ge-prod-modal-offer-shop strong {
+	color: #0C2340;
+	font-weight: 700;
+}
+
+.ge-prod-modal-single-offer .ge-m3-price-current {
+	font-size: 28px;
+	line-height: 1.15;
 }
 
 .ge-prod-modal-primary-cta {
@@ -4685,13 +4718,14 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	font-weight: 700;
 }
 
-.ge-prod-modal-stores {
+.ge-prod-modal-multi-offers {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+	flex: 1 1 auto;
 	background: #ffffff;
-	border: 1px solid rgba(12, 35, 64, 0.08);
-	border-radius: 16px;
+	border: 1px solid rgba(12, 35, 64, 0.1);
+	border-radius: 14px;
 	padding: 16px;
 }
 
@@ -4702,10 +4736,25 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	gap: 12px;
 }
 
+.ge-prod-modal-multi-price {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.ge-prod-modal-multi-from {
+	font-size: 22px;
+	font-weight: 800;
+	color: #0C2340;
+	font-variant-numeric: tabular-nums;
+}
+
 .ge-prod-modal-section-title {
 	margin: 0;
 	font: var(--md-sys-typescale-title-medium);
-	font-weight: 600;
+	font-size: 15px;
+	font-weight: 700;
 	color: #0C2340;
 	display: inline-flex;
 	align-items: center;
@@ -4713,7 +4762,7 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 }
 
 .ge-prod-modal-section-title .material-symbols-outlined {
-	font-size: 20px;
+	font-size: 19px;
 	color: var(--md-sys-color-primary);
 }
 
@@ -4724,33 +4773,293 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 }
 
 .ge-prod-modal-store-rows {
-	max-height: 290px;
+	max-height: 230px;
 	overflow-y: auto;
 }
 
-.ge-prod-modal-details {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 20px;
-	align-items: start;
+.ge-prod-modal-affiliate-note {
+	margin: 0;
+	padding: 0 2px;
+	font-size: 11.5px;
+	line-height: 1.4;
+	color: #64748b;
 }
 
-.ge-prod-modal-specs-card,
-.ge-prod-modal-notes-card {
+.ge-prod-modal-card {
 	background: #ffffff;
 	border: 1px solid rgba(12, 35, 64, 0.08);
-	border-radius: 16px;
+	border-radius: 14px;
 	padding: 16px 18px;
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
 }
 
-.ge-prod-modal-spec-list {
+/* Faglig poengvurdering (fysio-product-score) */
+.ge-prod-modal-score-card {
+	gap: 14px;
+}
+
+.ge-prod-modal-score-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.ge-prod-modal-score-award {
+	display: inline-flex;
+	align-items: center;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: #dcf5e8;
+	color: #005236;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.ge-prod-modal-score-layout {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 18px;
+	align-items: start;
+}
+
+.ge-prod-modal-score-badge {
+	min-width: 84px;
+	padding: 12px 14px;
+	border-radius: 12px;
+	background: #0C2340;
+	color: #ffffff;
+	text-align: center;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.ge-prod-modal-score-num {
+	font-size: 26px;
+	line-height: 1;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+}
+
+.ge-prod-modal-score-label {
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	opacity: 0.85;
+}
+
+.ge-prod-modal-criteria-list {
 	margin: 0;
 	display: grid;
 	grid-template-columns: 1fr;
-	gap: 0;
+	gap: 10px;
+}
+
+.ge-prod-modal-criterion {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	row-gap: 4px;
+	column-gap: 10px;
+	align-items: baseline;
+}
+
+.ge-prod-modal-criterion-term {
+	min-width: 0;
+	font-size: 12.5px;
+	font-weight: 600;
+	color: #0C2340;
+	line-height: 1.3;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 5px;
+}
+
+.ge-prod-modal-criterion-weight {
+	font-weight: 500;
+	font-size: 11.5px;
+	color: #64748b;
+	white-space: nowrap;
+}
+
+.ge-prod-modal-criterion-score {
+	margin: 0;
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #0C2340;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.ge-prod-modal-criterion-score span {
+	font-weight: 500;
+	color: #64748b;
+}
+
+.ge-prod-modal-criterion-meter {
+	margin: 0;
+	grid-column: 1 / -1;
+}
+
+.ge-prod-modal-meter {
+	height: 6px;
+	border-radius: 999px;
+	background: #e2e8f0;
+	overflow: hidden;
+}
+
+.ge-prod-modal-meter-fill {
+	display: block;
+	height: 100%;
+	border-radius: 999px;
+	background: #0C2340;
+}
+
+.ge-prod-modal-verdict {
+	margin: 0;
+	padding-top: 10px;
+	border-top: 1px solid rgba(12, 35, 64, 0.07);
+	font-size: 13.5px;
+	line-height: 1.5;
+	color: #334155;
+}
+
+.ge-prod-modal-proscons {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 14px;
+	padding-top: 10px;
+	border-top: 1px solid rgba(12, 35, 64, 0.07);
+}
+
+.ge-prod-modal-pc-col h4 {
+	margin: 0 0 6px;
+	font-size: 11.5px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: #475569;
+}
+
+.ge-prod-modal-pc-col ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 13px;
+	line-height: 1.4;
+	color: #1e293b;
+}
+
+.ge-prod-modal-pc-col li {
+	position: relative;
+	padding-left: 16px;
+}
+
+.ge-prod-modal-pc-col.is-pros li::before {
+	content: "✓";
+	position: absolute;
+	left: 0;
+	color: #00A86B;
+	font-weight: 800;
+}
+
+.ge-prod-modal-pc-col.is-cons li::before {
+	content: "–";
+	position: absolute;
+	left: 2px;
+	color: #b45309;
+	font-weight: 800;
+}
+
+/* Artikkelomtale-lenker */
+.ge-prod-modal-articles-card {
+	gap: 10px;
+}
+
+.ge-prod-modal-article-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.ge-price-comp-wrapper .ge-prod-modal-article-link {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 11px 14px;
+	border-radius: 10px;
+	background: #f8fafc;
+	border: 1px solid rgba(12, 35, 64, 0.08);
+	text-decoration: none;
+	color: #0C2340;
+	transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.ge-price-comp-wrapper .ge-prod-modal-article-link:hover {
+	background: #f1f5f9;
+	border-color: rgba(12, 35, 64, 0.22);
+}
+
+.ge-prod-modal-article-main {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.ge-prod-modal-article-tag {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #eaf0f6;
+	color: #0C2340;
+	font-size: 11px;
+	font-weight: 700;
+	flex-shrink: 0;
+}
+
+.ge-prod-modal-article-badge {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #dcf5e8;
+	color: #005236;
+	font-size: 11px;
+	font-weight: 700;
+	flex-shrink: 0;
+}
+
+.ge-prod-modal-article-title {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: #0C2340;
+}
+
+.ge-prod-modal-article-cta {
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #0C2340;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+/* Tekniske spesifikasjoner */
+.ge-prod-modal-spec-list {
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: 24px;
+	row-gap: 0;
 }
 
 .ge-prod-modal-spec-item {
@@ -4760,11 +5069,6 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	gap: 12px;
 	padding: 8px 0;
 	border-bottom: 1px solid rgba(12, 35, 64, 0.06);
-}
-
-.ge-prod-modal-spec-item:last-child {
-	border-bottom: 0;
-	padding-bottom: 0;
 }
 
 .ge-prod-modal-spec-item dt {
@@ -4781,102 +5085,78 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	text-align: right;
 }
 
-.ge-prod-modal-related {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding-top: 4px;
-}
-
-.ge-prod-modal-related-grid {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 12px;
-}
-
-.ge-prod-modal-rel-card {
-	display: flex;
-	flex-direction: column;
-	justify-content: space-between;
-	gap: 10px;
-	padding: 12px;
-	border-radius: 14px;
-	background: #ffffff;
-	border: 1px solid rgba(12, 35, 64, 0.08);
-}
-
-.ge-price-comp-wrapper .ge-prod-modal-rel-main {
-	appearance: none;
-	border: 0;
-	background: transparent;
-	padding: 0;
+/* Reell klinisk merknad */
+.ge-prod-modal-caution .ge-m3-antifit-box ul {
 	margin: 0;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	text-align: left;
-	cursor: pointer;
-	width: 100%;
+	padding-left: 18px;
 }
 
-.ge-prod-modal-rel-thumb {
-	width: 48px;
-	height: 48px;
-	border-radius: 10px;
+/* Diskret lenke til Utstyrsvelger */
+.ge-prod-modal-picker-link {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	padding: 12px 16px;
+	border-radius: 12px;
 	background: #f8fafc;
-	border: 1px solid rgba(12, 35, 64, 0.06);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	flex-shrink: 0;
-	overflow: hidden;
+	border: 1px solid rgba(12, 35, 64, 0.08);
+	font-size: 13px;
 }
 
-.ge-prod-modal-rel-thumb img {
-	width: 100%;
-	height: 100%;
-	object-fit: contain;
+.ge-prod-modal-picker-text {
+	color: #475569;
 }
 
-.ge-prod-modal-rel-info {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-}
-
-.ge-prod-modal-rel-title {
-	font: var(--md-sys-typescale-body-medium);
-	font-weight: 600;
-	color: #0C2340;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.ge-prod-modal-rel-price {
-	font: var(--md-sys-typescale-label-medium);
+.ge-price-comp-wrapper .ge-prod-modal-picker-cta {
 	font-weight: 700;
-	color: var(--md-sys-color-primary);
+	color: #0C2340;
+	text-decoration: none;
 }
 
-.ge-prod-modal-rel-cmp {
-	width: 100%;
-	justify-content: center;
-	min-height: 34px;
-	font-size: 12px;
+.ge-price-comp-wrapper .ge-prod-modal-picker-cta:hover {
+	text-decoration: underline;
+	text-underline-offset: 3px;
 }
 
-@media (max-width: 760px) {
-	.ge-prod-modal-body {
-		padding: 16px;
-	}
+@media (max-width: 720px) {
 	.ge-prod-modal-hero,
-	.ge-prod-modal-details,
-	.ge-prod-modal-related-grid {
+	.ge-prod-modal-score-layout,
+	.ge-prod-modal-proscons,
+	.ge-prod-modal-spec-list {
 		grid-template-columns: 1fr;
 	}
 	.ge-prod-modal-img-card {
-		height: 190px;
+		height: 170px;
+	}
+}
+
+@media (max-width: 599px) {
+	.ge-product-modal-card {
+		max-height: 100dvh;
+		height: 100%;
+		border-radius: 0;
+	}
+	.ge-m3-modal-head.ge-prod-modal-head {
+		flex-direction: row;
+		flex-wrap: nowrap;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 14px 16px 12px;
+	}
+	.ge-prod-modal-head .ge-m3-modal-actions {
+		width: auto;
+		justify-content: flex-end;
+		flex-shrink: 0;
+	}
+	.ge-prod-modal-body {
+		padding: 16px;
+	}
+	.ge-price-comp-wrapper .ge-prod-modal-article-link {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 6px;
 	}
 }
 

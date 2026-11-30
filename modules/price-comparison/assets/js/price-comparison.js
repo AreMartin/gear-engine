@@ -293,6 +293,7 @@
 
 	var DEFAULT_SEARCH_INDEX = {
 		priserUrl: '/priser/',
+		hubUrl: '/utstyrsvelgere/',
 		programsUrl: '/treningsprogram/',
 		tools: [
 			{ type: 'tool', title: 'Digital fysio (AI-chat)', subtitle: 'Spør fysio-assistenten om plager, øvelser og utstyr', keywords: 'chat ai fysioterapeut spørsmål råd veiledning smerter', icon: 'forum', url: '/digital-fysio/' },
@@ -504,6 +505,15 @@
 		}
 
 		function buildProductUrl(prod) {
+			if (opts.isStandalone) {
+				try {
+					var curUrl = new URL(window.location.href);
+					curUrl.searchParams.set('open', String(prod.id));
+					return curUrl.toString();
+				} catch (e) {
+					return '?open=' + encodeURIComponent(prod.id);
+				}
+			}
 			var dept = prod.department || inferDepartment(prod);
 			var sep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
 			return priserUrl + sep + 'dept=' + encodeURIComponent(dept) + '&q=' + encodeURIComponent(prod.name) + '&open=' + encodeURIComponent(prod.id);
@@ -659,7 +669,7 @@
 						'</span>' +
 						'<span class="ge-m3-suggest-price">' +
 							'<strong>' + formatPrice(p.currentPrice) + '</strong>' +
-							'<span>Se priser</span>' +
+							'<span>Se detaljer</span>' +
 						'</span>' +
 					'</a>';
 				}).join('');
@@ -772,13 +782,13 @@
 			return String(product.department).toLowerCase();
 		}
 		var text = (((product && product.category) || '') + ' ' + ((product && product.name) || '')).toLowerCase();
-		if (/tredem[øo]lle|romaskin|sykkel|spinningsykkel|ellipse|ski/i.test(text)) {
+		if (/tredem[øo]lle|romaskin|sykkel|spinningsykkel|ellipse|\bski(?:erg|maskin|trainer)?\b/i.test(text)) {
 			return 'kondisjon';
 		}
 		if (/manual|dumbbell|vektstang|barbell|kettlebell|rack|stativ|vektplate|benk/i.test(text)) {
 			return 'styrke';
 		}
-		if (/knest[øo]tte|ankelst[øo]tte|ryggbelte|st[øo]tte|strikk|powerband|rehab/i.test(text)) {
+		if (/knest[øo]tte|ankelst[øo]tte|ryggbelte|st[øo]tte|skinne|ortose|bandasje|tommel|h[åa]ndledd|albue|stokk|krykke|balanse|pedaltrener|strikk|powerband|rehab/i.test(text)) {
 			return 'rehabilitering';
 		}
 		if (/massasje|theragun|foam|tens|restitusjon/i.test(text)) {
@@ -903,12 +913,6 @@
 			return p.specs;
 		}
 
-		// 7. Generell
-		if (Object.keys(p.specs).length === 0) {
-			p.specs['Kategori'] = p.category || 'Treningsutstyr';
-			p.specs['Merke'] = p.brand || 'Kvalitetsutstyr';
-			p.specs['Garanti'] = 'Norsk forbrukergaranti';
-		}
 		return p.specs;
 	}
 
@@ -1014,10 +1018,6 @@
 		// 9. TENS
 		if (cat.indexOf('tens') !== -1) {
 			notes.push('Må ikke brukes ved pacemaker, metallimplantater i behandlingsområdet eller graviditet.');
-		}
-
-		if (notes.length === 0) {
-			notes.push('Ingen spesielle forbehold registrert for standard bruk.');
 		}
 
 		return notes;
@@ -1342,27 +1342,8 @@
 		'</div>';
 	}
 
-	function initPriceComparison() {
-		var root = document.getElementById('fysionett-prissok-root');
-		if (!root) return;
-
-		root.classList.add('ge-m3-comp-wrapper');
-
-		// 1. Parse feed data
-		var rawData = root.getAttribute('data-feed');
-		var products = fallbackData;
-		if (rawData) {
-			try {
-				var parsed = JSON.parse(decodeURIComponent(rawData));
-				if (Array.isArray(parsed) && parsed.length > 0) {
-					products = parsed;
-				}
-			} catch (e) {
-				console.error('[Gear Engine] Feil ved parsing av feed:', e);
-			}
-		}
-
-		// Ensure every product has a normalized stores array and specs
+	function normalizeFeedProducts(products) {
+		if (!Array.isArray(products)) return [];
 		products.forEach(function (p) {
 			if (!p.department) {
 				p.department = inferDepartment(p);
@@ -1390,6 +1371,490 @@
 				];
 			}
 		});
+		return products;
+	}
+
+	function findFysioScoreRecord(p) {
+		if (!p || !window.FysioProductScores) return null;
+		var api = window.FysioProductScores;
+		var recs = Array.isArray(api.records) ? api.records : [];
+		var i, r;
+
+		if (p.id && Number(p.id) > 0) {
+			for (i = 0; i < recs.length; i++) {
+				r = recs[i];
+				if (r && Number(r.gearPostId) > 0 && Number(r.gearPostId) === Number(p.id)) {
+					return r;
+				}
+			}
+		}
+
+		if (p.ean && String(p.ean).trim() !== '') {
+			var targetEan = String(p.ean).trim();
+			for (i = 0; i < recs.length; i++) {
+				r = recs[i];
+				if (r && r.ean && String(r.ean).trim() === targetEan) {
+					return r;
+				}
+			}
+		}
+
+		if (typeof api.get === 'function') {
+			return api.get(p.id, p.name);
+		}
+		return null;
+	}
+
+	function extractScoreArticles(scoreRec) {
+		if (!scoreRec) return [];
+		var list = [];
+		var seen = {};
+		if (Array.isArray(scoreRec.articles) && scoreRec.articles.length > 0) {
+			scoreRec.articles.forEach(function (art) {
+				if (!art || !art.url || seen[art.url]) return;
+				seen[art.url] = true;
+				list.push({
+					title: art.title || 'Les omtalen på Fysionett',
+					url: art.url,
+					hasScore: !!art.hasScore,
+					badge: art.badge || ''
+				});
+			});
+			return list;
+		}
+		if (scoreRec.reviewUrl) {
+			list.push({
+				title: scoreRec.reviewTitle || 'Les omtalen på Fysionett',
+				url: scoreRec.reviewUrl,
+				hasScore: !!scoreRec.hasScore,
+				badge: scoreRec.badge || ''
+			});
+		}
+		return list;
+	}
+
+	function matchGearPickerForProduct(p, hubUrl) {
+		if (!p) return null;
+		var text = ((p.category || '') + ' ' + (p.name || '')).toLowerCase();
+		var rules = [
+			{ slug: 'treadmill', label: 'Utstyrsvelger for tredemølle', re: /tredem[øo]lle|treadmill|g[åa]m[øo]lle/i },
+			{ slug: 'romaskin', label: 'Utstyrsvelger for romaskin', re: /romaskin|rowerg|rowing/i },
+			{ slug: 'ergometersykkel', label: 'Utstyrsvelger for ergometersykkel', re: /ergometersykkel|treningssykkel|spinningsykkel|trimsykkel/i },
+			{ slug: 'ellipsetrener', label: 'Utstyrsvelger for ellipsetrener', re: /ellipse|crosstrainer/i },
+			{ slug: 'pedaltrener', label: 'Utstyrsvelger for pedaltrener', re: /pedaltrener/i },
+			{ slug: 'knestotte', label: 'Utstyrsvelger for knestøtte', re: /knest[øo]tte|kneortose|knebind|genutrain|patella/i },
+			{ slug: 'balanse', label: 'Utstyrsvelger for balanseutstyr', re: /balansepute|balansebrett|bosu|balanse/i },
+			{ slug: 'manualer', label: 'Utstyrsvelger for manualer', re: /manual|h[åa]ndvekt|dumbbell/i },
+			{ slug: 'multigym', label: 'Utstyrsvelger for multigym', re: /multigym|kabelmaskin|trekkapparat/i },
+			{ slug: 'kneboystativ', label: 'Utstyrsvelger for knebøystativ', re: /kneb[øo]ystativ|squat\s*rack|power\s*rack|half\s*rack/i },
+			{ slug: 'treningsbenk', label: 'Utstyrsvelger for treningsbenk', re: /treningsbenk|vektbenk|skr[åa]benk|benkpress/i },
+			{ slug: 'rehab-guide', label: 'Utstyrsvelger for rehab og støtte', re: /ankelst[øo]tte|ankelskinne|tommelskinne|h[åa]ndledd|ryggbelte|ortose|treningsstrikk|powerband|massasjeball|foam\s*roller|tens/i }
+		];
+		var base = hubUrl || '/utstyrsvelgere/';
+		var sep = base.indexOf('?') !== -1 ? '&' : '?';
+		for (var i = 0; i < rules.length; i++) {
+			if (rules[i].re.test(text)) {
+				return {
+					slug: rules[i].slug,
+					label: rules[i].label,
+					url: base + sep + 'type=' + encodeURIComponent(rules[i].slug)
+				};
+			}
+		}
+		return null;
+	}
+
+	function resolveCleanModalBrand(p, shopName) {
+		var b = String((p && p.brand) || '').trim();
+		if (!b) return '';
+		var lower = b.toLowerCase();
+		if (lower === 'merke' || lower === 'ukjent' || lower === 'utstyr' || lower === 'kvalitetsutstyr' || lower === 'nettbutikk') {
+			return '';
+		}
+		var cleanShop = cleanShopName(shopName || (p && p.shop) || '').toLowerCase();
+		if (cleanShop && lower === cleanShop) {
+			return '';
+		}
+		return b;
+	}
+
+	function ensureProductModalElements() {
+		var modal = document.getElementById('ge-product-modal');
+		var content = document.getElementById('ge-product-modal-content');
+		if (modal && content) {
+			return { modal: modal, content: content, isStandaloneHost: !!modal.closest('.ge-standalone-modal-host') };
+		}
+
+		var host = document.createElement('div');
+		host.className = 'ge-price-comp-wrapper ge-standalone-modal-host';
+		host.innerHTML =
+			'<div id="ge-product-modal" class="ge-m3-modal-scrim ge-product-modal-scrim" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="ge-product-modal-title">' +
+				'<div class="ge-m3-modal-card ge-product-modal-card">' +
+					'<div id="ge-product-modal-content"></div>' +
+				'</div>' +
+			'</div>';
+		document.body.appendChild(host);
+		return {
+			modal: document.getElementById('ge-product-modal'),
+			content: document.getElementById('ge-product-modal-content'),
+			isStandaloneHost: true
+		};
+	}
+
+	function renderProductDetailModalView(productId, ctx) {
+		ctx = ctx || {};
+		var modal = ctx.modal || document.getElementById('ge-product-modal');
+		var modalContent = ctx.modalContent || document.getElementById('ge-product-modal-content');
+		var products = ctx.products || [];
+		if (!modal || !modalContent) return false;
+
+		var p = products.filter(function (item) {
+			return Number(item.id) === Number(productId);
+		})[0];
+		if (!p) return false;
+
+		var stores = (p.stores && p.stores.length > 0) ? p.stores : [
+			{ shop: cleanShopName(p.shop) || 'Nettbutikk', price: p.currentPrice, inStock: p.inStock !== false, isBest: true, url: p.url || '#' }
+		];
+		var normalizedStores = stores.map(function (st) {
+			return {
+				shop: cleanShopName(st.shop) || 'Nettbutikk',
+				price: Number(st.price || p.currentPrice || 0),
+				inStock: st.inStock !== false,
+				isBest: !!st.isBest,
+				url: st.url || p.url || '#'
+			};
+		});
+		var bestStore = normalizedStores[0];
+		var lowestPrice = Number(p.currentPrice || bestStore.price || 0);
+		var maxPrice = Number(normalizedStores[normalizedStores.length - 1].price || lowestPrice);
+		var hasDisc = p.discount && p.discount > 0;
+		var save = (p.originalPrice && p.originalPrice > lowestPrice) ? (p.originalPrice - lowestPrice) : 0;
+		var safeImg = p.image && p.image.length > 5 ? p.image : '';
+		var hasCompare = !!ctx.hasCompare;
+		var isChecked = hasCompare && Array.isArray(ctx.selectedForCompare) && ctx.selectedForCompare.indexOf(p.id) !== -1;
+
+		var scoreRec = findFysioScoreRecord(p);
+		var articles = extractScoreArticles(scoreRec);
+		var hubUrl = (ctx.searchIndex && ctx.searchIndex.hubUrl) ? ctx.searchIndex.hubUrl : '/utstyrsvelgere/';
+		var pickerMatch = matchGearPickerForProduct(p, hubUrl);
+
+		var cleanBrand = resolveCleanModalBrand(p, bestStore.shop);
+		var cleanCat = (p.category && String(p.category).trim() !== '' && String(p.category).toLowerCase() !== 'annet')
+			? String(p.category).trim()
+			: '';
+
+		// Build authentic technical specification rows (prefer curated specs from fysio-product-score).
+		var specEntries = [];
+		if (scoreRec && Array.isArray(scoreRec.specs) && scoreRec.specs.length > 0) {
+			scoreRec.specs.forEach(function (s) {
+				if (s && s.label && s.value) {
+					specEntries.push({ key: String(s.label), val: String(s.value) });
+				}
+			});
+		} else if (p.specs && typeof p.specs === 'object') {
+			Object.keys(p.specs).forEach(function (k) {
+				var v = String(p.specs[k] || '').trim();
+				if (!v) return;
+				if (k === 'Kvalitet' && v === 'Testet og godkjent') return;
+				if (k === 'Garanti' && v === 'Norsk forbrukergaranti') return;
+				specEntries.push({ key: k, val: v });
+			});
+			var onlyMeta = specEntries.length > 0 && specEntries.every(function (e) {
+				return e.key === 'Kategori' || e.key === 'Merke';
+			});
+			if (onlyMeta) specEntries = [];
+		}
+
+		// Mark as enhanced so the legacy inline MutationObserver in fysio-product-score never overwrites this modal.
+		modalContent.setAttribute('data-product-id', String(p.id));
+		modalContent.setAttribute('data-product-ean', String(p.ean || ''));
+		modalContent.setAttribute('data-fps-enhanced', '1');
+
+		var metaParts = [];
+		if (cleanCat) {
+			metaParts.push('<span class="ge-m3-spec-pill sec">' + escapeHtml(cleanCat) + '</span>');
+		}
+		if (cleanBrand) {
+			metaParts.push('<span class="ge-m3-brand">' + escapeHtml(cleanBrand) + '</span>');
+		}
+		var metaHtml = metaParts.length > 0
+			? '<div class="ge-prod-modal-meta">' + metaParts.join('') + '</div>'
+			: '';
+
+		var priceMetaHtml = lowestPrice > 0
+			? '<div class="ge-m3-price-row">' +
+				'<span class="ge-m3-price-current">' + formatPrice(lowestPrice) + '</span>' +
+				(p.originalPrice && p.originalPrice > lowestPrice ? '<span class="ge-m3-price-original">' + formatPrice(p.originalPrice) + '</span>' : '') +
+				(save > 0 ? '<span class="ge-m3-savings-chip ge-savings-chip">Spar ' + formatPrice(save) + '</span>' : '') +
+			'</div>'
+			: '';
+
+		var offerPanelHtml = '';
+		if (normalizedStores.length <= 1) {
+			offerPanelHtml =
+				'<div class="ge-prod-modal-single-offer">' +
+					'<div class="ge-prod-modal-offer-top">' +
+						'<div class="ge-prod-modal-offer-shop">' +
+							renderMerchantLogoHtml(bestStore.shop) +
+							'<span>Selges hos <strong>' + escapeHtml(bestStore.shop) + '</strong></span>' +
+						'</div>' +
+						stockHtml(bestStore.inStock, 'ge-m3-stock-badge') +
+					'</div>' +
+					priceMetaHtml +
+					'<a href="' + escapeHtml(bestStore.url || '#') + '" target="_blank" rel="noopener sponsored" class="ge-prod-modal-primary-cta ge-m3-btn ge-m3-btn--filled m3-sl">' +
+						'<span>Gå til ' + escapeHtml(bestStore.shop) + '</span>' +
+						ic('ext') +
+					'</a>' +
+				'</div>';
+		} else {
+			var storesRowsHtml = normalizedStores.map(function (st) {
+				var isBest = st.price === lowestPrice;
+				var rowClass = 'ge-m3-ldrow ge-m3-ldrow-link' + (isBest ? ' is-best-deal' : '');
+				return '<a href="' + escapeHtml(st.url || '#') + '" target="_blank" rel="noopener sponsored" aria-label="Kjøp hos ' + escapeHtml(st.shop) + ' for ' + formatPrice(st.price) + (st.inStock ? ', på lager' : ', utsolgt') + '" class="' + rowClass + '">' +
+					(isBest ? '<span class="ge-m3-store-tag">Best pris</span>' : '') +
+					'<span class="ge-m3-ldrow-name">' +
+						renderMerchantLogoHtml(st.shop) +
+						escapeHtml(st.shop) +
+						'<span class="ge-m3-ldrow-dot ' + (st.inStock ? 'is-in-stock' : 'is-out-of-stock') + '" title="' + (st.inStock ? 'På lager' : 'Utsolgt') + '"></span>' +
+						'<span class="ge-m3-sr-only">' + (st.inStock ? 'På lager' : 'Utsolgt') + '</span>' +
+					'</span>' +
+					'<span class="ge-m3-ldrow-right">' +
+						'<span class="ge-m3-ldrow-price">' + formatPrice(st.price) + '</span>' +
+						'<span class="ge-m3-store-btn ge-m3-btn ge-m3-btn--filled m3-sl" aria-hidden="true">Til butikk ' + ic('ext') + '</span>' +
+					'</span>' +
+				'</a>';
+			}).join('');
+
+			offerPanelHtml =
+				'<div class="ge-prod-modal-multi-offers">' +
+					'<div class="ge-prod-modal-stores-head">' +
+						'<div>' +
+							'<div class="ge-prod-modal-multi-price">' +
+								'<span class="ge-prod-modal-multi-from">Fra ' + formatPrice(lowestPrice) + '</span>' +
+								(save > 0 ? '<span class="ge-m3-savings-chip ge-savings-chip">Spar ' + formatPrice(save) + '</span>' : '') +
+							'</div>' +
+							'<p class="ge-prod-modal-stores-sub">Tilgjengelig hos ' + normalizedStores.length + ' butikker' +
+								(maxPrice > lowestPrice ? ' (' + formatPrice(lowestPrice) + ' – ' + formatPrice(maxPrice) + ')' : '') +
+							'</p>' +
+						'</div>' +
+					'</div>' +
+					'<div class="ge-m3-ldrawer-rows ge-prod-modal-store-rows">' +
+						storesRowsHtml +
+					'</div>' +
+				'</div>';
+		}
+
+		// Editorial score card (only if evaluated with hasScore in fysio-product-score)
+		var scoreHtml = '';
+		if (scoreRec && scoreRec.hasScore) {
+			var criteriaRowsHtml = (Array.isArray(scoreRec.criteria) ? scoreRec.criteria : []).map(function (c) {
+				var pct = Math.max(0, Math.min(100, Number(c.widthPercent || 0)));
+				return '<div class="ge-prod-modal-criterion">' +
+					'<dt class="ge-prod-modal-criterion-term">' +
+						'<span>' + escapeHtml(c.label) + '</span>' +
+						'<span class="ge-prod-modal-criterion-weight">(' + Number(c.weightPercent || 0) + ' %)</span>' +
+					'</dt>' +
+					'<dd class="ge-prod-modal-criterion-score">' + escapeHtml(c.scoreFormatted) + ' <span>/ 10</span></dd>' +
+					'<dd class="ge-prod-modal-criterion-meter">' +
+						'<div class="ge-prod-modal-meter" role="meter" aria-valuemin="1" aria-valuemax="10" aria-valuenow="' + escapeHtml(String(c.scoreMachine || c.scoreFormatted || '')) + '">' +
+							'<span class="ge-prod-modal-meter-fill" style="width:' + pct + '%;"></span>' +
+						'</div>' +
+					'</dd>' +
+				'</div>';
+			}).join('');
+
+			var prosList = Array.isArray(scoreRec.pros) ? scoreRec.pros.filter(Boolean) : [];
+			var consList = Array.isArray(scoreRec.cons) ? scoreRec.cons.filter(Boolean) : [];
+			var prosConsHtml = '';
+			if (prosList.length > 0 || consList.length > 0) {
+				prosConsHtml = '<div class="ge-prod-modal-proscons">' +
+					(prosList.length > 0
+						? '<div class="ge-prod-modal-pc-col is-pros"><h4>Styrker</h4><ul>' +
+							prosList.map(function (item) { return '<li>' + escapeHtml(item) + '</li>'; }).join('') +
+						'</ul></div>'
+						: '') +
+					(consList.length > 0
+						? '<div class="ge-prod-modal-pc-col is-cons"><h4>Vær obs på</h4><ul>' +
+							consList.map(function (item) { return '<li>' + escapeHtml(item) + '</li>'; }).join('') +
+						'</ul></div>'
+						: '') +
+				'</div>';
+			}
+
+			scoreHtml =
+				'<section class="ge-prod-modal-card ge-prod-modal-score-card" aria-label="Faglig vurdering">' +
+					'<div class="ge-prod-modal-score-head">' +
+						'<h3 class="ge-prod-modal-section-title">' +
+							'<span class="material-symbols-outlined" aria-hidden="true">verified</span>' +
+							'<span>Faglig vurdering</span>' +
+						'</h3>' +
+						(scoreRec.badge ? '<span class="ge-prod-modal-score-award">' + escapeHtml(scoreRec.badge) + '</span>' : '') +
+					'</div>' +
+					'<div class="ge-prod-modal-score-layout">' +
+						'<div class="ge-prod-modal-score-badge">' +
+							'<div class="ge-prod-modal-score-num">' + escapeHtml(scoreRec.totalFormatted) + '</div>' +
+							'<div class="ge-prod-modal-score-label">' + escapeHtml(scoreRec.totalLabel || 'TOTALSCORE') + '</div>' +
+						'</div>' +
+						(criteriaRowsHtml
+							? '<dl class="ge-prod-modal-criteria-list">' + criteriaRowsHtml + '</dl>'
+							: '') +
+					'</div>' +
+					(scoreRec.verdict ? '<p class="ge-prod-modal-verdict">' + escapeHtml(scoreRec.verdict) + '</p>' : '') +
+					prosConsHtml +
+				'</section>';
+		}
+
+		// Articles where product is featured (fysio/product-score or fysio/product-card)
+		var articlesHtml = '';
+		if (articles.length > 0) {
+			articlesHtml =
+				'<section class="ge-prod-modal-card ge-prod-modal-articles-card" aria-label="Omtalt på Fysionett">' +
+					'<h3 class="ge-prod-modal-section-title">' +
+						'<span class="material-symbols-outlined" aria-hidden="true">article</span>' +
+						'<span>' + (articles.length > 1 ? 'Omtalt i artikler på Fysionett' : 'Omtalt på Fysionett') + '</span>' +
+					'</h3>' +
+					'<div class="ge-prod-modal-article-list">' +
+						articles.map(function (art) {
+							return '<a href="' + escapeHtml(art.url) + '" class="ge-prod-modal-article-link">' +
+								'<span class="ge-prod-modal-article-main">' +
+									'<span class="ge-prod-modal-article-tag">' + (art.hasScore ? 'Test' : 'Omtale') + '</span>' +
+									(art.badge ? '<span class="ge-prod-modal-article-badge">' + escapeHtml(art.badge) + '</span>' : '') +
+									'<span class="ge-prod-modal-article-title">' + escapeHtml(art.title) + '</span>' +
+								'</span>' +
+								'<span class="ge-prod-modal-article-cta">Les omtalen →</span>' +
+							'</a>';
+						}).join('') +
+					'</div>' +
+				'</section>';
+		}
+
+		// Technical specifications card (only if genuine specs exist)
+		var specsHtml = '';
+		if (specEntries.length > 0) {
+			specsHtml =
+				'<section class="ge-prod-modal-card ge-prod-modal-specs-card" aria-label="Tekniske spesifikasjoner">' +
+					'<h3 class="ge-prod-modal-section-title">' +
+						'<span class="material-symbols-outlined" aria-hidden="true">fact_check</span>' +
+						'<span>Tekniske spesifikasjoner</span>' +
+					'</h3>' +
+					'<dl class="ge-prod-modal-spec-list">' +
+						specEntries.map(function (entry) {
+							return '<div class="ge-prod-modal-spec-item">' +
+								'<dt>' + escapeHtml(entry.key) + '</dt>' +
+								'<dd>' + escapeHtml(entry.val) + '</dd>' +
+							'</div>';
+						}).join('') +
+					'</dl>' +
+				'</section>';
+		}
+
+		// Genuine clinical caution callout (only when not scored and real product-specific caution notes exist)
+		var cautionHtml = '';
+		if (!(scoreRec && scoreRec.hasScore)) {
+			var realNotes = getAntiFitNotes(p);
+			if (realNotes.length > 0) {
+				cautionHtml =
+					'<section class="ge-prod-modal-card ge-prod-modal-caution" aria-label="Vær obs på">' +
+						'<h3 class="ge-prod-modal-section-title">' +
+							'<span class="material-symbols-outlined" aria-hidden="true">health_and_safety</span>' +
+							'<span>Vær obs på</span>' +
+						'</h3>' +
+						'<div class="ge-m3-antifit-box ge-antifit-box">' +
+							'<ul>' + realNotes.map(function (note) { return '<li>' + escapeHtml(note) + '</li>'; }).join('') + '</ul>' +
+						'</div>' +
+					'</section>';
+			}
+		}
+
+		// Subtle single-line link to matching Gear Picker
+		var pickerHtml = '';
+		if (pickerMatch) {
+			pickerHtml =
+				'<div class="ge-prod-modal-picker-link">' +
+					'<span class="ge-prod-modal-picker-text">Usikker på om denne passer deg?</span>' +
+					'<a href="' + escapeHtml(pickerMatch.url) + '" class="ge-prod-modal-picker-cta">' +
+						'Åpne ' + escapeHtml(pickerMatch.label) + ' →' +
+					'</a>' +
+				'</div>';
+		}
+
+		var compareBtnHtml = hasCompare
+			? '<label class="ge-m3-diff-toggle ge-prod-modal-cmp-toggle m3-sl' + (isChecked ? ' is-active' : '') + '" title="Legg til i side-om-side sammenligning">' +
+				'<input type="checkbox" id="ge-prod-modal-cmp-chk" class="ge-m3-diff-checkbox" data-id="' + p.id + '" ' + (isChecked ? 'checked' : '') + ' />' +
+				CHIP_CHECK +
+				'<span>Sammenlign</span>' +
+			'</label>'
+			: '';
+
+		modalContent.innerHTML =
+			'<div class="ge-m3-modal-head ge-prod-modal-head">' +
+				'<div class="ge-prod-modal-head-text">' +
+					metaHtml +
+					'<h2 id="ge-product-modal-title" class="ge-m3-modal-title">' + escapeHtml(p.name) + '</h2>' +
+				'</div>' +
+				'<div class="ge-m3-modal-actions">' +
+					compareBtnHtml +
+					'<button type="button" id="ge-product-modal-close" class="ge-m3-modal-close ge-m3-icon-btn m3-sl" title="Lukk produktvisning" aria-label="Lukk produktvisning">' + ic('close') + '</button>' +
+				'</div>' +
+			'</div>' +
+			'<div class="ge-m3-modal-body ge-prod-modal-body">' +
+				'<div class="ge-prod-modal-hero">' +
+					'<div class="ge-prod-modal-visual">' +
+						'<div class="ge-prod-modal-img-card">' +
+							(hasDisc ? '<span class="ge-m3-deal-chip ge-discount-badge">-' + p.discount + ' %</span>' : '') +
+							(safeImg ? '<img src="' + escapeHtml(safeImg) + '" alt="' + escapeHtml(p.name) + '" class="ge-prod-modal-img" onerror="this.style.display=\'none\';" />' : '<span class="ge-prod-modal-img-empty material-symbols-outlined" aria-hidden="true">inventory_2</span>') +
+						'</div>' +
+					'</div>' +
+					'<div class="ge-prod-modal-offer-panel">' +
+						offerPanelHtml +
+						'<p class="ge-prod-modal-affiliate-note">Lenkene kan være annonselenker – prisen er den samme for deg.</p>' +
+					'</div>' +
+				'</div>' +
+				scoreHtml +
+				articlesHtml +
+				specsHtml +
+				cautionHtml +
+				pickerHtml +
+			'</div>';
+
+		var closeBtn = modalContent.querySelector('#ge-product-modal-close');
+		if (closeBtn && typeof ctx.onClose === 'function') {
+			closeBtn.addEventListener('click', ctx.onClose);
+		}
+
+		var modalCmpChk = modalContent.querySelector('#ge-prod-modal-cmp-chk');
+		if (modalCmpChk && typeof ctx.onToggleCompare === 'function') {
+			modalCmpChk.addEventListener('change', function () {
+				ctx.onToggleCompare(p.id, modalCmpChk);
+			});
+		}
+
+		return true;
+	}
+
+	function initPriceComparison() {
+		var root = document.getElementById('fysionett-prissok-root');
+		if (!root) return;
+
+		root.classList.add('ge-m3-comp-wrapper');
+
+		// 1. Parse feed data
+		var rawData = root.getAttribute('data-feed');
+		var products = fallbackData;
+		if (rawData) {
+			try {
+				var parsed = JSON.parse(decodeURIComponent(rawData));
+				if (Array.isArray(parsed) && parsed.length > 0) {
+					products = parsed;
+				}
+			} catch (e) {
+				console.error('[Gear Engine] Feil ved parsing av feed:', e);
+			}
+		}
+
+		// Ensure every product has a normalized stores array and specs
+		normalizeFeedProducts(products);
 
 		// 2. Initial state & URL Parameters
 		var urlParams = null;
@@ -2044,21 +2509,23 @@
 
 			// 7. Vær obs på (Anti-Fit)
 			var allAntiFitNotes = selected.map(function (p) { return getAntiFitNotes(p).join(' | '); });
+			var hasAnyRealNotes = selected.some(function (p) { return getAntiFitNotes(p).length > 0; });
 			var isAntiFitIdentical = allAntiFitNotes.every(function (n) { return n === allAntiFitNotes[0]; });
-			if (!onlyDiff || !isAntiFitIdentical) {
+			if (hasAnyRealNotes && (!onlyDiff || !isAntiFitIdentical)) {
 				h += '<tr><th class="matrix-label-col">' +
 					'<div class="ge-m3-matrix-label-with-icon">' + ic('info') + '<span>Vær obs på</span></div>' +
 				'</th>';
 				selected.forEach(function (p) {
 					var notes = getAntiFitNotes(p);
-					var hasRealNotes = notes.length > 0 && notes[0] !== 'Ingen spesielle forbehold registrert for standard bruk.';
+					var hasRealNotes = notes.length > 0;
+					var displayNotes = hasRealNotes ? notes : ['Ingen spesielle forbehold.'];
 
 					var boxClass = 'ge-m3-antifit-box ge-antifit-box' + (hasRealNotes ? '' : ' is-clean');
 					var headerHtml = hasRealNotes
 						? '<div class="ge-m3-antifit-header">' + ic('info') + ' <span>Obs</span></div>'
 						: '<div class="ge-m3-antifit-header">' + ic('check') + ' <span>Allround-modell</span></div>';
 
-					var noteHtml = notes.map(function (n) {
+					var noteHtml = displayNotes.map(function (n) {
 						var bullet = hasRealNotes ? '•' : '✓';
 						return '<div class="ge-m3-antifit-note">' +
 							'<span class="ge-m3-antifit-bullet">' + bullet + '</span>' +
@@ -2182,198 +2649,14 @@
 		}
 
 		function renderProductDetailModal(productId) {
-			if (!productModal || !productModalContent) return false;
-			var p = state.products.filter(function (item) {
-				return Number(item.id) === Number(productId);
-			})[0];
-			if (!p) return false;
-
-			var deptId = p.department || inferDepartment(p);
-			var deptObj = DEPARTMENTS.filter(function (d) { return d.id === deptId; })[0];
-			var deptName = deptObj ? deptObj.name : deptId;
-			var stores = (p.stores && p.stores.length > 0) ? p.stores : [
-				{ shop: p.shop || 'Nettbutikk', price: p.currentPrice, inStock: p.inStock !== false, isBest: true, url: p.url || '#' }
-			];
-			var lowestPrice = p.currentPrice || stores[0].price;
-			var maxPrice = stores[stores.length - 1].price;
-			var hasDisc = p.discount && p.discount > 0;
-			var save = (p.originalPrice && p.originalPrice > p.currentPrice) ? (p.originalPrice - p.currentPrice) : 0;
-			var isChecked = state.selectedForCompare.indexOf(p.id) !== -1;
-			var safeImg = p.image && p.image.length > 5 ? p.image : '';
-			var bestStore = stores[0] || { shop: p.shop || 'Nettbutikk', url: p.url || '#', price: lowestPrice, inStock: p.inStock !== false };
-
-			var specEntries = [];
-			if (p.specs && typeof p.specs === 'object') {
-				Object.keys(p.specs).forEach(function (k) {
-					if (p.specs[k]) {
-						specEntries.push({ key: k, val: p.specs[k] });
-					}
-				});
-			}
-			if (specEntries.length === 0) {
-				specEntries.push({ key: 'Kategori', val: p.category || 'Treningsutstyr' });
-				specEntries.push({ key: 'Merke', val: p.brand || 'Ukjent' });
-			}
-
-			var notes = getAntiFitNotes(p);
-
-			var related = state.products.filter(function (other) {
-				return other.id !== p.id && other.category === p.category;
-			});
-			if (related.length < 3) {
-				var deptRelated = state.products.filter(function (other) {
-					var od = other.department || inferDepartment(other);
-					return other.id !== p.id && other.category !== p.category && od === deptId;
-				});
-				related = related.concat(deptRelated);
-			}
-			related = related.slice(0, 3);
-
-			var storesRowsHtml = stores.map(function (st) {
-				var isBest = st.price === lowestPrice;
-				var rowClass = 'ge-m3-ldrow ge-m3-ldrow-link' + (isBest ? ' is-best-deal' : '');
-				return '<a href="' + escapeHtml(st.url || '#') + '" target="_blank" rel="noopener sponsored" aria-label="Kjøp hos ' + escapeHtml(st.shop) + ' for ' + formatPrice(st.price) + (st.inStock ? ', på lager' : ', utsolgt') + '" class="' + rowClass + '">' +
-					(isBest ? '<span class="ge-m3-store-tag">Best pris</span>' : '') +
-					'<span class="ge-m3-ldrow-name">' +
-						renderMerchantLogoHtml(st.shop) +
-						escapeHtml(st.shop) +
-						'<span class="ge-m3-ldrow-dot ' + (st.inStock ? 'is-in-stock' : 'is-out-of-stock') + '" title="' + (st.inStock ? 'På lager' : 'Utsolgt') + '"></span>' +
-						'<span class="ge-m3-sr-only">' + (st.inStock ? 'På lager' : 'Utsolgt') + '</span>' +
-					'</span>' +
-					'<span class="ge-m3-ldrow-right">' +
-						'<span class="ge-m3-ldrow-price">' + formatPrice(st.price) + '</span>' +
-						'<span class="ge-m3-store-btn ge-m3-btn ge-m3-btn--filled m3-sl" aria-hidden="true">Til butikk ' + ic('ext') + '</span>' +
-					'</span>' +
-				'</a>';
-			}).join('');
-
-			var specsHtml = specEntries.map(function (entry) {
-				return '<div class="ge-prod-modal-spec-item">' +
-					'<dt>' + escapeHtml(entry.key) + '</dt>' +
-					'<dd>' + escapeHtml(entry.val) + '</dd>' +
-				'</div>';
-			}).join('');
-
-			var notesHtml = notes.map(function (note) {
-				return '<li>' + escapeHtml(note) + '</li>';
-			}).join('');
-
-			var relatedHtml = '';
-			if (related.length > 0) {
-				relatedHtml = '<section class="ge-prod-modal-related" aria-label="Lignende produkter">' +
-					'<h3 class="ge-prod-modal-section-title">Alternativer i samme kategori</h3>' +
-					'<div class="ge-prod-modal-related-grid">' +
-						related.map(function (rel) {
-							return '<div class="ge-prod-modal-rel-card">' +
-								'<button type="button" class="ge-prod-modal-rel-main m3-sl" data-detail-id="' + rel.id + '">' +
-									'<span class="ge-prod-modal-rel-thumb">' +
-										(rel.image ? '<img src="' + escapeHtml(rel.image) + '" alt="" loading="lazy" onerror="this.style.display=\'none\';" />' : '') +
-									'</span>' +
-									'<span class="ge-prod-modal-rel-info">' +
-										'<span class="ge-m3-brand">' + escapeHtml(rel.brand || 'UTSTYR') + '</span>' +
-										'<span class="ge-prod-modal-rel-title">' + escapeHtml(rel.name) + '</span>' +
-										'<span class="ge-prod-modal-rel-price">Fra ' + formatPrice(rel.currentPrice) + '</span>' +
-									'</span>' +
-								'</button>' +
-								'<button type="button" class="ge-prod-modal-rel-cmp ge-m3-btn ge-m3-btn--tonal m3-sl" data-compare-pair-id="' + rel.id + '">' +
-									'<span class="material-symbols-outlined" aria-hidden="true">compare_arrows</span>' +
-									'<span>Sammenlign med denne</span>' +
-								'</button>' +
-							'</div>';
-						}).join('') +
-					'</div>' +
-				'</section>';
-			}
-
-			productModalContent.innerHTML =
-				'<div class="ge-m3-modal-head ge-prod-modal-head">' +
-					'<div class="ge-prod-modal-head-text">' +
-						'<div class="ge-prod-modal-breadcrumbs">' +
-							'<span class="ge-m3-spec-pill sec">' + escapeHtml(deptName) + '</span>' +
-							'<span class="ge-prod-modal-bc-sep" aria-hidden="true">›</span>' +
-							'<span class="ge-m3-spec-pill sec">' + escapeHtml(p.category || 'Utstyr') + '</span>' +
-							'<span class="ge-m3-brand">' + escapeHtml(p.brand || 'UTSTYR') + '</span>' +
-						'</div>' +
-						'<h2 id="ge-product-modal-title" class="ge-m3-modal-title">' + escapeHtml(p.name) + '</h2>' +
-					'</div>' +
-					'<div class="ge-m3-modal-actions">' +
-						'<label class="ge-m3-diff-toggle ge-prod-modal-cmp-toggle m3-sl' + (isChecked ? ' is-active' : '') + '" title="Legg til i side-om-side sammenligning">' +
-							'<input type="checkbox" id="ge-prod-modal-cmp-chk" class="ge-m3-diff-checkbox" data-id="' + p.id + '" ' + (isChecked ? 'checked' : '') + ' />' +
-							CHIP_CHECK +
-							'<span>Sammenlign</span>' +
-						'</label>' +
-						'<button type="button" id="ge-product-modal-close" class="ge-m3-modal-close ge-m3-icon-btn m3-sl" title="Lukk produktvisning" aria-label="Lukk produktvisning">' + ic('close') + '</button>' +
-					'</div>' +
-				'</div>' +
-				'<div class="ge-m3-modal-body ge-prod-modal-body">' +
-					'<div class="ge-prod-modal-hero">' +
-						'<div class="ge-prod-modal-visual">' +
-							'<div class="ge-prod-modal-img-card">' +
-								(hasDisc ? '<span class="ge-m3-deal-chip ge-discount-badge">-' + p.discount + ' %</span>' : '') +
-								stockHtml(p.inStock !== false, 'ge-m3-stock-badge ge-prod-modal-stock') +
-								(safeImg ? '<img src="' + escapeHtml(safeImg) + '" alt="' + escapeHtml(p.name) + '" class="ge-prod-modal-img" onerror="this.style.display=\'none\';" />' : '') +
-							'</div>' +
-							'<div class="ge-prod-modal-best-box">' +
-								'<div class="ge-prod-modal-best-meta">' +
-									'<span class="ge-prod-modal-best-label">Laveste pris nå hos <strong>' + escapeHtml(bestStore.shop) + '</strong></span>' +
-									'<div class="ge-m3-price-row">' +
-										'<span class="ge-m3-price-current">' + formatPrice(lowestPrice) + '</span>' +
-										(p.originalPrice ? '<span class="ge-m3-price-original">' + formatPrice(p.originalPrice) + '</span>' : '') +
-										(save > 0 ? '<span class="ge-m3-savings-chip ge-savings-chip">Spar ' + formatPrice(save) + '</span>' : '') +
-									'</div>' +
-								'</div>' +
-								'<a href="' + escapeHtml(bestStore.url || '#') + '" target="_blank" rel="noopener sponsored" class="ge-prod-modal-primary-cta ge-m3-btn ge-m3-btn--filled m3-sl">' +
-									'<span>Gå til beste tilbud hos ' + escapeHtml(bestStore.shop) + '</span>' +
-									ic('ext') +
-								'</a>' +
-							'</div>' +
-						'</div>' +
-						'<div class="ge-prod-modal-stores">' +
-							'<div class="ge-prod-modal-stores-head">' +
-								'<div>' +
-									'<h3 class="ge-prod-modal-section-title">Prissammenligning (' + stores.length + (stores.length === 1 ? ' butikk' : ' butikker') + ')</h3>' +
-									(stores.length > 1 && maxPrice > lowestPrice
-										? '<p class="ge-prod-modal-stores-sub">Prisspenn fra ' + formatPrice(lowestPrice) + ' til ' + formatPrice(maxPrice) + ' (du sparer opptil ' + formatPrice(maxPrice - lowestPrice) + ')</p>'
-										: '<p class="ge-prod-modal-stores-sub">Oppdaterte priser og lagerstatus fra våre tilknyttede forhandlere</p>') +
-								'</div>' +
-							'</div>' +
-							'<div class="ge-m3-ldrawer-rows ge-prod-modal-store-rows">' +
-								storesRowsHtml +
-							'</div>' +
-						'</div>' +
-					'</div>' +
-					'<div class="ge-prod-modal-details">' +
-						'<section class="ge-prod-modal-specs-card" aria-label="Tekniske spesifikasjoner">' +
-							'<h3 class="ge-prod-modal-section-title">' +
-								'<span class="material-symbols-outlined" aria-hidden="true">fact_check</span>' +
-								'<span>Tekniske spesifikasjoner</span>' +
-							'</h3>' +
-							'<dl class="ge-prod-modal-spec-list">' +
-								specsHtml +
-							'</dl>' +
-						'</section>' +
-						'<section class="ge-prod-modal-notes-card" aria-label="Faglig vurdering">' +
-							'<h3 class="ge-prod-modal-section-title">' +
-								'<span class="material-symbols-outlined" aria-hidden="true">health_and_safety</span>' +
-								'<span>Faglig vurdering – Vær obs på</span>' +
-							'</h3>' +
-							'<div class="ge-m3-antifit-box ge-antifit-box">' +
-								'<ul>' + notesHtml + '</ul>' +
-							'</div>' +
-						'</section>' +
-					'</div>' +
-					relatedHtml +
-				'</div>';
-
-			var closeBtn = productModalContent.querySelector('#ge-product-modal-close');
-			if (closeBtn) {
-				closeBtn.addEventListener('click', closeProductModal);
-			}
-
-			var modalCmpChk = productModalContent.querySelector('#ge-prod-modal-cmp-chk');
-			if (modalCmpChk) {
-				modalCmpChk.addEventListener('change', function () {
-					var id = p.id;
+			return renderProductDetailModalView(productId, {
+				modal: productModal,
+				modalContent: productModalContent,
+				products: state.products,
+				searchIndex: searchIndex,
+				hasCompare: true,
+				selectedForCompare: state.selectedForCompare,
+				onToggleCompare: function (id, modalCmpChk) {
 					if (modalCmpChk.checked) {
 						if (state.selectedForCompare.length >= 3) {
 							alert('Du kan sammenligne maksimalt 3 produkter samtidig.');
@@ -2390,34 +2673,9 @@
 					var toggleLbl = modalCmpChk.closest('.ge-prod-modal-cmp-toggle');
 					if (toggleLbl) toggleLbl.classList.toggle('is-active', modalCmpChk.checked);
 					updateUI();
-				});
-			}
-
-			productModalContent.querySelectorAll('[data-detail-id]').forEach(function (btn) {
-				btn.addEventListener('click', function () {
-					var nextId = parseInt(btn.getAttribute('data-detail-id'), 10);
-					openProductModal(nextId);
-				});
+				},
+				onClose: closeProductModal
 			});
-
-			productModalContent.querySelectorAll('[data-compare-pair-id]').forEach(function (btn) {
-				btn.addEventListener('click', function () {
-					var otherId = parseInt(btn.getAttribute('data-compare-pair-id'), 10);
-					if (state.selectedForCompare.indexOf(p.id) === -1) {
-						if (state.selectedForCompare.length >= 3) state.selectedForCompare.shift();
-						state.selectedForCompare.push(p.id);
-					}
-					if (state.selectedForCompare.indexOf(otherId) === -1) {
-						if (state.selectedForCompare.length >= 3) state.selectedForCompare.shift();
-						state.selectedForCompare.push(otherId);
-					}
-					closeProductModal();
-					updateUI();
-					openCompareModal();
-				});
-			});
-
-			return true;
 		}
 
 		function openProductModal(productId) {
@@ -3337,16 +3595,113 @@
 		}
 	}
 
+	var standaloneModalCtrl = null;
+
+	function getStandaloneModalController(products, searchIndex) {
+		if (!standaloneModalCtrl) {
+			var els = ensureProductModalElements();
+			var syncOpenUrl = function (openId) {
+				if (!window.history || !window.history.pushState) return;
+				try {
+					var url = new URL(window.location.href);
+					if (openId) {
+						url.searchParams.set('open', String(openId));
+					} else {
+						url.searchParams.delete('open');
+					}
+					window.history.pushState({ geStandaloneOpen: openId || null }, '', url.toString());
+				} catch (e) {}
+			};
+
+			var closeFn = function (skipHistory) {
+				if (els.modal) {
+					els.modal.style.display = 'none';
+					document.body.style.overflow = '';
+				}
+				if (!skipHistory) {
+					syncOpenUrl(null);
+				}
+			};
+
+			var openFn = function (productId, prodList, idxObj, skipHistory) {
+				var list = prodList || (standaloneModalCtrl && standaloneModalCtrl.products) || [];
+				var sIdx = idxObj || (standaloneModalCtrl && standaloneModalCtrl.searchIndex) || DEFAULT_SEARCH_INDEX;
+				var ok = renderProductDetailModalView(productId, {
+					modal: els.modal,
+					modalContent: els.content,
+					products: list,
+					searchIndex: sIdx,
+					hasCompare: false,
+					onClose: function () { closeFn(false); }
+				});
+				if (!ok) return false;
+				els.modal.style.display = 'flex';
+				document.body.style.overflow = 'hidden';
+				if (!skipHistory) {
+					syncOpenUrl(Number(productId));
+				}
+				var closeBtn = els.content.querySelector('#ge-product-modal-close');
+				if (closeBtn) closeBtn.focus();
+				return true;
+			};
+
+			if (els.modal && els.modal.dataset.geStandaloneBound !== '1') {
+				els.modal.dataset.geStandaloneBound = '1';
+				els.modal.addEventListener('click', function (e) {
+					if (e.target === els.modal) closeFn(false);
+				});
+				document.addEventListener('keydown', function (e) {
+					if (e.key === 'Escape' && els.modal && els.modal.style.display !== 'none' && !window.GearEnginePriceComp) {
+						closeFn(false);
+					}
+				});
+				window.addEventListener('popstate', function (e) {
+					if (window.GearEnginePriceComp) return;
+					var urlP = null;
+					try {
+						urlP = new URLSearchParams(window.location.search);
+					} catch (err) {}
+					var openParam = (e.state && e.state.geStandaloneOpen) || (urlP && urlP.get('open') ? parseInt(urlP.get('open'), 10) : 0);
+					if (openParam) {
+						openFn(openParam, null, null, true);
+					} else if (els.modal && els.modal.style.display !== 'none') {
+						closeFn(true);
+					}
+				});
+			}
+
+			standaloneModalCtrl = {
+				products: products,
+				searchIndex: searchIndex,
+				open: openFn,
+				close: closeFn
+			};
+		} else {
+			if (Array.isArray(products) && products.length > 0 && (!standaloneModalCtrl.products || standaloneModalCtrl.products.length === 0)) {
+				standaloneModalCtrl.products = products;
+			}
+			if (searchIndex && !standaloneModalCtrl.searchIndex) {
+				standaloneModalCtrl.searchIndex = searchIndex;
+			}
+		}
+		return standaloneModalCtrl;
+	}
+
 	function initStandaloneSearchBars() {
 		var nodes = document.querySelectorAll('.ge-m3-standalone-search');
+		var hasCatalogRoot = !!document.getElementById('fysionett-prissok-root');
+		var initialStandaloneOpened = false;
+
 		Array.prototype.forEach.call(nodes, function (node) {
 			if (node.dataset.geInitialized === '1') return;
 			node.dataset.geInitialized = '1';
 
 			var placeholder = node.getAttribute('data-placeholder') || 'Søk produkter og veileder...';
-			var products = parseFeedAttr(node);
+			var products = normalizeFeedProducts(parseFeedAttr(node));
 			var searchIndex = parseSearchIndexAttr(node);
 			var priserUrl = (searchIndex && searchIndex.priserUrl) ? searchIndex.priserUrl : '/priser/';
+			var isStandalonePage = !hasCatalogRoot && !(window.GearEnginePriceComp && typeof window.GearEnginePriceComp.openModal === 'function');
+			var modalCtrl = isStandalonePage ? getStandaloneModalController(products, searchIndex) : null;
 
 			var searchBox = node.querySelector('.ge-m3-search-box');
 			if (!searchBox) {
@@ -3387,6 +3742,7 @@
 				suggestEl: suggestEl,
 				products: products,
 				searchIndex: searchIndex,
+				isStandalone: isStandalonePage,
 				onInputChange: function (val) {
 					if (window.GearEnginePriceComp && typeof window.GearEnginePriceComp.setSearchQuery === 'function') {
 						window.GearEnginePriceComp.setSearchQuery(val);
@@ -3410,11 +3766,13 @@
 						if (typeof window.GearEnginePriceComp.setSearchQuery === 'function') {
 							window.GearEnginePriceComp.setSearchQuery('');
 						}
-						if (inputEl) inputEl.value = '';
+						if (searchInput) searchInput.value = '';
+						if (searchClear) searchClear.hidden = true;
 						window.GearEnginePriceComp.openModal(prod.id);
-					} else {
-						var sep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
-						window.location.href = priserUrl + sep + 'dept=' + encodeURIComponent(prod.department || inferDepartment(prod)) + '&q=' + encodeURIComponent(prod.name) + '&open=' + encodeURIComponent(prod.id);
+					} else if (modalCtrl) {
+						if (searchInput) searchInput.value = '';
+						if (searchClear) searchClear.hidden = true;
+						modalCtrl.open(prod.id, products, searchIndex, false);
 					}
 				},
 				onSearchSubmit: function (q) {
@@ -3430,6 +3788,17 @@
 					}
 				}
 			});
+
+			// Open shared ?open=<id> modal URL automatically on standalone pages
+			if (isStandalonePage && !initialStandaloneOpened && modalCtrl) {
+				try {
+					var openParam = new URLSearchParams(window.location.search).get('open');
+					var openId = openParam ? parseInt(openParam, 10) : 0;
+					if (openId > 0 && modalCtrl.open(openId, products, searchIndex, true)) {
+						initialStandaloneOpened = true;
+					}
+				} catch (e) {}
+			}
 		});
 	}
 
