@@ -351,9 +351,13 @@
 				stage.querySelectorAll('[data-action="single"]').forEach(function (btn) {
 					btn.classList.remove('is-active');
 					btn.setAttribute('aria-pressed', 'false');
+					var c = btn.querySelector('.ctl');
+					if (c) { c.innerHTML = ''; }
 				});
 				targetEl.classList.add('is-active');
 				targetEl.setAttribute('aria-pressed', 'true');
+				var ctl = targetEl.querySelector('.ctl');
+				if (ctl) { ctl.innerHTML = icon('Check', 14); }
 			}
 		}
 
@@ -566,10 +570,8 @@
 		var html = '';
 		var n = this.visibleSteps.length;
 
-		if (phase === 'step') {
-			html += this.renderProgress();
-		}
 		html += '<div class="get-stage get-anim-' + esc(this.direction) + '" data-phase="' + phase + '" tabindex="-1">';
+		if (phase === 'step') { html += this.renderProgress(); }
 		if (phase === 'welcome') { html += this.renderWelcome(); }
 		else if (phase === 'step') { html += this.renderStep(this.visibleSteps[this.stepIndex - 1]); }
 		else if (phase === 'analyzing') { html += this.renderAnalyzing(); }
@@ -713,6 +715,9 @@
 					'<button type="button" class="btn text btn-back sl" data-action="back" title="' + esc(backLabel) + '">' +
 					icon('ChevronLeft', 18) + ' <span>' + esc(backLabel) + '</span>' +
 					'</button>' +
+					(hasAnswer
+						? '<button type="button" class="btn text btn-next-inline sl" data-action="next"><span>' + (isLast ? 'Fullfør vurdering' : 'Neste') + '</span> ' + icon('ChevronRight', 18) + '</button>'
+						: '') +
 					'</div>';
 			}
 		} else {
