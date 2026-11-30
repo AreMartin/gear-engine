@@ -838,38 +838,6 @@
 		// Action plan
 		html += this.renderPlan(res);
 
-		// Training program (protocol CTA box: always rendered for non-critical results)
-		if (!isHigh) {
-			var program = res.trainingProgram || {};
-			var programUrl = safeUrl(program.url);
-			if (!programUrl) {
-				var pageUrl = safeUrl(this.config.programPageUrl) || '/treningsprogram/';
-				programUrl = pageUrl + (pageUrl.indexOf('?') === -1 ? '?' : '&') + 'region=' + encodeURIComponent(this.region) + '&dx=' + encodeURIComponent(res.id || '');
-			}
-			var programTitle = program.title || 'Åpne treningsprogram';
-			var programDesc = program.description || 'Et kvalitetssikret treningsprogram som bygger direkte på denne vurderingen.';
-
-			html += '<div class="get-noprint" style="margin-top:16px;background:#FFFFFF;box-shadow:0 2px 10px rgba(12,35,64,0.04);border-radius:24px;padding:24px 28px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">' +
-				'<div style="flex:1;min-width:240px">' +
-				'<span class="pill tert" style="font-weight:600;gap:6px;margin-bottom:10px">' +
-				'<span style="width:6px;height:6px;border-radius:50%;background:var(--ge-green-800,#005236);display:inline-block"></span>' +
-				'Anbefalt treningsprogram' +
-				'</span>' +
-				'<h3 class="headline-s" style="margin:0 0 4px;font-size:20px;color:var(--md-sys-color-primary,#0C2340)">Klar for skånsomme øvelser?</h3>' +
-				'<p class="body-m" style="color:var(--md-sys-color-on-surface-variant,#475467);line-height:1.5;margin:0">' +
-				esc(programDesc) +
-				'</p></div>' +
-				'<a class="btn filled primary sl" style="height:46px;font-size:14.5px;font-weight:600;padding:0 22px;text-decoration:none;flex-shrink:0" href="' + esc(programUrl) + '"' + (/^https?:\/\//i.test(programUrl) ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' +
-				esc(programTitle) + ' ' + icon('ChevronRight', 18) +
-				'</a>' +
-				'</div>';
-		}
-
-		// Ethical aids & conditioning gear bridge (strictly non-critical only: 0 sales pressure on red flags)
-		if (!isHigh && flagCount === 0) {
-			html += this.renderAids(res);
-		}
-
 		// Secondary utility row: Helsepersonell (clinical note toggle)
 		html += '<div class="get-noprint" style="margin-top:18px;display:flex;justify-content:center">' +
 			'<button type="button" class="btn outlined sl" data-action="toggle-note" aria-expanded="false" aria-controls="get-note-' + esc(this.region) + '" style="height:42px;font-size:13.5px;background:#FFFFFF">' +
@@ -879,6 +847,35 @@
 
 		// Clinical note (initially hidden, expands on click)
 		html += this.renderNote(res);
+
+		// Training program (only shown when a matching program actually exists)
+		if (!isHigh && res.trainingProgram && res.trainingProgram.url) {
+			var program = res.trainingProgram;
+			var programUrl = safeUrl(program.url);
+			if (programUrl) {
+				var programTitle = program.title || 'Åpne treningsprogram';
+				var programDesc = program.description || 'Øvelser og progresjon tilpasset denne plagen.';
+
+				html += '<div class="get-noprint" style="margin-top:16px;background:#FFFFFF;box-shadow:0 2px 10px rgba(12,35,64,0.04);border-radius:20px;padding:20px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">' +
+					'<div style="flex:1;min-width:220px">' +
+					'<span class="pill tert" style="font-weight:600;gap:6px;margin-bottom:8px">' +
+					'<span style="width:6px;height:6px;border-radius:50%;background:var(--ge-green-800,#005236);display:inline-block"></span>' +
+					'Treningsprogram' +
+					'</span>' +
+					'<p class="body-m" style="color:var(--md-sys-color-on-surface-variant,#475467);line-height:1.5;margin:0">' +
+					esc(programDesc) +
+					'</p></div>' +
+					'<a class="btn filled primary sl" style="height:42px;font-size:14px;font-weight:600;padding:0 20px;text-decoration:none;flex-shrink:0" href="' + esc(programUrl) + '"' + (/^https?:\/\//i.test(programUrl) ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' +
+					esc(programTitle) + ' ' + icon('ChevronRight', 18) +
+					'</a>' +
+					'</div>';
+			}
+		}
+
+		// Optional discreet gear-picker link for specific diagnoses only (0 sales pressure on red flags)
+		if (!isHigh && flagCount === 0 && res.gearPicker && res.gearPicker.type) {
+			html += this.renderGearLink(res);
+		}
 
 		html += '</div>';
 		return html;
@@ -929,141 +926,22 @@
 		return html;
 	};
 
-	TriageApp.prototype.renderAids = function (res) {
-		var AIDS_MAP = {
-			kne: [
-				{
-					title: 'Minibands / Treningsstrikk',
-					desc: 'For aktivering av støttemuskulatur og setemuskler som avlaster kneleddet.',
-					free: 'Øvelsene kan utføres med kroppsvekt uten ytre motstand i starten.'
-				},
-				{
-					title: 'Balansepute / Stabilitetstrener',
-					desc: 'Stimulerer leddbånd og koordinasjon for trygg knefunksjon.',
-					free: 'Brett et stort badehåndkle i fire lag og stå på ett ben på det.'
-				},
-				{
-					title: 'Ispose / Kuldepakning',
-					desc: 'Smertelindring og hevelsesdemping etter aktivitet eller opptrening.',
-					free: 'En pose frosne erter pakket godt inn i et kjøkkenhåndkle.'
-				}
-			],
-			hofte: [
-				{
-					title: 'Minibands (lett/moderat motstand)',
-					desc: 'Styrker bekkenstabilisatorer som gluteus medius for bedre gange.',
-					free: 'Sideliggende benløft kan gjøres rolig på matten uten motstand.'
-				},
-				{
-					title: 'Balansepute',
-					desc: 'Gir dyp koordinasjon og sansing for musklene rundt hofteleddet.',
-					free: 'Stå på ett ben på en sofapute eller et brettet håndkle.'
-				},
-				{
-					title: 'Massasjeball / Triggerball',
-					desc: 'For skånsom egenmassasje av stram setemuskulatur.',
-					free: 'En vanlig tennisball rullet forsiktig mot en vegg.'
-				}
-			],
-			rygg: [
-				{
-					title: 'Korsryggstøtte / Lumbalpute',
-					desc: 'Sikrer naturlig svai og avlaster mellomvirvelskivene ved sitting.',
-					free: 'Rull et lite badehåndkle stramt og plasser det i korsryggsvaien.'
-				},
-				{
-					title: 'Treningsstrikk (Loop band)',
-					desc: 'Aktiverer kjerne og sete uten tunge vekter eller aksialt trykk.',
-					free: 'Bekkenløft og diagonalløft kan gjøres rolig på stuegulvet.'
-				},
-				{
-					title: 'Varmepute / Varmeflaske',
-					desc: 'Øker blodsirkulasjonen og demper muskulære spenninger.',
-					free: 'En varm dusj mot korsryggen eller en oppvarmet hvetepute.'
-				}
-			],
-			skulder: [
-				{
-					title: 'Lang treningsstrikk (Flat strikk / Theraband)',
-					desc: 'Nøkkelverktøyet for opptrening av rotatormansjett og skulderblad.',
-					free: 'Bruk en lett vannflaske (0,5 L) eller armens egen tyngde.'
-				},
-				{
-					title: 'Triggerpunktball / Massasjeball',
-					desc: 'Løser opp spenninger rundt trapezius og mellom skulderbladene.',
-					free: 'En vanlig tennisball mot dørkarm eller vegg.'
-				}
-			],
-			nakke: [
-				{
-					title: 'Liten massasjeball / Dobbelball',
-					desc: 'For forsiktig avspenning av suboccipitale muskler i øvre nakke.',
-					free: 'Bruk tommelfingrene og gi forsiktig sirkulært trykk i hårfestet.'
-				},
-				{
-					title: 'Varmekrage / Varmepute',
-					desc: 'Skånsom varmebehandling som senker muskeltonus ved stressnakke.',
-					free: 'Et oppvarmet fuktig håndkle over skuldrene.'
-				}
-			],
-			'fot-ankel': [
-				{
-					title: 'Balansebrett eller Balansepute',
-					desc: 'Gjenoppretter leddbåndskontroll og stabilitet etter overtråkk.',
-					free: 'Stå på ett ben mens du pusser tenner, eller på en myk matte.'
-				},
-				{
-					title: 'Kuldepakning / Ispose',
-					desc: 'Smertelindring ved hevelse eller overbelastning.',
-					free: 'Frossen grønnsakspose i kjøkkenhåndkle (maks 15 min).'
-				},
-				{
-					title: 'Massasjeball under fotsåle',
-					desc: 'For stimulering og avlastning av plantarfascien under foten.',
-					free: 'Rull fotsålen over en kjevle eller en frossen vannflaske.'
-				}
-			]
-		};
+	TriageApp.prototype.renderGearLink = function (res) {
+		var gp = res && res.gearPicker;
+		if (!gp || !gp.type) {
+			return '';
+		}
+		var baseUrl = safeUrl(this.config.pickerHubUrl) || '/utstyrsvelgere/';
+		var targetUrl = baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') + 'type=' + encodeURIComponent(gp.type);
+		var title = gp.title || 'Aktuelt hjelpemiddel for denne plagen';
+		var cta = gp.cta || 'Åpne utstyrsvelger';
 
-		var reg = (this.region || '').toLowerCase();
-		var aids = AIDS_MAP[reg] || AIDS_MAP.kne;
-		var hubUrl = (safeUrl(this.config.pickerHubUrl) || '/utstyrsvelgere/') + '?kategori=rehab';
-
-		var html = '<div class="get-aids-box get-noprint" style="margin-top:16px;background:#FFFFFF;border:none;box-shadow:0 2px 10px rgba(12,35,64,0.04);border-radius:24px;padding:24px 28px">' +
-			'<h3 class="title-l" style="margin:0 0 6px;color:var(--md-sys-color-primary,#0C2340)">Nyttige hjelpemidler for opptreningen</h3>' +
-			'<p class="body-m" style="color:var(--md-sys-color-on-surface-variant,#475467);line-height:1.5;margin-bottom:16px">' +
-			'Enkle hjelpemidler som kan gjøre øvelsene mer skånsomme – inkludert gratis alternativer du har hjemme.' +
-			'</p>' +
-			'<div style="display:grid;gap:12px">';
-
-		aids.forEach(function (aid) {
-			html += '<div style="padding:16px 18px;border-radius:18px;background:var(--md-sys-color-surface-container-low,#F5F7FA)">' +
-				'<div style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--md-sys-color-primary,#0C2340);font-size:15px">' +
-				'<span style="color:var(--ge-green-800,#005236)">' + icon('Check', 16) + '</span>' +
-				'<span>' + esc(aid.title) + '</span>' +
-				'</div>' +
-				'<p class="body-s" style="color:var(--md-sys-color-on-surface-variant,#475467);margin:4px 0 10px;line-height:1.45">' + esc(aid.desc) + '</p>' +
-				'<div style="display:inline-flex;align-items:baseline;gap:6px;padding:5px 11px;border-radius:999px;background:#FFFFFF;font-size:12.5px;color:var(--ge-grey-700,#344054)">' +
-				'<b style="color:var(--ge-green-800,#005236)">Gratis hjemme:</b> ' + esc(aid.free) +
-				'</div>' +
-				'</div>';
-		});
-
-		html += '</div>';
-
-		// Bridge to Gear Picker for gentle conditioning equipment
-		html += '<div style="margin-top:14px;padding:18px 20px;border-radius:18px;background:#EAF0F6;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">' +
-			'<div style="flex:1;min-width:220px">' +
-			'<strong style="display:block;color:var(--md-sys-color-primary,#0C2340);font-size:14.5px;margin-bottom:2px">Trenger du et skånsomt treningsapparat?</strong>' +
-			'<span class="body-s" style="color:var(--md-sys-color-on-surface-variant,#475467)">Finn ergometersykkel, romaskin eller utstyr tilpasset leddene dine.</span>' +
-			'</div>' +
-			'<a href="' + esc(hubUrl) + '" class="btn filled primary sl" style="height:40px;font-size:13.5px;font-weight:600;padding:0 18px;text-decoration:none;flex-shrink:0">' +
-			'Åpne utstyrsvelger ' + icon('ChevronRight', 16) +
+		return '<div class="get-noprint" style="margin-top:14px;padding:14px 18px;border-radius:16px;background:var(--md-sys-color-surface-container-low,#F5F7FA);border:1px solid var(--md-sys-color-outline-variant,#E4E7EC);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">' +
+			'<span class="body-m" style="color:var(--md-sys-color-on-surface,#0C2340);font-weight:500">' + esc(title) + '</span>' +
+			'<a href="' + esc(targetUrl) + '" class="btn outlined sl" style="height:38px;font-size:13.5px;font-weight:600;padding:0 16px;text-decoration:none;background:#FFFFFF;flex-shrink:0">' +
+			esc(cta) + ' ' + icon('ChevronRight', 16) +
 			'</a>' +
 			'</div>';
-
-		html += '</div>';
-		return html;
 	};
 
 	TriageApp.prototype.renderNote = function (res) {
