@@ -1,6 +1,6 @@
 {
   "$schema": "https://playground.wordpress.net/blueprint-schema.json",
-  "landingPage": "/wp-admin/plugins.php",
+  "landingPage": "/knestotte-velger-test/",
   "preferredVersions": {
     "php": "8.3",
     "wp": "latest"
@@ -22,6 +22,10 @@
       "options": {
         "activate": true
       }
+    },
+    {
+      "step": "runPHP",
+      "code": "$gear_dirs = (array) glob( WP_PLUGIN_DIR . '/gear-engine*' );\nforeach ( $gear_dirs as $gear_dir ) {\n\t$gear_seeds = (array) glob( $gear_dir . '/starter-content/playground-seed-*.php' );\n\tsort( $gear_seeds );\n\tforeach ( $gear_seeds as $gear_seed ) {\n\t\trequire_once $gear_seed;\n\t}\n}"
     }
   ]
 }
