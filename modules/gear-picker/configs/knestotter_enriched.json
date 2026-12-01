@@ -1,0 +1,122 @@
+{
+	"hengslet-knestotte-zk-x": {
+		"hinged": true,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
+	"knebandasje-jk-band": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": false,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"kneskalstotte-8360": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
+	"knestotte-8353": {
+		"hinged": true,
+		"side_support": true,
+		"sleeve": true,
+		"patella": false,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-ek-1": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": false,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-ek-3": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": false,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-ek-5": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": false,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-jk-1": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-jk-2": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-med-hengsler-40702": {
+		"hinged": true,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-med-hengsler-50k90": {
+		"hinged": true,
+		"side_support": true,
+		"sleeve": false,
+		"patella": false,
+		"wrap": null,
+		"needs_review": true
+	},
+	"knestotte-med-stalfjaerer-170xt": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
+	"knestotte-rk-1": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": false,
+		"patella": false,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-rk-1-plus": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": false,
+		"patella": false,
+		"wrap": null,
+		"needs_review": true
+	},
+	"knestotte-standard-40701": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": false,
+		"wrap": false,
+		"needs_review": false
+	}
+}

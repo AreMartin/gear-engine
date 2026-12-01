@@ -1,6 +1,11 @@
 # Local scratch prototypes, test runners, and working notes
 scratch/
 
+# Data pipeline: local env (feed URLs contain affiliate keys) and generated working files
+.env
+data-pipeline/temp/
+__pycache__/
+
 # Keep root planning/note markdown docs out of git (preserve README.md and agents.md)
 /*.md
 !README.md

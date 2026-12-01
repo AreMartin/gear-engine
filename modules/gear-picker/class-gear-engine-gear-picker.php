@@ -53,6 +53,13 @@ class Gear_Engine_Gear_Picker {
 	private static $product_counts_cache = null;
 
 	/**
+	 * Per-request cache of decoded enriched data files, keyed by picker type (false = no file).
+	 *
+	 * @var array<string, array<string, mixed>|false>
+	 */
+	private static $enriched_cache = array();
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -96,6 +103,7 @@ class Gear_Engine_Gear_Picker {
 	 */
 	public static function flush_cache(): void {
 		self::$product_counts_cache = null;
+		self::$enriched_cache       = array();
 		if ( function_exists( 'update_option' ) ) {
 			update_option( self::OPTION_CACHE_VERSION, time(), false );
 		}
@@ -109,7 +117,11 @@ class Gear_Engine_Gear_Picker {
 	public static function get_types(): array {
 		$types = array();
 		foreach ( (array) glob( GEAR_ENGINE_PATH . 'modules/gear-picker/configs/*.json' ) as $file ) {
-			$types[] = basename( $file, '.json' );
+			$slug = basename( $file, '.json' );
+			if ( str_ends_with( $slug, '_enriched' ) ) {
+				continue; // Curated data file from the data pipeline, not a picker config.
+			}
+			$types[] = $slug;
 		}
 		sort( $types );
 		return $types;
@@ -362,6 +374,30 @@ class Gear_Engine_Gear_Picker {
 		$old  = (float) get_post_meta( $post->ID, Gear_Engine_CPT::META_REGULAR_PRICE, true );
 		$read = self::extract_specs( $title . ' ' . $post->post_excerpt . ' ' . $post->post_content, (array) $config['specs'], $price );
 
+		// Curated values from <category>_enriched.json (data-pipeline output) override text
+		// extraction. Manual post meta overrides below still win (highest priority).
+		$enriched    = self::get_enriched( (string) ( $config['id'] ?? '' ) );
+		$group_id    = self::compute_group_id( $title );
+		$is_enriched = false;
+		if ( is_array( $enriched ) && isset( $enriched[ $group_id ] ) && is_array( $enriched[ $group_id ] ) ) {
+			$is_enriched = true;
+			foreach ( (array) $config['specs'] as $spec_key => $spec_def ) {
+				if ( ! array_key_exists( $spec_key, $enriched[ $group_id ] ) ) {
+					continue;
+				}
+				$value     = $enriched[ $group_id ][ $spec_key ];
+				$spec_type = is_array( $spec_def ) ? (string) ( $spec_def['type'] ?? 'number' ) : 'number';
+				if ( null === $value ) {
+					$read['specs'][ $spec_key ] = null; // Curated unknown: never fall back to a guess.
+				} elseif ( 'flag' === $spec_type ) {
+					$read['specs'][ $spec_key ] = (bool) $value;
+				} else {
+					$read['specs'][ $spec_key ] = (float) $value;
+				}
+				$read['est'] = array_values( array_diff( $read['est'], array( $spec_key ) ) );
+			}
+		}
+
 		// Apply manual post meta spec overrides.
 		if ( ! empty( $config['specs'] ) && is_array( $config['specs'] ) ) {
 			foreach ( $config['specs'] as $spec_key => $spec_def ) {
@@ -407,6 +443,13 @@ class Gear_Engine_Gear_Picker {
 			'specs'     => $read['specs'],
 			'est'       => $read['est'],
 		);
+
+		if ( is_array( $enriched ) ) {
+			// Price, stock, image and affiliate link above always come from the live feed;
+			// these keys only document which curated group the listing belongs to.
+			$item['group_id'] = $group_id;
+			$item['enriched'] = $is_enriched;
+		}
 
 		/**
 		 * Filter the qualifying gear picker product item.
@@ -478,17 +521,12 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
-	 * Collapse size-variant duplicates from the same merchant into one representative item.
+	 * Size preference used when picking a variant-group representative (lower rank wins).
 	 *
-	 * Prefers common medium sizes over extreme sizes, then the lowest price within the same size.
-	 * Listings without a parseable size suffix are preferred as the canonical representative.
-	 * Strips the size suffix from the display name whenever multiple sizes were merged.
-	 *
-	 * @param array<int, array<string, mixed>> $items Qualifying items.
-	 * @return array<int, array<string, mixed>>
+	 * @return array<string, int>
 	 */
-	public static function dedupe_variants( array $items ): array {
-		$size_rank = array(
+	private static function get_size_rank(): array {
+		return array(
 			''         => 0,
 			'M'        => 1,
 			'L'        => 2,
@@ -514,6 +552,196 @@ class Gear_Engine_Gear_Picker {
 			'XXXS'     => 15,
 			'XXXXS'    => 16,
 		);
+	}
+
+	/**
+	 * Candidate enriched data files for a picker type.
+	 *
+	 * The data pipeline may use a plural category slug (e.g. "knestotter" for the
+	 * picker type "knestotte"), so both singular and plural filenames are probed.
+	 *
+	 * @param string $type Sanitized picker type slug.
+	 * @return string[]
+	 */
+	private static function enriched_file_candidates( string $type ): array {
+		if ( '' === $type ) {
+			return array();
+		}
+		$dir = GEAR_ENGINE_PATH . 'modules/gear-picker/configs/';
+		return array(
+			$dir . $type . '_enriched.json',
+			$dir . $type . 'r_enriched.json',
+			$dir . $type . 'er_enriched.json',
+		);
+	}
+
+	/**
+	 * Decoded curated data from <category>_enriched.json, keyed by group_id.
+	 *
+	 * @param string $type Picker type slug (config "id").
+	 * @return array<string, mixed>|null Null when the type has no enriched file.
+	 */
+	public static function get_enriched( string $type ): ?array {
+		$type = sanitize_key( $type );
+		if ( array_key_exists( $type, self::$enriched_cache ) ) {
+			$cached = self::$enriched_cache[ $type ];
+			return is_array( $cached ) ? $cached : null;
+		}
+
+		$data = null;
+		foreach ( self::enriched_file_candidates( $type ) as $file ) {
+			if ( ! is_readable( $file ) ) {
+				continue;
+			}
+			$decoded = json_decode( (string) file_get_contents( $file ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local bundled file.
+			if ( is_array( $decoded ) ) {
+				$data = $decoded;
+				break;
+			}
+		}
+		self::$enriched_cache[ $type ] = null === $data ? false : $data;
+		return $data;
+	}
+
+	/**
+	 * Cache-busting signature for a type's enriched file (empty when there is none).
+	 *
+	 * @param string $type Picker type slug.
+	 * @return string
+	 */
+	public static function get_enriched_signature( string $type ): string {
+		foreach ( self::enriched_file_candidates( sanitize_key( $type ) ) as $file ) {
+			if ( is_readable( $file ) ) {
+				return basename( $file ) . ':' . (string) filemtime( $file ) . ':' . (string) filesize( $file );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Deterministic slug mirroring slugify() in data-pipeline/prepare_feed.py.
+	 *
+	 * @param string $text Text to slugify.
+	 * @return string
+	 */
+	public static function slugify_group_id( string $text ): string {
+		if ( function_exists( 'remove_accents' ) ) {
+			$text = remove_accents( $text );
+		}
+		$text = strtr( $text, array( 'æ' => 'ae', 'Æ' => 'ae', 'ø' => 'o', 'Ø' => 'o', 'å' => 'a', 'Å' => 'a' ) );
+		$slug = (string) preg_replace( '/[^a-z0-9]+/u', '-', self::lower( $text ) );
+		return trim( $slug, '-' );
+	}
+
+	/**
+	 * Group id for a product title: size/side-stripped base name, slugified.
+	 *
+	 * Mirrors the grouping in data-pipeline/prepare_feed.py so live-feed listings
+	 * match the curated enriched entries.
+	 *
+	 * @param string $title Product title.
+	 * @return string
+	 */
+	public static function compute_group_id( string $title ): string {
+		$parsed = self::strip_size_variant( $title );
+		return self::slugify_group_id( $parsed['base'] );
+	}
+
+	/**
+	 * Collapse live-feed listings into one item per enriched group_id.
+	 *
+	 * Specs were already overridden per item in evaluate_post(); this merges the
+	 * variant listings (sizes, sides, duplicate entries, multiple merchants) and
+	 * keeps the representative's fresh price, image and affiliate link from the feed.
+	 *
+	 * @param array<int, array<string, mixed>> $items Qualifying items.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function merge_enriched_groups( array $items ): array {
+		$size_rank = self::get_size_rank();
+		$groups    = array();
+		foreach ( $items as $item ) {
+			$parsed   = self::strip_size_variant( (string) ( $item['name'] ?? '' ) );
+			$group_id = isset( $item['group_id'] ) && '' !== $item['group_id']
+				? (string) $item['group_id']
+				: self::slugify_group_id( $parsed['base'] );
+			$groups[ $group_id ][] = array(
+				'item' => $item,
+				'base' => $parsed['base'],
+				'size' => $parsed['size'],
+			);
+		}
+
+		$result = array();
+		foreach ( $groups as $group_id => $group ) {
+			usort(
+				$group,
+				static function ( array $a, array $b ) use ( $size_rank ): int {
+					$rank_a = $size_rank[ $a['size'] ] ?? 99;
+					$rank_b = $size_rank[ $b['size'] ] ?? 99;
+					if ( $rank_a !== $rank_b ) {
+						return $rank_a <=> $rank_b;
+					}
+					return (float) ( $a['item']['price'] ?? 0 ) <=> (float) ( $b['item']['price'] ?? 0 );
+				}
+			);
+
+			$winner = $group[0]['item'];
+			if ( count( $group ) > 1 ) {
+				$winner['name'] = $group[0]['base'];
+			}
+
+			$sizes = array();
+			foreach ( $group as $entry ) {
+				if ( '' !== $entry['size'] && ! in_array( $entry['size'], $sizes, true ) ) {
+					$sizes[] = $entry['size'];
+				}
+			}
+			usort(
+				$sizes,
+				static function ( string $a, string $b ) use ( $size_rank ): int {
+					return ( $size_rank[ $a ] ?? 99 ) <=> ( $size_rank[ $b ] ?? 99 );
+				}
+			);
+
+			$winner['group_id'] = (string) $group_id;
+			$winner['sizes']    = $sizes;
+			$result[]           = $winner;
+		}
+		return $result;
+	}
+
+	/**
+	 * Variant collapsing for a picker type: enriched categories merge by group_id,
+	 * every other type keeps the classic per-merchant size dedupe.
+	 *
+	 * @param array<int, array<string, mixed>> $items  Qualifying items.
+	 * @param array<string, mixed>             $config Picker config.
+	 * @param string                           $type   Picker type slug.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function collapse_items( array $items, array $config, string $type ): array {
+		if ( is_array( self::get_enriched( $type ) ) ) {
+			return self::merge_enriched_groups( $items );
+		}
+		if ( ! empty( $config['match']['dedupe_variants'] ) ) {
+			return self::dedupe_variants( $items );
+		}
+		return $items;
+	}
+
+	/**
+	 * Collapse size-variant duplicates from the same merchant into one representative item.
+	 *
+	 * Prefers common medium sizes over extreme sizes, then the lowest price within the same size.
+	 * Listings without a parseable size suffix are preferred as the canonical representative.
+	 * Strips the size suffix from the display name whenever multiple sizes were merged.
+	 *
+	 * @param array<int, array<string, mixed>> $items Qualifying items.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function dedupe_variants( array $items ): array {
+		$size_rank = self::get_size_rank();
 
 		$groups = array();
 		foreach ( $items as $item ) {
@@ -566,7 +794,7 @@ class Gear_Engine_Gear_Picker {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function get_products( string $type, array $config, array $category = array() ): array {
-		$config_sig = md5( (string) wp_json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) ) );
+		$config_sig = md5( (string) wp_json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) ) . '|' . self::get_enriched_signature( $type ) );
 		$cache_key  = 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . get_option( self::OPTION_CACHE_VERSION, 0 ) . '|' . $config_sig );
 		$cached     = get_transient( $cache_key );
 		if ( is_array( $cached ) ) {
@@ -588,9 +816,7 @@ class Gear_Engine_Gear_Picker {
 			}
 		}
 
-		if ( ! empty( $config['match']['dedupe_variants'] ) ) {
-			$items = self::dedupe_variants( $items );
-		}
+		$items = self::collapse_items( $items, $config, $type );
 
 		set_transient( $cache_key, $items, (int) apply_filters( 'gear_engine_gear_picker_cache_ttl', defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 ) );
 		return $items;
@@ -620,8 +846,9 @@ class Gear_Engine_Gear_Picker {
 			}
 			$configs[ $type ] = $config;
 			$sig_parts[ $type ] = array(
-				'match' => $config['match'] ?? array(),
-				'specs' => $config['specs'] ?? array(),
+				'match'    => $config['match'] ?? array(),
+				'specs'    => $config['specs'] ?? array(),
+				'enriched' => self::get_enriched_signature( $type ),
 			);
 		}
 
@@ -654,9 +881,7 @@ class Gear_Engine_Gear_Picker {
 					$items[] = $item;
 				}
 			}
-			if ( ! empty( $config['match']['dedupe_variants'] ) ) {
-				$items = self::dedupe_variants( $items );
-			}
+			$items           = self::collapse_items( $items, $config, $type );
 			$counts[ $type ] = count( $items );
 		}
 

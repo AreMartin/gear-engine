@@ -457,4 +457,61 @@ t( 'ankle match: insoles stay out of scope', 'other_type' === Gear_Engine_Gear_P
 t( 'ankle: presets generated dynamically from problem step', is_array( $ankle_config['presets'] ) && 'problem' === $ankle_config['presets']['from'] );
 t( 'ankle: budget slider reaches premium shell tier', 3500 === $ankle_config['steps'][3]['max'] );
 
+// Enriched data files (data-pipeline output): curated specs keyed by group_id.
+t( 'enriched: data files are not picker types', ! in_array( 'knestotter_enriched', Gear_Engine_Gear_Picker::get_types(), true ) );
+t( 'enriched: plural slug resolves for type knestotte', is_array( Gear_Engine_Gear_Picker::get_enriched( 'knestotte' ) ) );
+t( 'enriched: absent for types without a file', null === Gear_Engine_Gear_Picker::get_enriched( 'treadmill' ) );
+t( 'enriched: signature empty without file', '' === Gear_Engine_Gear_Picker::get_enriched_signature( 'treadmill' ) && '' !== Gear_Engine_Gear_Picker::get_enriched_signature( 'knestotte' ) );
+t( 'group_id: matches pipeline slug', 'knestotte-8353' === Gear_Engine_Gear_Picker::compute_group_id( 'Knestøtte | 8353 - M' ) );
+t( 'group_id: norwegian folding (å/æ) like python', 'knestotte-med-stalfjaerer-170xt' === Gear_Engine_Gear_Picker::compute_group_id( 'Knestøtte med stålfjærer | 170XT - Høyre, L' ) );
+t( 'group_id: en-dash and size stripped', 'knestotte-standard-40701' === Gear_Engine_Gear_Picker::compute_group_id( 'Knestøtte – standard | 40701 - XL' ) );
+
+$mk_knee_post = static function ( int $id, string $title, float $price ): WP_Post {
+	$p = new WP_Post();
+	$p->ID = $id;
+	$p->post_title = $title;
+	$p->post_excerpt = 'Knestøtte fra testbutikk.';
+	$p->post_content = 'Knestøtte.';
+	$GLOBALS['_test_post_meta'][ $id ] = array(
+		Gear_Engine_CPT::META_IN_STOCK      => '1',
+		Gear_Engine_CPT::META_PRICE         => $price,
+		Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/knee/' . $id,
+		Gear_Engine_CPT::META_MERCHANT      => 'Bandasjeshop',
+	);
+	return $p;
+};
+
+$res_8353 = Gear_Engine_Gear_Picker::evaluate_post( $mk_knee_post( 401, 'Knestøtte | 8353 - M', 3029 ), $knee_config );
+t( 'enriched: curated specs beat silent text', null !== $res_8353['item']
+	&& true === $res_8353['item']['specs']['hinged']
+	&& true === $res_8353['item']['specs']['wrap']
+	&& true === $res_8353['item']['enriched']
+	&& 'knestotte-8353' === $res_8353['item']['group_id'] );
+
+$res_5090 = Gear_Engine_Gear_Picker::evaluate_post( $mk_knee_post( 402, 'Knestøtte med hengsler | 50K90 - Høyre, M', 3279 ), $knee_config );
+t( 'enriched: curated null stays unknown (needs_review product)', null !== $res_5090['item']
+	&& null === $res_5090['item']['specs']['wrap']
+	&& true === $res_5090['item']['specs']['hinged'] );
+
+$res_unknown = Gear_Engine_Gear_Picker::evaluate_post( $mk_knee_post( 403, 'Knestøtte | UKJENT-9 - M', 799 ), $knee_config );
+t( 'enriched: group missing from file falls back to text extraction', null !== $res_unknown['item']
+	&& false === $res_unknown['item']['enriched']
+	&& false === $res_unknown['item']['specs']['hinged']
+	&& 'knestotte-ukjent-9' === $res_unknown['item']['group_id'] );
+
+t( 'enriched: non-enriched picker payload unchanged', ! isset( $res_auto['item']['group_id'] ) && ! isset( $res_auto['item']['enriched'] ) && ! isset( $res_auto['item']['sizes'] ) );
+
+$merged = Gear_Engine_Gear_Picker::merge_enriched_groups(
+	array(
+		array( 'name' => 'Hengslet knestøtte | ZK-X - S', 'price' => 1999.0, 'shop' => 'Bandasjeshop' ),
+		array( 'name' => 'Hengslet knestøtte | ZK-X - M', 'price' => 1749.0, 'shop' => 'Bandasjeshop' ),
+		array( 'name' => 'Hengslet knestøtte | ZK-X - Høyre, L', 'price' => 1999.0, 'shop' => 'Annen Butikk' ),
+		array( 'name' => 'Knestropp for hoppers kne | 40202', 'price' => 399.0, 'shop' => 'Bandasjeshop' ),
+	)
+);
+t( 'merge: one item per group across shops and sides', 2 === count( $merged ) );
+t( 'merge: representative is best size with fresh price and stripped name', 'Hengslet knestøtte | ZK-X' === $merged[0]['name'] && 1749.0 === $merged[0]['price'] && 'hengslet-knestotte-zk-x' === $merged[0]['group_id'] );
+t( 'merge: available sizes collected from live listings', array( 'M', 'L', 'S' ) === $merged[0]['sizes'] );
+t( 'merge: lone listing keeps its name', 'Knestropp for hoppers kne | 40202' === $merged[1]['name'] && array() === $merged[1]['sizes'] );
+
 exit( $failures ? 1 : 0 );
