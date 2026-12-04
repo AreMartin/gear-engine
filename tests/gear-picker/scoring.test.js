@@ -186,4 +186,28 @@ test( 'estimated numbers earn no margin points', () => {
 	assert.ok( fact >= guess );
 } );
 
+test( 'a numeric hard rule with "verified": true rejects both null and estimated values', () => {
+	const cfg = JSON.parse( JSON.stringify( config ) );
+	const wStep = cfg.steps.filter( ( s ) => s.id === 'w' )[ 0 ];
+	const wRule = wStep.rules.filter( ( r ) => r.field === 'weight' )[ 0 ];
+	wRule.verified = true;
+
+	const unknown = item( 1, 15000, { speed: 16, weight: null }, { est: [] } );
+	const guessed = item( 2, 15000, { speed: 16, weight: 150 }, { est: [ 'weight' ] } );
+	const verified = item( 3, 15000, { speed: 16, weight: 150 }, { est: [] } );
+	const a = answers( { w: 130, b: 35000 } );
+
+	assert.strictEqual( Scoring.evaluate( wRule, unknown, a ), false );
+	assert.strictEqual( Scoring.evaluate( wRule, guessed, a ), false );
+	assert.strictEqual( Scoring.evaluate( wRule, verified, a ), true );
+
+	const rVerified = Scoring.rank( cfg, [ unknown, guessed, verified ], a );
+	assert.strictEqual( rVerified.isFallback, false );
+	assert.deepStrictEqual( ids( rVerified ), [ 3 ] );
+
+	const rCompat = Scoring.rank( config, [ unknown ], a );
+	assert.strictEqual( rCompat.isFallback, false );
+	assert.deepStrictEqual( ids( rCompat ), [ 1 ] );
+} );
+
 console.log( n + ' passed' );

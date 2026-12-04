@@ -572,6 +572,7 @@ class Gear_Engine_Gear_Picker {
 			$dir . $type . '_enriched.json',
 			$dir . $type . 'r_enriched.json',
 			$dir . $type . 'er_enriched.json',
+			$dir . $type . 'e_enriched.json',
 		);
 	}
 
@@ -648,11 +649,12 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
-	 * Collapse live-feed listings into one item per enriched group_id.
+	 * Collapse live-feed listings into one item per shop + enriched group_id.
 	 *
 	 * Specs were already overridden per item in evaluate_post(); this merges the
-	 * variant listings (sizes, sides, duplicate entries, multiple merchants) and
-	 * keeps the representative's fresh price, image and affiliate link from the feed.
+	 * variant listings (sizes, sides, duplicate entries) within the same merchant
+	 * so multi-shop price comparison, shop-accurate sizes, feature_shop, shop_bias,
+	 * and best-offer discounts are preserved while keeping fresh price/image/link.
 	 *
 	 * @param array<int, array<string, mixed>> $items Qualifying items.
 	 * @return array<int, array<string, mixed>>
@@ -665,15 +667,18 @@ class Gear_Engine_Gear_Picker {
 			$group_id = isset( $item['group_id'] ) && '' !== $item['group_id']
 				? (string) $item['group_id']
 				: self::slugify_group_id( $parsed['base'] );
-			$groups[ $group_id ][] = array(
-				'item' => $item,
-				'base' => $parsed['base'],
-				'size' => $parsed['size'],
+			$shop     = self::lower( (string) ( $item['shop'] ?? '' ) );
+			$key      = $shop . '|' . $group_id;
+			$groups[ $key ][] = array(
+				'item'     => $item,
+				'group_id' => $group_id,
+				'base'     => $parsed['base'],
+				'size'     => $parsed['size'],
 			);
 		}
 
 		$result = array();
-		foreach ( $groups as $group_id => $group ) {
+		foreach ( $groups as $group ) {
 			usort(
 				$group,
 				static function ( array $a, array $b ) use ( $size_rank ): int {
@@ -704,7 +709,7 @@ class Gear_Engine_Gear_Picker {
 				}
 			);
 
-			$winner['group_id'] = (string) $group_id;
+			$winner['group_id'] = (string) $group[0]['group_id'];
 			$winner['sizes']    = $sizes;
 			$result[]           = $winner;
 		}
@@ -712,8 +717,8 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
-	 * Variant collapsing for a picker type: enriched categories merge by group_id,
-	 * every other type keeps the classic per-merchant size dedupe.
+	 * Variant collapsing for a picker type: only configs with dedupe_variants enabled
+	 * collapse variants (enriched categories via merge_enriched_groups(), others via dedupe_variants()).
 	 *
 	 * @param array<int, array<string, mixed>> $items  Qualifying items.
 	 * @param array<string, mixed>             $config Picker config.
@@ -721,13 +726,13 @@ class Gear_Engine_Gear_Picker {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function collapse_items( array $items, array $config, string $type ): array {
+		if ( empty( $config['match']['dedupe_variants'] ) ) {
+			return $items;
+		}
 		if ( is_array( self::get_enriched( $type ) ) ) {
 			return self::merge_enriched_groups( $items );
 		}
-		if ( ! empty( $config['match']['dedupe_variants'] ) ) {
-			return self::dedupe_variants( $items );
-		}
-		return $items;
+		return self::dedupe_variants( $items );
 	}
 
 	/**

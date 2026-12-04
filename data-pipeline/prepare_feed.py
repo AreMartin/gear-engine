@@ -13,14 +13,14 @@ Generic across categories. For a category slug (e.g. "knestotter") the script:
 3. Parses Google-Shopping RSS <item> feeds (Addrevenue/Adtraction/TradeTracker)
    and TradeDoubler <product> feeds, filters out-of-stock, missing/low price
    and mis-categorized noise per the config match rules.
-4. Groups size/side variants into one product per item_group_id; when that
-   field is missing, a deterministic group_id is derived from the title with
-   size (XS-XXXXL, str. 1-99) and side (Hoyre/Venstre) suffixes stripped and
-   slugified (same normalization as Gear_Engine_Gear_Picker::strip_size_variant).
+4. Groups size/side variants into one product per deterministic group_id,
+   always derived from the title with size (XS-XXXXL, str. 1-99) and side
+   (Hoyre/Venstre) suffixes stripped and slugified (same normalization as
+   Gear_Engine_Gear_Picker::compute_group_id).
 5. Writes every unique product to data-pipeline/temp/<category>_products.json
-   and only the products NOT already present in the enriched file
-   (modules/gear-picker/configs/<category>_enriched.json) to
-   data-pipeline/temp/<category>_to_enrich.json.
+   and only the products NOT already present in the resolved enriched file
+   (modules/gear-picker/configs/<config_id>_enriched.json, or legacy plural)
+   to data-pipeline/temp/<category>_to_enrich.json.
 
 Usage:
     python data-pipeline/prepare_feed.py --category knestotter [--refresh]
@@ -144,6 +144,20 @@ def resolve_config(category: str) -> tuple[str, dict]:
         f"(looked in {CONFIGS_DIR})"
     )
     raise AssertionError("unreachable")
+
+
+def resolve_enriched_path(category: str, config_slug: str) -> Path:
+    """Resolve enriched JSON path, preferring an existing file and defaulting to <config_slug>_enriched.json."""
+    candidates: list[Path] = [CONFIGS_DIR / f"{config_slug}_enriched.json"]
+    if category and category != config_slug:
+        candidates.append(CONFIGS_DIR / f"{category}_enriched.json")
+    for suffix in ("r", "er", "e"):
+        candidates.append(CONFIGS_DIR / f"{config_slug}{suffix}_enriched.json")
+
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
 
 
 def php_pattern_to_python(pattern: str) -> re.Pattern | None:
@@ -365,7 +379,6 @@ def match_reason(product: dict, match: dict) -> str:
     haystack = f"{title} {categories}".lower()
 
     include = [str(k).lower() for k in match.get("include", [])]
-    include += [str(k).lower() for k in match.get("include_category", [])]
     if include and not any(word and word in haystack for word in include):
         return "other_type"
 
@@ -407,8 +420,7 @@ def group_products(products: list[dict]) -> list[dict]:
     groups: dict[str, list[tuple[dict, str, str]]] = {}
     for product in products:
         base, size = strip_size_variant(product["title"])
-        igid = (product.get("item_group_id") or "").strip()
-        group_id = f"igid-{slugify(igid)}" if igid else slugify(base)
+        group_id = slugify(base)
         if not group_id:
             continue
         product["_base_name"] = base
@@ -471,7 +483,7 @@ def main() -> None:
     config_slug, config = resolve_config(category)
     match = config.get("match") or {}
     min_price = float(match.get("min_price") or 0)
-    enriched_path = CONFIGS_DIR / f"{category}_enriched.json"
+    enriched_path = resolve_enriched_path(category, config_slug)
     TEMP_DIR.mkdir(parents=True, exist_ok=True)
 
     print(f"Category: {category} (config: {config_slug}.json)")

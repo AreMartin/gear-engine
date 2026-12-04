@@ -63,7 +63,7 @@
 
 	// true / false / null (unknown).
 	// strict = estimated product values are treated as unknown (used for bonuses and notes, never for hard rules).
-	// A hard rule with "verified": true is never satisfied by an estimated value.
+	// A hard rule with "verified": true rejects both estimated values and unknown (null) values.
 	function evaluate( cond, item, filters, strict ) {
 		if ( cond[ 'if' ] && evaluate( cond[ 'if' ], item, filters, strict ) !== true ) {
 			return true;
@@ -87,7 +87,11 @@
 		if ( ( strict || cond.verified ) && isEstimated( item, cond.field ) ) {
 			return strict ? null : false;
 		}
-		return compare( cond.op, fieldValue( item, cond.field ), targetValue( cond, filters ) );
+		var val = fieldValue( item, cond.field );
+		if ( cond.verified && ( val === null || val === undefined ) ) {
+			return false;
+		}
+		return compare( cond.op, val, targetValue( cond, filters ) );
 	}
 
 	function passes( conds, item, filters ) {

@@ -31,8 +31,13 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import prepare_feed
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONFIGS_DIR = REPO_ROOT / "modules" / "gear-picker" / "configs"
+GROUP_ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 # Deterministic consistency rules, keyed by category slug.
 CATEGORY_RULES: dict[str, list[dict]] = {
@@ -109,21 +114,74 @@ def validate_entry(entry: dict, rules: list[dict], group_id: str) -> list[dict]:
     return corrections
 
 
-def validate_enriched(enriched: dict, category: str) -> list[dict]:
+def validate_enriched(enriched: dict, category: str, config_slug: str | None = None) -> list[dict]:
     """Normalize every entry in place; return the list of corrections."""
-    rules = CATEGORY_RULES.get(category, [])
+    rules: list[dict] = []
+    for key in (config_slug, category, f"{config_slug}r" if config_slug else None):
+        if key and key in CATEGORY_RULES:
+            rules = CATEGORY_RULES[key]
+            break
     corrections: list[dict] = []
     for group_id, entry in enriched.items():
         corrections.extend(validate_entry(entry, rules, str(group_id)))
     return corrections
 
 
+def validate_schema(enriched: dict, config: dict) -> list[str]:
+    """Validate enriched entries against the picker config's specs schema."""
+    specs = config.get("specs") or {}
+    allowed_keys = set(specs.keys()) | {"needs_review"}
+    errors: list[str] = []
+
+    for group_id, entry in enriched.items():
+        if not isinstance(group_id, str) or not GROUP_ID_RE.fullmatch(group_id):
+            errors.append(f"{group_id!r}: invalid group_id format (expected lowercase slug)")
+            continue
+        if not isinstance(entry, dict):
+            errors.append(f"{group_id}: entry must be a JSON object")
+            continue
+
+        unknown = sorted(set(entry.keys()) - allowed_keys)
+        if unknown:
+            errors.append(f"{group_id}: unknown field(s) {', '.join(unknown)}")
+
+        missing = sorted(set(specs.keys()) - set(entry.keys()))
+        if missing:
+            errors.append(f"{group_id}: missing config spec field(s) {', '.join(missing)}")
+
+        if "needs_review" in entry and not isinstance(entry["needs_review"], bool):
+            errors.append(f"{group_id}: 'needs_review' must be a boolean")
+
+        for spec_key, spec_def in specs.items():
+            if spec_key not in entry:
+                continue
+            val = entry[spec_key]
+            spec_type = (spec_def or {}).get("type", "number") if isinstance(spec_def, dict) else "number"
+            if val is None:
+                if entry.get("needs_review") is not True:
+                    errors.append(f"{group_id}: '{spec_key}' is null but needs_review is not true")
+            elif spec_type == "flag":
+                if not isinstance(val, bool):
+                    errors.append(f"{group_id}: '{spec_key}' must be bool or null (got {type(val).__name__})")
+            else:
+                if isinstance(val, bool) or not isinstance(val, (int, float)):
+                    errors.append(f"{group_id}: '{spec_key}' must be number or null (got {type(val).__name__})")
+                elif isinstance(spec_def, dict):
+                    if "min" in spec_def and val < spec_def["min"]:
+                        errors.append(f"{group_id}: '{spec_key}'={val} is below config min {spec_def['min']}")
+                    if "max" in spec_def and val > spec_def["max"]:
+                        errors.append(f"{group_id}: '{spec_key}'={val} exceeds config max {spec_def['max']}")
+
+    return errors
+
+
 def enriched_path(category: str) -> Path:
-    return CONFIGS_DIR / f"{category}_enriched.json"
+    config_slug, _ = prepare_feed.resolve_config(category)
+    return prepare_feed.resolve_enriched_path(category, config_slug)
 
 
-def load_enriched(category: str) -> dict:
-    path = enriched_path(category)
+def load_enriched(category: str, path: Path | None = None) -> dict:
+    path = path or enriched_path(category)
     if not path.is_file():
         raise FileNotFoundError(f"enriched file not found: {path}")
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -132,8 +190,8 @@ def load_enriched(category: str) -> dict:
     return data
 
 
-def save_enriched(category: str, enriched: dict) -> None:
-    path = enriched_path(category)
+def save_enriched(category: str, enriched: dict, path: Path | None = None) -> None:
+    path = path or enriched_path(category)
     path.write_text(
         json.dumps(enriched, ensure_ascii=False, indent="\t") + "\n",
         encoding="utf-8",
@@ -159,23 +217,30 @@ def main() -> None:
     if not re.fullmatch(r"[a-z0-9\-]+", category):
         print(f"ERROR: invalid category slug: {args.category}", file=sys.stderr)
         sys.exit(2)
-    if category not in CATEGORY_RULES:
-        print(f"note: no rules defined for category '{category}'; nothing to do")
-        return
+
+    config_slug, config = prepare_feed.resolve_config(category)
+    target_path = prepare_feed.resolve_enriched_path(category, config_slug)
 
     try:
-        enriched = load_enriched(category)
+        enriched = load_enriched(category, path=target_path)
     except (FileNotFoundError, ValueError, json.JSONDecodeError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         sys.exit(2)
 
-    corrections = validate_enriched(enriched, category)
+    corrections = validate_enriched(enriched, category, config_slug)
+    schema_errors = validate_schema(enriched, config)
+
+    if schema_errors:
+        print(f"ERROR: {target_path.name} failed schema validation ({len(schema_errors)} error(s)):", file=sys.stderr)
+        for error in schema_errors:
+            print(f"  {error}", file=sys.stderr)
+        sys.exit(1)
 
     if not corrections:
-        print(f"{category}_enriched.json: OK ({len(enriched)} entries, 0 corrections)")
+        print(f"{target_path.name}: OK ({len(enriched)} entries, 0 corrections, schema valid)")
         return
 
-    print(f"{category}_enriched.json: {len(corrections)} correction(s) in "
+    print(f"{target_path.name}: {len(corrections)} correction(s) in "
           f"{len({c['group_id'] for c in corrections})} product(s):")
     for correction in corrections:
         print(format_correction(correction))
@@ -183,7 +248,7 @@ def main() -> None:
     if args.check:
         sys.exit(1)
 
-    save_enriched(category, enriched)
+    save_enriched(category, enriched, path=target_path)
     print("Enriched file updated and re-validated as valid JSON.")
 
 

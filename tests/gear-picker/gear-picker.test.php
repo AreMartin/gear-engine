@@ -46,6 +46,10 @@ function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_url( $s ) { return (string) $s; }
 function esc_html_e( $s ) { echo esc_html( $s ); }
 function esc_attr_e( $s ) { echo esc_attr( $s ); }
+function wp_json_encode( $d ) { return json_encode( $d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ); }
+function get_option( $k, $d = false ) { return $d; }
+function get_transient( $k ) { return false; }
+function set_transient( $k, $v, $t = 0 ) { return true; }
 
 class WP_Error {}
 function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
@@ -489,9 +493,29 @@ t( 'enriched: curated specs beat silent text', null !== $res_8353['item']
 	&& 'knestotte-8353' === $res_8353['item']['group_id'] );
 
 $res_5090 = Gear_Engine_Gear_Picker::evaluate_post( $mk_knee_post( 402, 'Knestøtte med hengsler | 50K90 - Høyre, M', 3279 ), $knee_config );
-t( 'enriched: curated null stays unknown (needs_review product)', null !== $res_5090['item']
-	&& null === $res_5090['item']['specs']['wrap']
+t( 'enriched: 50K90 resolved with pull-on wrap=false', null !== $res_5090['item']
+	&& false === $res_5090['item']['specs']['wrap']
 	&& true === $res_5090['item']['specs']['hinged'] );
+
+$enriched_prop = new ReflectionProperty( Gear_Engine_Gear_Picker::class, 'enriched_cache' );
+$enriched_map  = $enriched_prop->getValue( null );
+$enriched_map['test-null-enriched'] = array(
+	'knestotte-nulltest' => array(
+		'hinged' => true,
+		'wrap'   => null,
+	),
+);
+$enriched_prop->setValue( null, $enriched_map );
+$null_post               = $mk_knee_post( 404, 'Knestøtte Nulltest - M', 1990 );
+$null_post->post_excerpt = 'Med borrelås.';
+$null_post->post_content = 'Med borrelås.';
+$null_cfg                = $knee_config;
+$null_cfg['id']          = 'test-null-enriched';
+$res_null                = Gear_Engine_Gear_Picker::evaluate_post( $null_post, $null_cfg );
+t( 'enriched: curated null stays unknown even when text says borrelås', null !== $res_null['item']
+	&& null === $res_null['item']['specs']['wrap']
+	&& true === $res_null['item']['specs']['hinged'] );
+Gear_Engine_Gear_Picker::flush_cache();
 
 $res_unknown = Gear_Engine_Gear_Picker::evaluate_post( $mk_knee_post( 403, 'Knestøtte | UKJENT-9 - M', 799 ), $knee_config );
 t( 'enriched: group missing from file falls back to text extraction', null !== $res_unknown['item']
@@ -505,13 +529,44 @@ $merged = Gear_Engine_Gear_Picker::merge_enriched_groups(
 	array(
 		array( 'name' => 'Hengslet knestøtte | ZK-X - S', 'price' => 1999.0, 'shop' => 'Bandasjeshop' ),
 		array( 'name' => 'Hengslet knestøtte | ZK-X - M', 'price' => 1749.0, 'shop' => 'Bandasjeshop' ),
+		array( 'name' => 'Hengslet knestøtte | ZK-X - Høyre, L', 'price' => 1999.0, 'shop' => 'Bandasjeshop' ),
 		array( 'name' => 'Hengslet knestøtte | ZK-X - Høyre, L', 'price' => 1999.0, 'shop' => 'Annen Butikk' ),
 		array( 'name' => 'Knestropp for hoppers kne | 40202', 'price' => 399.0, 'shop' => 'Bandasjeshop' ),
 	)
 );
-t( 'merge: one item per group across shops and sides', 2 === count( $merged ) );
-t( 'merge: representative is best size with fresh price and stripped name', 'Hengslet knestøtte | ZK-X' === $merged[0]['name'] && 1749.0 === $merged[0]['price'] && 'hengslet-knestotte-zk-x' === $merged[0]['group_id'] );
-t( 'merge: available sizes collected from live listings', array( 'M', 'L', 'S' ) === $merged[0]['sizes'] );
-t( 'merge: lone listing keeps its name', 'Knestropp for hoppers kne | 40202' === $merged[1]['name'] && array() === $merged[1]['sizes'] );
+t( 'merge: same-shop variants merge while separate shops stay distinct', 3 === count( $merged ) );
+t( 'merge: representative is best size with fresh price, raw group_id and stripped name', 'Hengslet knestøtte | ZK-X' === $merged[0]['name'] && 1749.0 === $merged[0]['price'] && 'hengslet-knestotte-zk-x' === $merged[0]['group_id'] && 'Bandasjeshop' === $merged[0]['shop'] );
+t( 'merge: available sizes collected per shop', array( 'M', 'L', 'S' ) === $merged[0]['sizes'] );
+t( 'merge: second shop stays separate with its own sizes and raw group_id', 'Hengslet knestøtte | ZK-X - Høyre, L' === $merged[1]['name'] && 'Annen Butikk' === $merged[1]['shop'] && 'hengslet-knestotte-zk-x' === $merged[1]['group_id'] && array( 'L' ) === $merged[1]['sizes'] );
+t( 'merge: lone listing keeps its name', 'Knestropp for hoppers kne | 40202' === $merged[2]['name'] && array() === $merged[2]['sizes'] );
+
+$mk_shop_knee_post = static function ( int $id, string $title, float $price, string $shop ): WP_Post {
+	$p = new WP_Post();
+	$p->ID = $id;
+	$p->post_title = $title;
+	$p->post_excerpt = 'Knestøtte fra testbutikk.';
+	$p->post_content = 'Knestøtte.';
+	$GLOBALS['_test_post_meta'][ $id ] = array(
+		Gear_Engine_CPT::META_IN_STOCK      => '1',
+		Gear_Engine_CPT::META_PRICE         => $price,
+		Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/knee/' . $id,
+		Gear_Engine_CPT::META_MERCHANT      => $shop,
+	);
+	return $p;
+};
+
+Gear_Engine_Product_Service::$raw_posts = array(
+	$mk_shop_knee_post( 410, 'Hengslet knestøtte | ZK-X - S', 1999.0, 'Bandasjeshop' ),
+	$mk_shop_knee_post( 411, 'Hengslet knestøtte | ZK-X - M', 1749.0, 'Bandasjeshop' ),
+	$mk_shop_knee_post( 412, 'Hengslet knestøtte | ZK-X - M', 1899.0, 'Annen Butikk' ),
+);
+$deduped_products = Gear_Engine_Gear_Picker::get_products( 'knestotte', $knee_config );
+t( 'collapse: dedupe_variants=true collapses same shop and keeps other shop', 2 === count( $deduped_products ) && 1749.0 === $deduped_products[0]['price'] && array( 'M', 'S' ) === $deduped_products[0]['sizes'] && 'Annen Butikk' === $deduped_products[1]['shop'] );
+
+$no_dedupe_knee = $knee_config;
+$no_dedupe_knee['match']['dedupe_variants'] = false;
+$uncollapsed_products = Gear_Engine_Gear_Picker::get_products( 'knestotte', $no_dedupe_knee );
+t( 'collapse: dedupe_variants=false keeps all enriched listings unmerged', 3 === count( $uncollapsed_products ) && true === $uncollapsed_products[0]['enriched'] && true === $uncollapsed_products[2]['enriched'] );
+Gear_Engine_Product_Service::$raw_posts = array();
 
 exit( $failures ? 1 : 0 );

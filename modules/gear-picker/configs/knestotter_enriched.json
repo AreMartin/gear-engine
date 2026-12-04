@@ -84,8 +84,8 @@
 		"side_support": true,
 		"sleeve": false,
 		"patella": false,
-		"wrap": null,
-		"needs_review": true
+		"wrap": false,
+		"needs_review": false
 	},
 	"knestotte-med-stalfjaerer-170xt": {
 		"hinged": false,
@@ -108,8 +108,8 @@
 		"side_support": true,
 		"sleeve": false,
 		"patella": false,
-		"wrap": null,
-		"needs_review": true
+		"wrap": false,
+		"needs_review": false
 	},
 	"knestotte-standard-40701": {
 		"hinged": false,
@@ -117,6 +117,70 @@
 		"sleeve": true,
 		"patella": false,
 		"wrap": false,
+		"needs_review": false
+	},
+	"knestotte-sterk-40703": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestotte-zk-motion": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
+	"knestotte-zk-protect": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"knestrompe-29k193": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": false,
+		"wrap": false,
+		"needs_review": false
+	},
+	"knestropp-for-hoppers-kne-40202": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": false,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"komfort-knestotte-40201": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"patella-stotte-8320n": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
+	"slank-knebandasje-filmista": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": false,
+		"wrap": true,
 		"needs_review": false
 	}
 }

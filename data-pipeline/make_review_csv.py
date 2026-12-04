@@ -29,30 +29,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import prepare_feed
 import validate_enriched
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PIPELINE_DIR = REPO_ROOT / "data-pipeline"
 TEMP_DIR = PIPELINE_DIR / "temp"
-CONFIGS_DIR = REPO_ROOT / "modules" / "gear-picker" / "configs"
 
 
 def fail(message: str) -> None:
     print(f"ERROR: {message}", file=sys.stderr)
     sys.exit(1)
-
-
-def spec_field_order(category: str) -> list[str]:
-    """Field order from the picker config's specs block (best effort)."""
-    for candidate in (category, category[:-1] if category.endswith("r") else category):
-        path = CONFIGS_DIR / f"{candidate}.json"
-        if path.is_file():
-            try:
-                config = json.loads(path.read_text(encoding="utf-8"))
-                return [str(key) for key in (config.get("specs") or {})]
-            except json.JSONDecodeError:
-                pass
-    return []
 
 
 def format_value(value: object) -> str:
@@ -74,7 +61,8 @@ def main() -> None:
     if not re.fullmatch(r"[a-z0-9\-]+", category):
         fail(f"invalid category slug: {args.category}")
 
-    enriched_path = CONFIGS_DIR / f"{category}_enriched.json"
+    config_slug, config = prepare_feed.resolve_config(category)
+    enriched_path = prepare_feed.resolve_enriched_path(category, config_slug)
     if not enriched_path.is_file():
         fail(f"enriched file not found: {enriched_path}")
     try:
@@ -85,18 +73,29 @@ def main() -> None:
     if not isinstance(enriched, dict):
         fail(f"{enriched_path.name} must be an object keyed by group_id")
 
-    corrections = validate_enriched.validate_enriched(enriched, category)
+    corrections = validate_enriched.validate_enriched(enriched, category, config_slug)
+    schema_errors = validate_enriched.validate_schema(enriched, config)
+    if schema_errors:
+        print(f"ERROR: {enriched_path.name} failed schema validation ({len(schema_errors)} error(s)):", file=sys.stderr)
+        for error in schema_errors:
+            print(f"  {error}", file=sys.stderr)
+        sys.exit(1)
+
     if corrections:
-        validate_enriched.save_enriched(category, enriched)
+        validate_enriched.save_enriched(category, enriched, path=enriched_path)
         print(f"validation: {len(corrections)} correction(s) in "
               f"{len({c['group_id'] for c in corrections})} product(s), written back:")
         for correction in corrections:
             print(validate_enriched.format_correction(correction))
     else:
-        print("validation: OK, 0 corrections")
+        print("validation: OK, 0 corrections (schema valid)")
 
     names: dict[str, str] = {}
     snapshot_path = TEMP_DIR / f"{category}_products.json"
+    if not snapshot_path.is_file() and config_slug != category:
+        fallback_snapshot = TEMP_DIR / f"{config_slug}_products.json"
+        if fallback_snapshot.is_file():
+            snapshot_path = fallback_snapshot
     if snapshot_path.is_file():
         try:
             for product in json.loads(snapshot_path.read_text(encoding="utf-8")):
@@ -110,7 +109,8 @@ def main() -> None:
             for key in entry:
                 if key != "needs_review" and key not in fields:
                     fields.append(key)
-    ordered = [f for f in spec_field_order(category) if f in fields]
+    spec_keys = [str(key) for key in (config.get("specs") or {})]
+    ordered = [f for f in spec_keys if f in fields]
     ordered += [f for f in fields if f not in ordered]
 
     TEMP_DIR.mkdir(parents=True, exist_ok=True)
