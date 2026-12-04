@@ -418,4 +418,56 @@ test( 'knestotte and ankelstotte produce distinct personalized notes and whyPoin
 	assert.ok( ! /\{|\}/.test( ra1.items[ 0 ].note ) && ! /\{|\}/.test( ra2.items[ 0 ].note ) );
 } );
 
+test( 'ergometersykkel comfort preset never falls back to a spinning bike when catalog only has spinners', () => {
+	const bikeConfig = require( '../../modules/gear-picker/configs/ergometersykkel.json' );
+	const spinnersOnly = [
+		item( 1, 4999, { weight: 130, flywheel: 22, low_step: false, spinning: true, recumbent: false, magnetic: false, quiet: true, app: false }, { name: 'Racer 2.1 Spinningsykkel', est: [] } ),
+		item( 2, 5999, { weight: 120, flywheel: 20, low_step: false, spinning: true, recumbent: false, magnetic: false, quiet: false, app: false }, { name: 'Racer 20 Spinningsykkel', est: [] } ),
+	];
+	const r = Scoring.rank( bikeConfig, spinnersOnly, { bike_type: 'upright', access: 'low', use: 'gentle', w: 80, b: 8000 } );
+	assert.strictEqual( r.isFallback, true );
+	assert.deepStrictEqual( r.items, [] );
+} );
+
+test( 'ergometersykkel fallback keeps bike_type and low_step, stretches budget, and reports over-budget gap', () => {
+	const bikeConfig = require( '../../modules/gear-picker/configs/ergometersykkel.json' );
+	const catalog = [
+		item( 1, 4999, { weight: 130, flywheel: 22, low_step: false, spinning: true, recumbent: false, magnetic: false, quiet: true, app: false }, { name: 'Racer 2.1 Spinningsykkel', est: [] } ),
+		item( 2, 5499, { weight: 110, flywheel: 6, low_step: true, spinning: false, recumbent: false, magnetic: true, quiet: true, app: false }, { name: 'Abilica Bike 20', est: [] } ),
+		item( 3, 6499, { weight: 130, flywheel: 7, low_step: false, spinning: false, recumbent: false, magnetic: true, quiet: true, app: true }, { name: 'WinMag Cruise', est: [] } ),
+	];
+	const a = { bike_type: 'upright', access: 'low', use: 'gentle', w: 80, b: 5000 };
+	const r = Scoring.rank( bikeConfig, catalog, a );
+	assert.strictEqual( r.isFallback, true );
+	assert.deepStrictEqual( ids( r ), [ 2 ] );
+	assert.strictEqual( r.items[ 0 ].matchPercentage, 70 );
+	assert.ok( r.items[ 0 ].note.includes( 'ligger 499 kr over maksbudsjettet på 5 000 kr' ), 'Expected gap note, got: ' + r.items[ 0 ].note );
+	assert.ok( ! /\{|\}/.test( r.items[ 0 ].note ) );
+	const whys = Scoring.whyPoints( bikeConfig, r.items[ 0 ], a );
+	assert.ok( whys.some( ( w ) => w.neutral === true && w.t.includes( '499 kr over maksbudsjettet' ) ) );
+} );
+
+test( 'fallback sorts by matched hard rules and functional score before lower price while keeping flat 70%', () => {
+	const pool = [
+		item( 1, 14000, { speed: 16, weight: 130, motor_incline: false, foldable: false, screen: false, cushion: false }, { name: 'Bare14k', est: [] } ),
+		item( 2, 16000, { speed: 16, weight: 130, motor_incline: true, foldable: true, screen: true, cushion: true }, { name: 'BetterMatch16k', est: [] } ),
+	];
+	const a = { goal: 'interval', freq: 'light', cushion: 'standard', space: 'foldable', incline: 'yes', tech: 'screen', w: 90, b: 20000 };
+	const r = Scoring.rank( config, pool, a );
+	assert.strictEqual( r.isFallback, true );
+	assert.strictEqual( r.items[ 0 ].id, 2 );
+	assert.strictEqual( r.items[ 0 ].matchPercentage, 70 );
+	assert.ok( r.items[ 0 ].note.includes( 'lavere toppfart enn 18 km/t' ) );
+	assert.ok( ! /\{|\}/.test( r.items[ 0 ].note ) );
+	const whys = Scoring.whyPoints( config, r.items[ 0 ], a );
+	assert.ok( whys.some( ( w ) => w.neutral === true && w.t.includes( 'lavere toppfart enn 18 km/t' ) ) );
+} );
+
+test( 'whyPoints suppresses pills that contradict forbidden fields in active hard rules', () => {
+	const bikeConfig = require( '../../modules/gear-picker/configs/ergometersykkel.json' );
+	const weirdItem = item( 99, 5000, { weight: 120, flywheel: 10, low_step: false, spinning: true, recumbent: false, magnetic: false, quiet: false, app: false }, { est: [] } );
+	const whys = Scoring.whyPoints( bikeConfig, weirdItem, { bike_type: 'upright', access: 'any', use: 'gentle', resistance: 'any', tech: 'none', w: 80, b: 8000 } );
+	assert.ok( whys.every( ( w ) => ! /Spinningsykkel/i.test( w.t ) ) );
+} );
+
 console.log( n + ' passed' );

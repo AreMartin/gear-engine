@@ -1749,6 +1749,185 @@
 			}
 		],
 		"best_offer": "Stort priskutt (-{discount_pct} %, spar {save_kr}) innenfor dine kriterier.",
+		"fallback_notice": "Ingen tredemølle oppfylte absolutt alle valgene samtidig, så vi viser nærmeste alternativ som dekker vektmarginen og opplyser hva som mangler.",
+		"gap_rules": [
+			{
+				"group": "budget",
+				"when": {
+					"field": "price",
+					"op": "gt",
+					"ref": "b"
+				},
+				"text": "ligger {over_budget_kr} over maksbudsjettet på {filter.b_kr}"
+			},
+			{
+				"group": "goal",
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "interval"
+						},
+						{
+							"field": "speed",
+							"op": "lte",
+							"value": 17.9
+						}
+					]
+				},
+				"text": "har lavere toppfart enn 18 km/t ({spec.speed} km/t)"
+			},
+			{
+				"group": "goal",
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "interval"
+						},
+						{
+							"field": "speed",
+							"op": "lte",
+							"value": 17.9
+						}
+					]
+				},
+				"text": "har lavere toppfart enn 18 km/t"
+			},
+			{
+				"group": "goal",
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "run"
+						},
+						{
+							"field": "speed",
+							"op": "lte",
+							"value": 14.9
+						}
+					]
+				},
+				"text": "har lavere toppfart enn 15 km/t ({spec.speed} km/t)"
+			},
+			{
+				"group": "goal",
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "run"
+						},
+						{
+							"field": "speed",
+							"op": "lte",
+							"value": 14.9
+						}
+					]
+				},
+				"text": "har lavere toppfart enn 15 km/t"
+			},
+			{
+				"group": "space",
+				"when": {
+					"all": [
+						{
+							"step": "space",
+							"op": "is",
+							"value": "foldable"
+						},
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "kan ikke felles sammen"
+			},
+			{
+				"group": "incline",
+				"when": {
+					"all": [
+						{
+							"step": "incline",
+							"op": "is",
+							"value": "yes"
+						},
+						{
+							"field": "motor_incline",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "mangler motorisert stigning"
+			},
+			{
+				"group": "tech",
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "screen"
+						},
+						{
+							"field": "screen",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "har ikke integrert touchskjerm"
+			},
+			{
+				"group": "tech",
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "app"
+						},
+						{
+							"field": "app",
+							"op": "is",
+							"value": false
+						},
+						{
+							"field": "screen",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "mangler Bluetooth / app-støtte"
+			},
+			{
+				"group": "cushion",
+				"when": {
+					"all": [
+						{
+							"step": "cushion",
+							"op": "is",
+							"value": "soft"
+						},
+						{
+							"field": "cushion",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "mangler dokumentert ekstra demping"
+			}
+		],
 		"pool": [
 			{
 				"when": {

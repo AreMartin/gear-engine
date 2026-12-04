@@ -657,12 +657,72 @@
 			"field": "price",
 			"op": "lte",
 			"ref": "b",
-			"mul": 1.2
+			"mul": 1.5
 		},
 		{
 			"field": "weight",
 			"op": "gte",
 			"ref": "w"
+		},
+		{
+			"field": "spinning",
+			"op": "is",
+			"value": false,
+			"if": {
+				"step": "bike_type",
+				"op": "is",
+				"value": "upright"
+			}
+		},
+		{
+			"field": "recumbent",
+			"op": "is",
+			"value": false,
+			"if": {
+				"step": "bike_type",
+				"op": "is",
+				"value": "upright"
+			}
+		},
+		{
+			"field": "spinning",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "bike_type",
+				"op": "is",
+				"value": "spinning"
+			}
+		},
+		{
+			"field": "recumbent",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "bike_type",
+				"op": "is",
+				"value": "recumbent"
+			}
+		},
+		{
+			"field": "low_step",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "access",
+				"op": "is",
+				"value": "low"
+			}
+		},
+		{
+			"field": "spinning",
+			"op": "is",
+			"value": false,
+			"if": {
+				"step": "access",
+				"op": "is",
+				"value": "low"
+			}
 		}
 	],
 	"scoring": {
@@ -1304,6 +1364,126 @@
 			}
 		],
 		"best_offer": "Stort priskutt (-{discount_pct} %, spar {save_kr}) innenfor dine kriterier.",
+		"fallback_notice": "Ingen modell oppfylte alle valgene innenfor maksbudsjettet ditt, så vi viser nærmeste alternativ som fortsatt dekker valgt sykkeltype, innsteg og sikkerhetsmargin for vekt.",
+		"gap_rules": [
+			{
+				"group": "budget",
+				"when": {
+					"field": "price",
+					"op": "gt",
+					"ref": "b"
+				},
+				"text": "ligger {over_budget_kr} over maksbudsjettet på {filter.b_kr}"
+			},
+			{
+				"group": "resistance",
+				"when": {
+					"all": [
+						{
+							"step": "resistance",
+							"op": "is",
+							"value": "magnetic"
+						},
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "mangler magnetisk motstand"
+			},
+			{
+				"group": "tech",
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "app"
+						},
+						{
+							"field": "app",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "mangler Bluetooth / app-støtte"
+			},
+			{
+				"group": "flywheel",
+				"when": {
+					"all": [
+						{
+							"step": "use",
+							"op": "is",
+							"value": "heavy"
+						},
+						{
+							"field": "flywheel",
+							"op": "lte",
+							"value": 8.9
+						}
+					]
+				},
+				"text": "har lettere svinghjul enn 9 kg ({spec.flywheel} kg)"
+			},
+			{
+				"group": "flywheel",
+				"when": {
+					"all": [
+						{
+							"step": "use",
+							"op": "is",
+							"value": "heavy"
+						},
+						{
+							"field": "flywheel",
+							"op": "lte",
+							"value": 8.9
+						}
+					]
+				},
+				"text": "har lettere svinghjul enn 9 kg"
+			},
+			{
+				"group": "flywheel",
+				"when": {
+					"all": [
+						{
+							"step": "use",
+							"op": "is",
+							"value": "active"
+						},
+						{
+							"field": "flywheel",
+							"op": "lte",
+							"value": 5.9
+						}
+					]
+				},
+				"text": "har lettere svinghjul enn 6 kg ({spec.flywheel} kg)"
+			},
+			{
+				"group": "flywheel",
+				"when": {
+					"all": [
+						{
+							"step": "use",
+							"op": "is",
+							"value": "active"
+						},
+						{
+							"field": "flywheel",
+							"op": "lte",
+							"value": 5.9
+						}
+					]
+				},
+				"text": "har lettere svinghjul enn 6 kg"
+			}
+		],
 		"pool": [
 			{
 				"when": {

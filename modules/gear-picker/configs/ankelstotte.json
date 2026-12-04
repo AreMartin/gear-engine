@@ -863,6 +863,17 @@
 		],
 		"best_offer": "Stort priskutt (-{discount_pct} %, spar {save_kr}) på en solid ankelstøtte innenfor dine kriterier.",
 		"fallback_notice": "Budsjettet ditt var lavere enn modellene med det støttenivået ankelen trenger. For å ikke anbefale for svak støtte viser vi de rimeligste alternativene som dekker stabilitetsbehovet.",
+		"gap_rules": [
+			{
+				"group": "budget",
+				"when": {
+					"field": "price",
+					"op": "gt",
+					"ref": "b"
+				},
+				"text": "ligger {over_budget_kr} over maksbudsjettet på {filter.b_kr}"
+			}
+		],
 		"pool": [
 			{
 				"when": {
