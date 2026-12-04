@@ -34,7 +34,11 @@
 			"arbeidsklær",
 			"arbeidsbukse",
 			"rulleskøyte",
-			"skateboard"
+			"skateboard",
+			"kompresjonsstrømpe",
+			"støttestrømpe",
+			"hovne ben",
+			"hjerte og blodtrykk"
 		],
 		"exclude_title": [
 			"tredemølle",
@@ -71,7 +75,8 @@
 			"varmebind"
 		],
 		"exclude_patterns": [
-			"/(?:^|[^\\p{L}])\\s*(reim|stropp|pute|trekk|pose|ekstra|underlag)\\s+(til|for)\\b/iu"
+			"/(?:^|[^\\p{L}])\\s*(reim|stropp|pute|trekk|pose|ekstra|underlag)\\s+(til|for)\\b/iu",
+			"/\\bklasse\\s*[1-4]\\b/iu"
 		],
 		"min_price": 149,
 		"dedupe_variants": true

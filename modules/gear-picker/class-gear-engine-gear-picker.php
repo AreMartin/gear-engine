@@ -474,7 +474,7 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
-	 * Strip trailing clothing/brace size and side suffixes (e.g. " - XL", ", Str. 3", " - Venstre - L") from a title.
+	 * Strip trailing clothing/brace pack counts, size, and side suffixes (e.g. " - XL", ", Str. 3", " - Venstre - L", ", Medium, 1 stk.") from a title.
 	 *
 	 * @param string $title Product title.
 	 * @return array{base: string, size: string}
@@ -483,22 +483,47 @@ class Gear_Engine_Gear_Picker {
 		$base = trim( $title );
 		$size = '';
 
-		$size_tokens = 'XXXXL|4XL|3XL|2XL|XXXL|XXXXS|XXXS|2XS|XXS|XXL|XS|XL|S\/M|M\/L|L\/XL|XL\/XXL|S-M|M-L|L-XL|S|M|L|ONE\s*SIZE';
+		$size_tokens = 'XXXXL|4XL|3XL|2XL|XXXL|XXXXS|XXXS|2XS|XXS|XXL|XS|XL|XXXX-?LARGE|XXX-?LARGE|XX-?LARGE|X-?LARGE|XXXX-?SMALL|XXX-?SMALL|XX-?SMALL|X-?SMALL|SMALL|MEDIUM|LARGE|S\/M|M\/L|L\/XL|XL\/XXL|S-M|M-L|L-XL|S|M|L|ONE\s*SIZE';
 		$side_tokens = 'Venstre|Høyre|Left|Right';
-
-		$patterns = array(
-			'/(?:\s*[-–—,|\/]|\s)\s*(?:str\.?|størrelse|size)\s*:?\s*(' . $size_tokens . '|\d{1,2}(?:\s*[-–]\s*\d{1,2})?)\s*$/iu',
-			'/(?:\s*[-–—,|\/]\s*|\s*\()(' . $size_tokens . ')\)?\s*$/iu',
-			'/(?:\s*[-–—,|\/]\s*|\s*\()(' . $side_tokens . ')\)?\s*$/iu',
+		$size_map    = array(
+			'SMALL'      => 'S',
+			'MEDIUM'     => 'M',
+			'LARGE'      => 'L',
+			'X-LARGE'    => 'XL',
+			'XLARGE'     => 'XL',
+			'XX-LARGE'   => 'XXL',
+			'XXLARGE'    => 'XXL',
+			'XXX-LARGE'  => 'XXXL',
+			'XXXLARGE'   => 'XXXL',
+			'XXXX-LARGE' => 'XXXXL',
+			'XXXXLARGE'  => 'XXXXL',
+			'X-SMALL'    => 'XS',
+			'XSMALL'     => 'XS',
+			'XX-SMALL'   => 'XXS',
+			'XXSMALL'    => 'XXS',
+			'XXX-SMALL'  => 'XXXS',
+			'XXXSMALL'   => 'XXXS',
+			'XXXX-SMALL' => 'XXXXS',
+			'XXXXSMALL'  => 'XXXXS',
+			'ONESIZE'    => 'ONE SIZE',
+			'ONE SIZE'   => 'ONE SIZE',
 		);
 
-		// Loop up to 3 times so combined suffixes like "- Venstre - XL" or "(Høyre) - Str. 3" are both stripped.
-		for ( $pass = 0; $pass < 3; $pass++ ) {
+		$patterns = array(
+			'/(?:\s*[-–—,|\/]\s*)\d+\s*(?:stk\.?|par)\s*$/iu',
+			'/(?:\s*[-–—,|\/]|\s)\s*(?:str\.?|størrelse|size)\s*:?\s*(' . $size_tokens . '|\d{1,2}(?:\s*[-–]\s*\d{1,2})?)\s*$/iu',
+			'/(?:\s*[-–—,|\/]\s*|\s*\()(' . $size_tokens . ')\)?\s*$/iu',
+			'/(?:\s*[-–—,|\/]\s*|\s*\(|\s+)(' . $side_tokens . ')\)?\s*$/iu',
+		);
+
+		// Loop up to 4 times so combined suffixes like ", Medium, 1 stk." or "høyre, Medium, 1 stk." are stripped cleanly.
+		for ( $pass = 0; $pass < 4; $pass++ ) {
 			$matched = false;
 			foreach ( $patterns as $idx => $pattern ) {
 				if ( 1 === @preg_match( $pattern, $base, $m ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-					if ( '' === $size && $idx < 2 ) {
-						$size = strtoupper( (string) preg_replace( '/\s+/', ' ', trim( $m[1] ) ) );
+					if ( '' === $size && ( 1 === $idx || 2 === $idx ) ) {
+						$token = strtoupper( (string) preg_replace( '/\s+/', ' ', trim( $m[1] ) ) );
+						$size  = $size_map[ $token ] ?? $token;
 					}
 					$next = (string) preg_replace( '/[\s\-–—,|\/]+$/u', '', substr( $base, 0, -strlen( $m[0] ) ) );
 					if ( '' !== $next && $next !== $base ) {

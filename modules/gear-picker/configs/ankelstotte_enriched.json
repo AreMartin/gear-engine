@@ -1,4 +1,18 @@
 {
+	"actimove-arthritis-care-ankelstotte": {
+		"shell": false,
+		"straps": false,
+		"sleeve": true,
+		"inversion": false,
+		"needs_review": false
+	},
+	"actimove-talomotion-ankelstotte": {
+		"shell": false,
+		"straps": false,
+		"sleeve": true,
+		"inversion": false,
+		"needs_review": false
+	},
 	"ankelskinne-50s8": {
 		"shell": true,
 		"straps": true,
@@ -39,6 +53,13 @@
 		"straps": false,
 		"sleeve": true,
 		"inversion": false,
+		"needs_review": false
+	},
+	"futuro-sport-ankelstotte": {
+		"shell": false,
+		"straps": true,
+		"sleeve": true,
+		"inversion": true,
 		"needs_review": false
 	},
 	"kraftig-ankelstotte-a2-dx": {

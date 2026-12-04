@@ -186,7 +186,7 @@ t( 'advice: unused is only a tip', 'ready' === $D::status( $D::advise( $base, ar
 // Test manual spec overrides & gear_engine_picker_item filter in evaluate_post.
 $post = new WP_Post();
 $post->ID = 101;
-$post->post_title = 'Sole F85 Tredemølle';
+$post->post_title = 'Testmølle X99 Tredemølle';
 $post->post_excerpt = 'Solid tredemølle for løping i toppklasse.';
 $post->post_content = 'Kraftig motor og god ramme.';
 
@@ -464,8 +464,8 @@ t( 'ankle: budget slider reaches premium shell tier', 3500 === $ankle_config['st
 // Enriched data files (data-pipeline output): curated specs keyed by group_id.
 t( 'enriched: data files are not picker types', ! in_array( 'knestotter_enriched', Gear_Engine_Gear_Picker::get_types(), true ) );
 t( 'enriched: plural slug resolves for type knestotte', is_array( Gear_Engine_Gear_Picker::get_enriched( 'knestotte' ) ) );
-t( 'enriched: absent for types without a file', null === Gear_Engine_Gear_Picker::get_enriched( 'treadmill' ) );
-t( 'enriched: signature empty without file', '' === Gear_Engine_Gear_Picker::get_enriched_signature( 'treadmill' ) && '' !== Gear_Engine_Gear_Picker::get_enriched_signature( 'knestotte' ) );
+t( 'enriched: absent for types without a file', null === Gear_Engine_Gear_Picker::get_enriched( 'romaskin' ) );
+t( 'enriched: signature empty without file', '' === Gear_Engine_Gear_Picker::get_enriched_signature( 'romaskin' ) && '' !== Gear_Engine_Gear_Picker::get_enriched_signature( 'knestotte' ) );
 t( 'group_id: matches pipeline slug', 'knestotte-8353' === Gear_Engine_Gear_Picker::compute_group_id( 'Knestøtte | 8353 - M' ) );
 t( 'group_id: norwegian folding (å/æ) like python', 'knestotte-med-stalfjaerer-170xt' === Gear_Engine_Gear_Picker::compute_group_id( 'Knestøtte med stålfjærer | 170XT - Høyre, L' ) );
 t( 'group_id: en-dash and size stripped', 'knestotte-standard-40701' === Gear_Engine_Gear_Picker::compute_group_id( 'Knestøtte – standard | 40701 - XL' ) );
@@ -523,7 +523,11 @@ t( 'enriched: group missing from file falls back to text extraction', null !== $
 	&& false === $res_unknown['item']['specs']['hinged']
 	&& 'knestotte-ukjent-9' === $res_unknown['item']['group_id'] );
 
-t( 'enriched: non-enriched picker payload unchanged', ! isset( $res_auto['item']['group_id'] ) && ! isset( $res_auto['item']['enriched'] ) && ! isset( $res_auto['item']['sizes'] ) );
+$non_enr_post = $mk_knee_post( 409, 'Concept2 Romaskin', 12990 );
+$non_enr_post->post_excerpt = 'Romaskin.';
+$non_enr_post->post_content = 'Romaskin.';
+$res_non_enr = Gear_Engine_Gear_Picker::evaluate_post( $non_enr_post, Gear_Engine_Gear_Picker::get_config( 'romaskin' ) );
+t( 'enriched: non-enriched picker payload unchanged', null !== $res_non_enr['item'] && ! isset( $res_non_enr['item']['group_id'] ) && ! isset( $res_non_enr['item']['enriched'] ) && ! isset( $res_non_enr['item']['sizes'] ) );
 
 $merged = Gear_Engine_Gear_Picker::merge_enriched_groups(
 	array(
@@ -571,7 +575,7 @@ Gear_Engine_Product_Service::$raw_posts = array();
 
 $ankle_enriched = Gear_Engine_Gear_Picker::get_enriched( 'ankelstotte' );
 t( 'ankle enriched: data file is not a picker type', ! in_array( 'ankelstotte_enriched', Gear_Engine_Gear_Picker::get_types(), true ) );
-t( 'ankle enriched: resolves all 8 products', is_array( $ankle_enriched ) && 8 === count( $ankle_enriched ) );
+t( 'ankle enriched: resolves all 11 products', is_array( $ankle_enriched ) && 11 === count( $ankle_enriched ) );
 t( 'ankle: dedupe_variants enabled for size/side collapsing', true === ( $ankle_config['match']['dedupe_variants'] ?? false ) );
 
 $ankle_a2dx_post = $mk_shop_knee_post( 420, 'Kraftig ankelstøtte | A2-DX', 1299.0, 'Bandasjeshop' );
@@ -584,5 +588,244 @@ t( 'ankle enriched: curated shell beats silent text on A2-DX', null !== $res_a2d
 	&& true === $res_a2dx['item']['specs']['inversion']
 	&& true === $res_a2dx['item']['enriched']
 	&& 'kraftig-ankelstotte-a2-dx' === $res_a2dx['item']['group_id'] );
+
+$bike_config  = json_decode( file_get_contents( __DIR__ . '/../../modules/gear-picker/configs/ergometersykkel.json' ), true );
+$tread_config = json_decode( file_get_contents( __DIR__ . '/../../modules/gear-picker/configs/treadmill.json' ), true );
+
+$bike_neg = Gear_Engine_Gear_Picker::extract_specs(
+	'Ergometersykkel. Setet kan enkelt innstilles, raskt å bestille. Ikke en spinningsykkel, alternativ til spinning og uten ryggstøtte. Ikke magnetisk motstand, friksjonsmotstand i stedet for magnetisk. Støtter ikke Zwift eller app, uten Bluetooth.',
+	$bike_config['specs'],
+	5000.0
+);
+t( 'bike fallback: negations and innstilles/bestille do not trigger false flags at 5000',
+	false === $bike_neg['specs']['quiet']
+	&& false === $bike_neg['specs']['spinning']
+	&& false === $bike_neg['specs']['recumbent']
+	&& false === $bike_neg['specs']['magnetic']
+	&& false === $bike_neg['specs']['app']
+	&& ! in_array( 'magnetic', $bike_neg['est'], true )
+	&& ! in_array( 'quiet', $bike_neg['est'], true )
+	&& ! in_array( 'app', $bike_neg['est'], true ) );
+
+$bike_neg_low = Gear_Engine_Gear_Picker::extract_specs(
+	'Ergometersykkel uten lavt innsteg.',
+	$bike_config['specs'],
+	5000.0
+);
+t( 'bike fallback: uten lavt innsteg keeps low_step false', false === $bike_neg_low['specs']['low_step'] );
+
+$bike_fly_1 = Gear_Engine_Gear_Picker::extract_specs(
+	'Trimsykkel med stillegående magnetmotstand og svingmasse på 12 kg. Bluetooth og lavt innsteg.',
+	$bike_config['specs'],
+	5000.0
+);
+$bike_fly_2 = Gear_Engine_Gear_Picker::extract_specs(
+	'Trimsykkel med Svinghjulsvekt: 9,5 kg.',
+	$bike_config['specs'],
+	5000.0
+);
+t( 'bike fallback: flywheel parses svingmasse and svinghjulsvekt',
+	12.0 === $bike_fly_1['specs']['flywheel']
+	&& true === $bike_fly_1['specs']['quiet']
+	&& true === $bike_fly_1['specs']['magnetic']
+	&& true === $bike_fly_1['specs']['app']
+	&& true === $bike_fly_1['specs']['low_step']
+	&& 9.5 === $bike_fly_2['specs']['flywheel'] );
+
+t( 'bike match_reason: keeps Spinningsykkel med SPD-pedaler og gel-sete',
+	'' === Gear_Engine_Gear_Picker::match_reason( 'Spinningsykkel med SPD-pedaler og gel-sete', array(), $bike_config['match'] ) );
+t( 'bike match_reason: excludes Sete til trimsykkel',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Sete til trimsykkel', array(), $bike_config['match'] ) );
+t( 'bike match_reason: excludes Sykkelsete komfort',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Sykkelsete komfort', array( 'Ergometersykkel' ), $bike_config['match'] )
+	&& 'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Sykkelsete komfort', array(), $bike_config['match'], true ) );
+
+$tread_range = Gear_Engine_Gear_Picker::extract_specs(
+	'Tredemølle med hastighet 3–20 km/t.',
+	$tread_config['specs'],
+	6000.0
+);
+$tread_fra_til = Gear_Engine_Gear_Picker::extract_specs(
+	'Tredemølle med hastighet fra 3 km/t til 20 km/t.',
+	$tread_config['specs'],
+	6000.0
+);
+$tread_top = Gear_Engine_Gear_Picker::extract_specs(
+	'Tredemølle. Startfart 1 km/t. Topphastighet 22 km/t.',
+	$tread_config['specs'],
+	6000.0
+);
+t( 'treadmill fallback: speed reads upper bound and Topphastighet before lower start speed',
+	20.0 === $tread_range['specs']['speed']
+	&& 20.0 === $tread_fra_til['specs']['speed']
+	&& 22.0 === $tread_top['specs']['speed'] );
+
+$tread_neg = Gear_Engine_Gear_Picker::extract_specs(
+	'Kompakt tredemølle til hjemmet. Ikke sammenleggbar. Manuell stigning, 0 % stigning. Tåler belastning opptil 140 kg. Ingen Bluetooth eller app, uten touchskjerm.',
+	$tread_config['specs'],
+	6000.0
+);
+t( 'treadmill fallback: compact non-foldable and negations stay false/null at 6000',
+	false === $tread_neg['specs']['foldable']
+	&& false === $tread_neg['specs']['motor_incline']
+	&& null === $tread_neg['specs']['incline']
+	&& false === $tread_neg['specs']['app']
+	&& false === $tread_neg['specs']['screen']
+	&& ! in_array( 'motor_incline', $tread_neg['est'], true )
+	&& ! in_array( 'app', $tread_neg['est'], true ) );
+
+$bike_enriched = Gear_Engine_Gear_Picker::get_enriched( 'ergometersykkel' );
+t( 'bike enriched: data file is not a picker type', ! in_array( 'ergometersykkel_enriched', Gear_Engine_Gear_Picker::get_types(), true ) );
+t( 'bike enriched: resolves all 50 products', is_array( $bike_enriched ) && 50 === count( $bike_enriched ) );
+
+$bike_racer_post = $mk_shop_knee_post( 430, 'Abilica - Premium Racer 90 Spinningsykkel', 12999.0, 'Treningspartner' );
+$bike_racer_post->post_excerpt = 'Spinningsykkel.';
+$bike_racer_post->post_content = 'Spinningsykkel.';
+$res_racer = Gear_Engine_Gear_Picker::evaluate_post( $bike_racer_post, $bike_config );
+t( 'bike enriched: curated specs beat silent text on Premium Racer 90',
+	null !== $res_racer['item']
+	&& true === $res_racer['item']['enriched']
+	&& 'abilica-premium-racer-90-spinningsykkel' === $res_racer['item']['group_id']
+	&& 150.0 === $res_racer['item']['specs']['weight']
+	&& 16.0 === $res_racer['item']['specs']['flywheel']
+	&& false === $res_racer['item']['specs']['low_step']
+	&& true === $res_racer['item']['specs']['spinning']
+	&& false === $res_racer['item']['specs']['recumbent']
+	&& true === $res_racer['item']['specs']['magnetic']
+	&& true === $res_racer['item']['specs']['quiet']
+	&& true === $res_racer['item']['specs']['app']
+	&& array() === $res_racer['item']['est'] );
+
+$bike_keiser_post = $mk_shop_knee_post( 431, 'Keiser - M3i FTMS display Spinningsykkel', 37990.0, 'Treningspartner' );
+$bike_keiser_post->post_excerpt = 'Spinningsykkel.';
+$bike_keiser_post->post_content = 'Spinningsykkel.';
+$res_keiser = Gear_Engine_Gear_Picker::evaluate_post( $bike_keiser_post, $bike_config );
+t( 'bike enriched: curated null flywheel stays unknown and unestimated at 37990',
+	null !== $res_keiser['item']
+	&& true === $res_keiser['item']['enriched']
+	&& 'keiser-m3i-ftms-display-spinningsykkel' === $res_keiser['item']['group_id']
+	&& 159.0 === $res_keiser['item']['specs']['weight']
+	&& null === $res_keiser['item']['specs']['flywheel']
+	&& ! in_array( 'flywheel', $res_keiser['item']['est'], true ) );
+
+$tread_enriched = Gear_Engine_Gear_Picker::get_enriched( 'treadmill' );
+t( 'treadmill enriched: data file is not a picker type', ! in_array( 'treadmill_enriched', Gear_Engine_Gear_Picker::get_types(), true ) );
+t( 'treadmill enriched: resolves all 64 products', is_array( $tread_enriched ) && 64 === count( $tread_enriched ) );
+
+$tread_f85_post = $mk_shop_knee_post( 440, 'Sole - F85 Tredemølle', 32999.0, 'Treningspartner' );
+$tread_f85_post->post_excerpt = 'Tredemølle.';
+$tread_f85_post->post_content = 'Tredemølle.';
+$res_f85 = Gear_Engine_Gear_Picker::evaluate_post( $tread_f85_post, $tread_config );
+t( 'treadmill enriched: curated specs beat silent text on Sole F85',
+	null !== $res_f85['item']
+	&& true === $res_f85['item']['enriched']
+	&& 'sole-f85-tredemolle' === $res_f85['item']['group_id']
+	&& 22.0 === $res_f85['item']['specs']['speed']
+	&& 170.0 === $res_f85['item']['specs']['weight']
+	&& 15.0 === $res_f85['item']['specs']['incline']
+	&& true === $res_f85['item']['specs']['motor_incline']
+	&& true === $res_f85['item']['specs']['foldable']
+	&& true === $res_f85['item']['specs']['app']
+	&& false === $res_f85['item']['specs']['screen']
+	&& true === $res_f85['item']['specs']['cushion']
+	&& false === $res_f85['item']['specs']['rehab']
+	&& array() === $res_f85['item']['est'] );
+
+$tread_wp_post = $mk_shop_knee_post( 441, 'Abilica - WalkPad 100', 5999.0, 'Treningspartner' );
+$tread_wp_post->post_excerpt = 'Gåmølle.';
+$tread_wp_post->post_content = 'Gåmølle.';
+$res_wp = Gear_Engine_Gear_Picker::evaluate_post( $tread_wp_post, $tread_config, true );
+t( 'treadmill enriched: curated WalkPad 100 resolves flat no-incline specs',
+	null !== $res_wp['item']
+	&& true === $res_wp['item']['enriched']
+	&& 'abilica-walkpad-100' === $res_wp['item']['group_id']
+	&& 12.0 === $res_wp['item']['specs']['speed']
+	&& 100.0 === $res_wp['item']['specs']['weight']
+	&& null === $res_wp['item']['specs']['incline']
+	&& false === $res_wp['item']['specs']['motor_incline']
+	&& true === $res_wp['item']['specs']['foldable']
+	&& false === $res_wp['item']['specs']['cushion']
+	&& array() === $res_wp['item']['est'] );
+
+$tread_rehab_post = $mk_shop_knee_post( 442, 'Tredemølle Platinum TR30 Core', 62250.0, 'Sportgymbutikken' );
+$tread_rehab_post->post_excerpt = 'Tredemølle.';
+$tread_rehab_post->post_content = 'Tredemølle.';
+$res_rehab = Gear_Engine_Gear_Picker::evaluate_post( $tread_rehab_post, $tread_config );
+t( 'treadmill enriched: curated Platinum TR30 Core resolves rehab and cushion specs',
+	null !== $res_rehab['item']
+	&& true === $res_rehab['item']['enriched']
+	&& 'tredemolle-platinum-tr30-core' === $res_rehab['item']['group_id']
+	&& true === $res_rehab['item']['specs']['rehab']
+	&& true === $res_rehab['item']['specs']['cushion']
+	&& 20.0 === $res_rehab['item']['specs']['speed']
+	&& 150.0 === $res_rehab['item']['specs']['weight']
+	&& 15.0 === $res_rehab['item']['specs']['incline'] );
+
+$parsed_talo = Gear_Engine_Gear_Picker::strip_size_variant( 'Actimove TaloMotion ankelstøtte høyre, Medium, 1 stk.' );
+t( 'size: pack count, word size, and lowercase side stripped', 'Actimove TaloMotion ankelstøtte' === $parsed_talo['base'] && 'M' === $parsed_talo['size'] );
+
+$parsed_onesize = Gear_Engine_Gear_Picker::strip_size_variant( 'Futuro Sport Ankelstøtte, Onesize, 1 stk.' );
+t( 'size: pack count and Onesize normalized to ONE SIZE', 'Futuro Sport Ankelstøtte' === $parsed_onesize['base'] && 'ONE SIZE' === $parsed_onesize['size'] );
+
+$parsed_rx = Gear_Engine_Gear_Picker::strip_size_variant( 'RX Knee Sleeve, 7 mm, black, xlarge' );
+t( 'size: xlarge word suffix normalized to XL', 'RX Knee Sleeve, 7 mm, black' === $parsed_rx['base'] && 'XL' === $parsed_rx['size'] );
+
+$parsed_sbd = Gear_Engine_Gear_Picker::strip_size_variant( 'SBD Knee Sleeves, 7 mm, black/red, xxxsmall' );
+t( 'size: xxxsmall word suffix normalized to XXXS', 'SBD Knee Sleeves, 7 mm, black/red' === $parsed_sbd['base'] && 'XXXS' === $parsed_sbd['size'] );
+
+t( 'knee match: excludes JOBST compression stocking without terms',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'JOBST Opaque knestrømpe klasse1, Large, natural, 1 par', array(), $knee_config['match'] ) );
+t( 'knee match: excludes JOBST compression stocking with category term',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'JOBST Opaque knestrømpe klasse1, Large, natural, 1 par', array( 'Helse og livsstil > Hjerte og blodtrykk' ), $knee_config['match'] ) );
+t( 'knee match: excludes Mabs compression stocking',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Mabs Nylon Knestrømpe Klasse 1, Small, sort, 1 par', array(), $knee_config['match'] ) );
+t( 'knee match: still keeps Knestrømpe | 29K193 - XS/S',
+	'' === Gear_Engine_Gear_Picker::match_reason( 'Knestrømpe | 29K193 - XS/S', array(), $knee_config['match'] ) );
+t( 'ankle match: excludes Actimove Kids youth sleeve',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Actimove Actimove Kids Ankelstøtte Ungdom, 11-15 år, 1 stk.', array(), $ankle_config['match'] ) );
+
+$knee_enriched = Gear_Engine_Gear_Picker::get_enriched( 'knestotte' );
+t( 'knee enriched: resolves all 35 products', is_array( $knee_enriched ) && 35 === count( $knee_enriched ) );
+
+$genu_post = $mk_shop_knee_post( 450, 'Actimove GenuMotion knestøtte, Large, 1 stk.', 549.0, 'Farmasiet' );
+$genu_post->post_excerpt = 'Knestøtte.';
+$genu_post->post_content = 'Knestøtte.';
+$res_genu = Gear_Engine_Gear_Picker::evaluate_post( $genu_post, $knee_config );
+t( 'knee enriched: Actimove GenuMotion collapses and resolves specs',
+	null !== $res_genu['item']
+	&& true === $res_genu['item']['enriched']
+	&& 'actimove-genumotion-knestotte' === $res_genu['item']['group_id']
+	&& false === $res_genu['item']['specs']['hinged']
+	&& true === $res_genu['item']['specs']['side_support']
+	&& true === $res_genu['item']['specs']['sleeve']
+	&& true === $res_genu['item']['specs']['patella']
+	&& false === $res_genu['item']['specs']['wrap'] );
+
+$rx_post = $mk_shop_knee_post( 451, 'RX Knee Sleeve, 7 mm, black, large', 369.0, 'Sportgymbutikken' );
+$rx_post->post_excerpt = 'Knee sleeve.';
+$rx_post->post_content = 'Knee sleeve.';
+$res_rx = Gear_Engine_Gear_Picker::evaluate_post( $rx_post, $knee_config );
+t( 'knee enriched: RX Knee Sleeve 7 mm collapses and resolves specs',
+	null !== $res_rx['item']
+	&& true === $res_rx['item']['enriched']
+	&& 'rx-knee-sleeve-7-mm-black' === $res_rx['item']['group_id']
+	&& false === $res_rx['item']['specs']['hinged']
+	&& false === $res_rx['item']['specs']['side_support']
+	&& true === $res_rx['item']['specs']['sleeve']
+	&& false === $res_rx['item']['specs']['patella']
+	&& false === $res_rx['item']['specs']['wrap'] );
+
+$futuro_ank_post = $mk_shop_knee_post( 452, 'Futuro Sport Ankelstøtte, Onesize, 1 stk.', 279.0, 'Farmasiet' );
+$futuro_ank_post->post_excerpt = 'Ankelstøtte.';
+$futuro_ank_post->post_content = 'Ankelstøtte.';
+$res_futuro_ank = Gear_Engine_Gear_Picker::evaluate_post( $futuro_ank_post, $ankle_config );
+t( 'ankle enriched: Futuro Sport Ankelstøtte collapses and resolves specs',
+	null !== $res_futuro_ank['item']
+	&& true === $res_futuro_ank['item']['enriched']
+	&& 'futuro-sport-ankelstotte' === $res_futuro_ank['item']['group_id']
+	&& false === $res_futuro_ank['item']['specs']['shell']
+	&& true === $res_futuro_ank['item']['specs']['straps']
+	&& true === $res_futuro_ank['item']['specs']['sleeve']
+	&& true === $res_futuro_ank['item']['specs']['inversion'] );
 
 exit( $failures ? 1 : 0 );

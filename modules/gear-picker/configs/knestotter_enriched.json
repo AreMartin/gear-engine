@@ -1,4 +1,76 @@
 {
+	"actimove-arthritis-care-knestotte": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": false,
+		"wrap": false,
+		"needs_review": false
+	},
+	"actimove-genumotion-knestotte": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
+	"actimove-sports-edition-knestotte-apen-patella": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"actimove-sports-edition-knestropp": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": false,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"futuro-comfort-knestotte": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
+	"futuro-comfort-lift-knestotte": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": false,
+		"wrap": false,
+		"needs_review": false
+	},
+	"futuro-sport-knestotte": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"futuro-sport-knestropp": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": false,
+		"patella": true,
+		"wrap": true,
+		"needs_review": false
+	},
+	"futuro-ultra-knestotte": {
+		"hinged": false,
+		"side_support": true,
+		"sleeve": true,
+		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
 	"hengslet-knestotte-zk-x": {
 		"hinged": true,
 		"side_support": true,
@@ -172,6 +244,30 @@
 		"side_support": true,
 		"sleeve": true,
 		"patella": true,
+		"wrap": false,
+		"needs_review": false
+	},
+	"rx-knee-sleeve-5-mm-black": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": false,
+		"wrap": false,
+		"needs_review": false
+	},
+	"rx-knee-sleeve-7-mm-black": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": false,
+		"wrap": false,
+		"needs_review": false
+	},
+	"sbd-knee-sleeves-7-mm-black-red": {
+		"hinged": false,
+		"side_support": false,
+		"sleeve": true,
+		"patella": false,
 		"wrap": false,
 		"needs_review": false
 	},

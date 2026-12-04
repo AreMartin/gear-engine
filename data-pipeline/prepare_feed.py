@@ -33,11 +33,13 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import html
 import json
 import re
 import sys
 import unicodedata
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -60,11 +62,39 @@ TD_NS2 = "urn:com:tradedoubler:pf:model:xml:common"
 # Mirrors Gear_Engine_Gear_Picker::strip_size_variant() token lists.
 SIZE_TOKENS = (
     "XXXXL|4XL|3XL|2XL|XXXL|XXXXS|XXXS|2XS|XXS|XXL|XS|XL"
+    "|XXXX-?LARGE|XXX-?LARGE|XX-?LARGE|X-?LARGE|XXXX-?SMALL|XXX-?SMALL|XX-?SMALL|X-?SMALL|SMALL|MEDIUM|LARGE"
     "|S/M|M/L|L/XL|XL/XXL|S-M|M-L|L-XL|S|M|L|ONE\\s*SIZE"
 )
 SIDE_TOKENS = "Venstre|Høyre|Left|Right"
+SIZE_CANON_MAP = {
+    "SMALL": "S",
+    "MEDIUM": "M",
+    "LARGE": "L",
+    "X-LARGE": "XL",
+    "XLARGE": "XL",
+    "XX-LARGE": "XXL",
+    "XXLARGE": "XXL",
+    "XXX-LARGE": "XXXL",
+    "XXXLARGE": "XXXL",
+    "XXXX-LARGE": "XXXXL",
+    "XXXXLARGE": "XXXXL",
+    "X-SMALL": "XS",
+    "XSMALL": "XS",
+    "XX-SMALL": "XXS",
+    "XXSMALL": "XXS",
+    "XXX-SMALL": "XXXS",
+    "XXXSMALL": "XXXS",
+    "XXXX-SMALL": "XXXXS",
+    "XXXXSMALL": "XXXXS",
+    "ONESIZE": "ONE SIZE",
+    "ONE SIZE": "ONE SIZE",
+}
 
 VARIANT_SUFFIX_PATTERNS = [
+    re.compile(
+        r"(?:\s*[-–—,|/]\s*)\d+\s*(?:stk\.?|par)\s*$",
+        re.IGNORECASE | re.UNICODE,
+    ),
     re.compile(
         r"(?:\s*[-–—,|/]|\s)\s*(?:str\.?|størrelse|size)\s*:?\s*"
         r"(" + SIZE_TOKENS + r"|\d{1,2}(?:\s*[-–]\s*\d{1,2})?)\s*$",
@@ -75,7 +105,7 @@ VARIANT_SUFFIX_PATTERNS = [
         re.IGNORECASE | re.UNICODE,
     ),
     re.compile(
-        r"(?:\s*[-–—,|/]\s*|\s*\()(" + SIDE_TOKENS + r")\)?\s*$",
+        r"(?:\s*[-–—,|/]\s*|\s*\(|\s+)(" + SIDE_TOKENS + r")\)?\s*$",
         re.IGNORECASE | re.UNICODE,
     ),
 ]
@@ -330,14 +360,15 @@ def strip_size_variant(title: str) -> tuple[str, str]:
     """Port of Gear_Engine_Gear_Picker::strip_size_variant()."""
     base = title.strip()
     size = ""
-    for _ in range(3):
+    for _ in range(4):
         matched = False
         for idx, pattern in enumerate(VARIANT_SUFFIX_PATTERNS):
             match = pattern.search(base)
             if not match:
                 continue
-            if not size and idx < 2:
-                size = re.sub(r"\s+", " ", match.group(1).strip()).upper()
+            if not size and idx in (1, 2):
+                token = re.sub(r"\s+", " ", match.group(1).strip()).upper()
+                size = SIZE_CANON_MAP.get(token, token)
             nxt = re.sub(r"[\s\-–—,|/]+$", "", base[: match.start()])
             if nxt and nxt != base:
                 base = nxt
@@ -903,14 +934,29 @@ def parse_feed(path: Path, source: str) -> list[dict]:
     return parse_rss_items(root, source)
 
 
+def redact_url(url: str) -> str:
+    """Strip query parameters before logging so feed affiliate tokens never leak."""
+    return url.split("?", 1)[0]
+
+
+def feed_cache_path(url: str) -> Path:
+    """Shared URL-hash cache path so categories reuse downloads without re-hitting rate-limited feeds."""
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+    return TEMP_DIR / f"feed_{digest}.xml"
+
+
 def download_feed(url: str, cache_path: Path, refresh: bool) -> Path:
     if cache_path.is_file() and not refresh:
         print(f"  using cached feed: {cache_path.name}")
         return cache_path
-    print(f"  downloading {url[:90]}...")
+    print(f"  downloading {redact_url(url)[:90]}...")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as response:
-        data = response.read()
+    try:
+        with urllib.request.urlopen(request, timeout=DOWNLOAD_TIMEOUT) as response:
+            data = response.read()
+    except urllib.error.HTTPError as err:
+        fail(f"failed to download {redact_url(url)} (HTTP {err.code})")
+        raise AssertionError("unreachable")
     cache_path.write_bytes(data)
     print(f"  saved {len(data)} bytes -> {cache_path.name}")
     return cache_path
@@ -1041,9 +1087,9 @@ def main() -> None:
         env = load_env(ENV_FILE)
         urls = resolve_feed_urls(category, config, env, args.feed_url)
         sources = []
-        for index, url in enumerate(urls):
-            cache_path = TEMP_DIR / f"{category}_feed_{index}.xml"
-            sources.append((download_feed(url, cache_path, args.refresh), url))
+        for url in urls:
+            cache_path = feed_cache_path(url)
+            sources.append((download_feed(url, cache_path, args.refresh), cache_path.name))
 
     for path, source in sources:
         if not path.is_file():

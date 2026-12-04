@@ -67,6 +67,34 @@ CATEGORY_RULES: dict[str, list[dict]] = {
             "set": {"inversion": True},
         },
     ],
+    "ergometersykkel": [
+        {
+            # Recumbent/sit-down bikes have open low entry and are never spinning bikes.
+            "name": "recumbent_implies_low_step_not_spinning",
+            "when": {"recumbent": True},
+            "set": {"low_step": True, "spinning": False},
+        },
+        {
+            # Spinning bikes use forward/upright geometry, never a recumbent frame.
+            "name": "spinning_not_recumbent",
+            "when": {"spinning": True},
+            "set": {"recumbent": False},
+        },
+    ],
+    "treadmill": [
+        {
+            # Dedicated rehab treadmills always include a cushioned/shock-absorbing deck.
+            "name": "rehab_implies_cushion",
+            "when": {"rehab": True},
+            "set": {"cushion": True},
+        },
+        {
+            # Flat / manual-incline treadmills have no motorized incline percentage.
+            "name": "no_motor_incline_clears_incline",
+            "when": {"motor_incline": False},
+            "set": {"incline": None},
+        },
+    ],
 }
 
 
@@ -166,6 +194,8 @@ def validate_schema(enriched: dict, config: dict) -> list[str]:
             val = entry[spec_key]
             spec_type = (spec_def or {}).get("type", "number") if isinstance(spec_def, dict) else "number"
             if val is None:
+                if spec_key == "incline" and entry.get("motor_incline") is False:
+                    continue  # N/A: flat or manual-incline treadmill has no motorized incline %.
                 if entry.get("needs_review") is not True:
                     errors.append(f"{group_id}: '{spec_key}' is null but needs_review is not true")
             elif spec_type == "flag":

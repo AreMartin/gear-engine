@@ -210,4 +210,95 @@ test( 'a numeric hard rule with "verified": true rejects both null and estimated
 	assert.deepStrictEqual( ids( rCompat ), [ 1 ] );
 } );
 
+test( 'ergometersykkel upright excludes spinning/recumbent, scores verified flywheel margin, and selects low-step note', () => {
+	const bikeConfig = require( '../../modules/gear-picker/configs/ergometersykkel.json' );
+	const bikeAnswers = {
+		bike_type: 'upright',
+		access: 'any',
+		use: 'active',
+		resistance: 'any',
+		tech: 'none',
+		w: 80,
+		b: 10000,
+	};
+
+	const uprightLight = item( 10, 7000, {
+		weight: 120,
+		flywheel: 6,
+		low_step: false,
+		spinning: false,
+		recumbent: false,
+		magnetic: false,
+		quiet: false,
+		app: false,
+	}, { est: [] } );
+	const uprightHeavy = item( 11, 7000, {
+		weight: 120,
+		flywheel: 14,
+		low_step: true,
+		spinning: false,
+		recumbent: false,
+		magnetic: false,
+		quiet: false,
+		app: false,
+	}, { est: [] } );
+	const spinBike = item( 12, 7000, {
+		weight: 120,
+		flywheel: 18,
+		low_step: false,
+		spinning: true,
+		recumbent: false,
+		magnetic: false,
+		quiet: false,
+		app: false,
+	}, { est: [] } );
+	const recumbentBike = item( 13, 7000, {
+		weight: 120,
+		flywheel: 12,
+		low_step: true,
+		spinning: false,
+		recumbent: true,
+		magnetic: false,
+		quiet: false,
+		app: false,
+	}, { est: [] } );
+
+	const rUpright = Scoring.rank( bikeConfig, [ uprightLight, uprightHeavy, spinBike, recumbentBike ], bikeAnswers );
+	assert.strictEqual( rUpright.isFallback, false );
+	assert.deepStrictEqual( ids( rUpright ), [ 11, 10 ] );
+	assert.ok( rUpright.items[ 0 ].rawScore > rUpright.items[ 1 ].rawScore );
+	assert.strictEqual( rUpright.items[ 0 ].rawScore - rUpright.items[ 1 ].rawScore, 4 );
+	assert.strictEqual( rUpright.items[ 0 ].note, bikeConfig.notes.best_match );
+
+	const rLowStep = Scoring.rank(
+		bikeConfig,
+		[ uprightHeavy ],
+		Object.assign( {}, bikeAnswers, { access: 'low' } )
+	);
+	assert.strictEqual( rLowStep.isFallback, false );
+	assert.strictEqual( rLowStep.items[ 0 ].note, bikeConfig.notes.best_match_rules[ 2 ].text );
+} );
+
+test( 'treadmill best_match_rules tailors the winner note for interval runners without breaking default note', () => {
+	const runner = item( 20, 15000, {
+		speed: 20,
+		weight: 130,
+		incline: 12,
+		motor_incline: true,
+		foldable: false,
+		cushion: false,
+		rehab: false,
+		app: false,
+		screen: false,
+	}, { est: [] } );
+
+	const rInterval = Scoring.rank(
+		config,
+		[ runner ],
+		answers( { goal: 'interval', b: 20000 } )
+	);
+	assert.strictEqual( rInterval.isFallback, false );
+	assert.strictEqual( rInterval.items[ 0 ].note, config.notes.best_match_rules[ 2 ].text );
+} );
+
 console.log( n + ' passed' );

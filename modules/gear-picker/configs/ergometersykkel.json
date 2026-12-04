@@ -53,10 +53,9 @@
 			"pulsbelte",
 			"sykkelcomputer",
 			"veggfeste",
-			"pedal",
-			"pedaler",
-			"sete",
-			"sadel",
+			"sykkelpedal",
+			"sykkelsete",
+			"sykkelsadel",
 			"bremsekloss",
 			"slange",
 			"dekk",
@@ -69,7 +68,7 @@
 			"pumpe"
 		],
 		"exclude_patterns": [
-			"/(sete|sadel|pedal|pedaler|håndtak|reim|rem|skjerm|display|kloss|bremsekloss|adapter|dekk|slange|computer)\\s+(til|for)\\b/iu"
+			"/(?:^|[^\\p{L}])\\s*(sete|sadel|pedal|pedaler|håndtak|reim|rem|skjerm|display|kloss|bremsekloss|adapter|dekk|slange|computer)\\s+(til|for)\\b/iu"
 		],
 		"min_price": 1500
 	},
@@ -101,7 +100,7 @@
 			"min": 2,
 			"max": 35,
 			"patterns": [
-				"/(?:svinghjul|flywheel|svingvekt)[^0-9]{0,25}?(\\d{1,2}(?:[.,]\\d+)?)\\s*kg/iu",
+				"/(?:svinghjul(?:svekt)?|flywheel|svingvekt|svingmasse)[^0-9]{0,25}?(\\d{1,2}(?:[.,]\\d+)?)\\s*kg/iu",
 				"/(?:svinghjul|flywheel)[^0-9]{0,25}?(\\d{1,2}(?:[.,]\\d+)?)/iu"
 			],
 			"estimate": [
@@ -148,17 +147,24 @@
 				"/(?:åpen|lav)\\s*ramme/iu",
 				"/(?:step|walk)[-\\s]through/iu",
 				"/(?:lett|enkel)\\s*å\\s*(?:stige|gå|sette\\s*seg)\\s*på/iu"
+			],
+			"ignore_patterns": [
+				"/(?:ikke|uten|mangler|ingen)\\s+(?:en\\s+|et\\s+)?(?:lav(?:t)?|enkel|lett|åpen)\\s*(?:innsteg|innstigning|påstigning|inngang|ramme)/iu"
 			]
 		},
 		"spinning": {
 			"type": "flag",
 			"keywords": [
 				"spinningsykkel",
+				"spinningcykel",
 				"spinning",
+				"indoor bike",
 				"bukkestyre",
 				"racing",
-				"spd-pedal",
-				"spd"
+				"spd-pedal"
+			],
+			"ignore_patterns": [
+				"/(?:ikke|uten|mangler|ingen|alternativ\\s+til|forskjell\\s+fra|sammenlignet\\s+med|kontra|i\\s+motsetning\\s+til|fremfor)\\s+(?:en\\s+|et\\s+|noe\\s+|med\\s+|som\\s+|til\\s+)?(?:ren\\s+|klassisk\\s+|tradisjonell\\s+)?(?:spinningsykkel\\w*|spinningcykel\\w*|spinning\\w*|bukkestyre|racing\\w*|indoor\\s+bike|spd-pedal\\w*)/iu"
 			]
 		},
 		"recumbent": {
@@ -169,6 +175,9 @@
 				"ryggstøtte",
 				"liggesykkel",
 				"sittende sykkel"
+			],
+			"ignore_patterns": [
+				"/(?:ikke|uten|mangler|ingen|alternativ\\s+til|forskjell\\s+fra|sammenlignet\\s+med|kontra)\\s+(?:en\\s+|et\\s+|noe\\s+)?(?:sittesykkel\\w*|liggesykkel\\w*|recumbent\\w*|ryggstøtte\\w*|sittende\\s+sykkel)/iu"
 			]
 		},
 		"magnetic": {
@@ -180,6 +189,10 @@
 				"servomagnetisk",
 				"induksjon",
 				"magnet"
+			],
+			"ignore_patterns": [
+				"/(?:ikke|uten|mangler|ingen|i\\s+stedet\\s+for)\\s+(?:en\\s+)?(?:elektromagnetisk\\w*|servomagnetisk\\w*|magnetmotstand|magnetisk\\w*|magnet\\w*|induksjon\\w*)/iu",
+				"/(?:mobilholder|nettbrettholder|holder|lader|klips)\\s+med\\s+magnet(?:isk)?/iu"
 			],
 			"estimate": [
 				{
@@ -193,8 +206,15 @@
 			"keywords": [
 				"stillegående",
 				"lydløs",
-				"stille",
-				"støysvak"
+				"støysvak",
+				"lavt støynivå",
+				"svært stille",
+				"helt stille",
+				"ekstra stille",
+				"meget stille"
+			],
+			"ignore_patterns": [
+				"/(?:ikke|uten|ingen)\\s+(?:spesielt\\s+)?(?:stillegående|lydløs|støysvak|lavt\\s+støynivå|(?:svært|helt|ekstra|meget)\\s+stille)/iu"
 			],
 			"estimate": [
 				{
@@ -212,6 +232,10 @@
 				"ifit",
 				"blåtann",
 				" app"
+			],
+			"ignore_patterns": [
+				"/(?:uten|ikke|ingen|mangler)\\s+(?:støtte\\s+for\\s+|kompatib\\w*\\s+med\\s+)?(?:bluetooth|blåtann|zwift|kinomap|ifit|app\\w*)(?:\\s*(?:-\\s*)?(?:,|og|eller)\\s*(?:bluetooth|blåtann|zwift|kinomap|ifit|app\\w*))*/iu",
+				"/støtter\\s+ikke\\s+(?:bluetooth|blåtann|zwift|kinomap|ifit|app\\w*)/iu"
 			],
 			"estimate": [
 				{
@@ -276,7 +300,19 @@
 				{
 					"val": "upright",
 					"title": "Klassisk oppreist trimsykkel",
-					"desc": "Behagelig, oppreist sittestilling for generell kondisjon og hverdagsmosjon."
+					"desc": "Behagelig, oppreist sittestilling for generell kondisjon og hverdagsmosjon.",
+					"require": [
+						{
+							"field": "spinning",
+							"op": "is",
+							"value": false
+						},
+						{
+							"field": "recumbent",
+							"op": "is",
+							"value": false
+						}
+					]
 				},
 				{
 					"val": "spinning",
@@ -514,7 +550,7 @@
 			{
 				"field": "flywheel",
 				"from": {
-					"value": 6
+					"default": 6
 				},
 				"per": 0.5,
 				"cap": 5
@@ -524,6 +560,93 @@
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling basert på dine kriterier. Optimal balanse mellom sittestilling, motstand og pris.",
+		"best_match_rules": [
+			{
+				"when": {
+					"all": [
+						{
+							"step": "bike_type",
+							"op": "is",
+							"value": "recumbent"
+						},
+						{
+							"field": "recumbent",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi sittesykkelen gir skånsom sittestilling med ryggstøtte og stabilt tråkk."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "bike_type",
+							"op": "is",
+							"value": "spinning"
+						},
+						{
+							"field": "spinning",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi denne spinningsykkelen er bygget for intensiv sykling, høy tråkkfrekvens og solid ramme."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "access",
+							"op": "is",
+							"value": "low"
+						},
+						{
+							"field": "low_step",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi det lave innsteget gjør det trygt og enkelt å stige av og på uten å løfte beinet høyt."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "resistance",
+							"op": "is",
+							"value": "magnetic"
+						},
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi jevn og stillegående magnetmotstand gir presis regulering uten slitasje."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "app"
+						},
+						{
+							"field": "app",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi den kobles enkelt til treningsapper via Bluetooth slik at du kan følge økter og fremgang."
+			}
+		],
 		"best_offer": "Stort priskutt akkurat nå. Mye sykkel for pengene innenfor ditt budsjett.",
 		"pool": [
 			{

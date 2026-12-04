@@ -40,8 +40,10 @@
 			"min": 3,
 			"max": 30,
 			"patterns": [
-				"/(\\d{1,2}(?:[.,]\\d+)?)\\s*km\\/t/iu",
-				"/hastighet\\s+(?:opptil|til)\\s+(\\d{1,2})/iu"
+				"/(?:topphastighet|makshastighet|maks(?:imal)?\\s*hastighet|max\\s*(?:hastighet|speed))[^0-9]{0,15}?(\\d{1,2}(?:[.,]\\d+)?)(?!\\s*(?:[-–—]|til)\\s*\\d)/iu",
+				"/(?:(?:fra\\s+)?\\d{1,2}(?:[.,]\\d+)?(?:\\s*km\\/t)?\\s*(?:[-–—]|til)|mellom\\s+\\d{1,2}(?:[.,]\\d+)?\\s+og)\\s*(\\d{1,2}(?:[.,]\\d+)?)\\s*km\\/t/iu",
+				"/hastighet\\s+(?:opptil|opp\\s+til|til)\\s+(\\d{1,2}(?:[.,]\\d+)?)/iu",
+				"/(\\d{1,2}(?:[.,]\\d+)?)\\s*km\\/t/iu"
 			],
 			"estimate": [
 				{
@@ -77,7 +79,13 @@
 			"patterns": [
 				"/stigning[^0-9]{0,30}?(\\d{1,2})\\s*%/iu",
 				"/(\\d{1,2})\\s*%\\s*(?:stigning|incline)/iu",
-				"/stigning.*?(?:opptil|til)\\s*(\\d{1,2})/iu"
+				"/stigning[^.!?0-9]{0,25}?(?:opptil|opp\\s+til|til)\\s*(\\d{1,2})/iu"
+			],
+			"ignore_patterns": [
+				"/(?:uten|ingen|ikke|mangler|manuell(?:t)?(?:\\s+justerbar)?|fast)\\s+(?:elektrisk\\s+|motorisert\\s+)?(?:stigning|helling|incline)(?:[^.!?]{0,20}?0\\s*%)?/iu",
+				"/0\\s*%\\s*(?:stigning|helling|incline)/iu",
+				"/(?:stigning|helling|incline)[^0-9.!?]{0,15}0\\s*%(?!\\s*[-–—])/iu",
+				"/(?:stigning|helling|incline)\\s*[:\\-]\\s*(?:nei|ingen|manuell|uten)/iu"
 			]
 		},
 		"motor_incline": {
@@ -86,6 +94,12 @@
 				"stigning",
 				"motbakke",
 				"incline"
+			],
+			"ignore_patterns": [
+				"/(?:har\\s+ikke|uten|ingen|ikke|mangler|manuell(?:t)?(?:\\s+justerbar)?|fast)\\s+(?:elektrisk\\s+|motorisert\\s+)?(?:stigning|helling|motbakke|incline)/iu",
+				"/0\\s*%\\s*(?:stigning|helling|incline)/iu",
+				"/(?:stigning|helling|incline)[^0-9.!?]{0,15}0\\s*%(?!\\s*[-–—])/iu",
+				"/(?:stigning|helling|incline)\\s*[:\\-]\\s*(?:nei|ingen|manuell|uten)/iu"
 			],
 			"estimate": [
 				{
@@ -99,7 +113,14 @@
 			"keywords": [
 				"sammenleggbar",
 				"foldbar",
-				"kompakt"
+				"kan felles opp",
+				"kan legges sammen",
+				"foldes sammen"
+			],
+			"ignore_patterns": [
+				"/(?:ikke[\\s-]|uten\\s+|ingen\\s+)(?:sammenleggbar\\w*|foldbar\\w*)/iu",
+				"/(?:kan|lar\\s+seg)\\s+ikke\\s+(?:felles\\s+opp|legges\\s+sammen|foldes\\s+sammen)/iu",
+				"/(?:sammenleggbar|foldbar)\\s*[:\\-]\\s*(?:nei|ikke)/iu"
 			]
 		},
 		"app": {
@@ -111,6 +132,11 @@
 				"ifit",
 				" app",
 				"blåtann"
+			],
+			"ignore_patterns": [
+				"/(?:uten|ikke|ingen|mangler)\\s+(?:støtte\\s+for\\s+|kompatib\\w*\\s+med\\s+)?(?:bluetooth|blåtann|zwift|kinomap|ifit|app\\w*)(?:\\s*(?:-\\s*)?(?:,|og|eller)\\s*(?:bluetooth|blåtann|zwift|kinomap|ifit|app\\w*))*/iu",
+				"/støtter\\s+ikke\\s+(?:bluetooth|blåtann|zwift|kinomap|ifit|app\\w*)/iu",
+				"/(?:bluetooth|blåtann|zwift|kinomap|ifit|app)\\s*[:\\-]\\s*(?:nei|ikke|ingen)/iu"
 			],
 			"estimate": [
 				{
@@ -130,6 +156,10 @@
 			"patterns": [
 				"/tommer\\s+skjerm/iu",
 				"/\"\\s*skjerm/iu"
+			],
+			"ignore_patterns": [
+				"/(?:uten|ikke|ingen|mangler)\\s+(?:støtte\\s+for\\s+)?(?:touchskjerm|touch\\s*screen|berøringsskjerm|tft(?:[\\s-]skjerm)?)/iu",
+				"/(?:touchskjerm|berøringsskjerm|touch\\s*screen)\\s*[:\\-]\\s*(?:nei|ikke|ingen)/iu"
 			]
 		},
 		"cushion": {
@@ -574,6 +604,119 @@
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling basert på dine kriterier. Optimal kombinasjon av ytelse og pris.",
+		"best_match_rules": [
+			{
+				"when": {
+					"all": [
+						{
+							"step": "cushion",
+							"op": "is",
+							"value": "rehab"
+						},
+						{
+							"any": [
+								{
+									"field": "rehab",
+									"op": "is",
+									"value": true
+								},
+								{
+									"field": "weight",
+									"op": "gte",
+									"value": 130
+								}
+							]
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi stabil konstruksjon og skånsom demping gir trygt steg til opptrening og rehabilitering."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "cushion",
+							"op": "is",
+							"value": "soft"
+						},
+						{
+							"field": "cushion",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi myk og leddvennlig demping avlaster knær, hofter og rygg under økten."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "interval"
+						},
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 18
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi høy topphastighet og solid byggekvalitet takler raske intervaller og høy fart."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "space",
+							"op": "is",
+							"value": "foldable"
+						},
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi møllen enkelt kan felles sammen når du vil frigjøre gulvplass hjemme."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "incline",
+							"op": "is",
+							"value": "yes"
+						},
+						{
+							"field": "motor_incline",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi motorisert stigning lar deg justere motbakken rett fra panelet for mer effektiv trening."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "screen"
+						},
+						{
+							"field": "screen",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Anbefales for deg fordi integrert touchskjerm gjør det enkelt å styre øktene og bruke apper direkte på møllen."
+			}
+		],
 		"best_offer": "Stort priskutt akkurat nå. Mye for pengene innenfor dine preferanser.",
 		"pool": [
 			{
