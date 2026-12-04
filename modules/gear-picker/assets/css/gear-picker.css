@@ -1192,6 +1192,12 @@
 	-webkit-box-orient: vertical;
 	overflow: hidden;
 }
+.gear-engine-picker .alt-reason {
+	margin: 2px 0 10px;
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--md-sys-color-on-surface-variant, #475467);
+}
 .gear-engine-picker .alt .pricebar { margin-top: 14px; }
 
 /* Overlays: Comparison Sheet & Dialog */

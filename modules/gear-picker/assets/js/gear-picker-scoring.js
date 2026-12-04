@@ -82,7 +82,11 @@
 			return results.indexOf( false ) !== -1 ? false : ( results.indexOf( null ) !== -1 ? null : true );
 		}
 		if ( cond.step ) {
-			return compare( cond.op, cond.op === 'gt' ? Number( filters[ cond.step ] ) : filters[ cond.step ], cond.value );
+			var stepVal = filters ? filters[ cond.step ] : undefined;
+			if ( cond.op === 'gt' || cond.op === 'gte' || cond.op === 'lte' ) {
+				stepVal = ( stepVal === null || stepVal === undefined || stepVal === '' ) ? null : Number( stepVal );
+			}
+			return compare( cond.op, stepVal, cond.value );
 		}
 		if ( ( strict || cond.verified ) && isEstimated( item, cond.field ) ) {
 			return strict ? null : false;
@@ -151,6 +155,9 @@
 		}
 
 		( s.margins || [] ).forEach( function ( m ) {
+			if ( m[ 'if' ] && evaluate( m[ 'if' ], item, filters, true ) !== true ) {
+				return;
+			}
 			var value = isEstimated( item, m.field ) ? null : fieldValue( item, m.field );
 			if ( value === null ) {
 				return;
@@ -180,13 +187,234 @@
 		return total;
 	}
 
-	function expertNote( config, item, index, filters ) {
+	function formatNum( n ) {
+		var num = Number( n );
+		if ( Math.abs( num - Math.round( num ) ) < 1e-9 ) {
+			return String( Math.round( num ) );
+		}
+		return String( Number( num.toFixed( 1 ) ) ).replace( '.', ',' );
+	}
+
+	function formatKr( n, cur ) {
+		return Math.round( Number( n ) || 0 ).toString().replace( /\B(?=(\d{3})+(?!\d))/g, ' ' ) + ' ' + ( cur || 'kr' );
+	}
+
+	function joinNorwegian( parts ) {
+		if ( ! parts || ! parts.length ) {
+			return '';
+		}
+		if ( parts.length === 1 ) {
+			return parts[ 0 ];
+		}
+		if ( parts.length === 2 ) {
+			return parts[ 0 ] + ' og ' + parts[ 1 ];
+		}
+		return parts.slice( 0, -1 ).join( ', ' ) + ' og ' + parts[ parts.length - 1 ];
+	}
+
+	function factValue( item, field ) {
+		if ( ! item || isEstimated( item, field ) ) {
+			return null;
+		}
+		var val = fieldValue( item, field );
+		return val === undefined ? null : val;
+	}
+
+	function calcDiscount( item ) {
+		if ( ! item ) {
+			return 0;
+		}
+		if ( item.discount > 0 ) {
+			return item.discount;
+		}
+		return ( item.old && item.old > item.price ) ? Math.round( ( ( item.old - item.price ) / item.old ) * 100 ) : 0;
+	}
+
+	function formatSpecToken( sourceItem, field ) {
+		var val = factValue( sourceItem, field );
+		if ( val === null || val === undefined || val === false || val === '' ) {
+			return null;
+		}
+		return typeof val === 'number' ? formatNum( val ) : String( val );
+	}
+
+	function formatTemplate( tpl, item, filters, best ) {
+		if ( typeof tpl !== 'string' || ! tpl ) {
+			return '';
+		}
+		if ( tpl.indexOf( '{' ) === -1 ) {
+			return tpl;
+		}
+		var cur = item && item.cur ? item.cur : 'kr';
+		var missing = false;
+		var out = tpl.replace( /\{([a-zA-Z0-9_.]+)\}/g, function ( _m, key ) {
+			var resolved = null;
+			var dot = key.indexOf( '.' );
+			if ( dot !== -1 ) {
+				var prefix = key.slice( 0, dot );
+				var rest = key.slice( dot + 1 );
+				if ( prefix === 'spec' ) {
+					resolved = formatSpecToken( item, rest );
+				} else if ( prefix === 'best' ) {
+					resolved = best ? formatSpecToken( best, rest ) : null;
+				} else if ( prefix === 'filter' ) {
+					if ( rest.slice( -3 ) === '_kr' ) {
+						var fid = rest.slice( 0, -3 );
+						resolved = ( filters && filters[ fid ] != null ) ? formatKr( filters[ fid ], cur ) : null;
+					} else {
+						resolved = ( filters && filters[ rest ] != null ) ? String( filters[ rest ] ) : null;
+					}
+				}
+			} else if ( key === 'price_kr' ) {
+				resolved = ( item && item.price != null ) ? formatKr( item.price, cur ) : null;
+			} else if ( key === 'budget_diff_kr' ) {
+				resolved = ( filters && filters.b != null && item && item.price != null && ( Number( filters.b ) - item.price ) > 0 )
+					? formatKr( Number( filters.b ) - item.price, cur )
+					: null;
+			} else if ( key === 'weight_margin' ) {
+				var wt = factValue( item, 'weight' );
+				var diff = ( typeof wt === 'number' && filters && filters.w != null ) ? ( wt - Number( filters.w ) ) : null;
+				resolved = ( diff !== null && diff > 0 ) ? formatNum( diff ) : null;
+			} else if ( key === 'discount_pct' ) {
+				var disc = calcDiscount( item );
+				resolved = disc > 0 ? String( disc ) : null;
+			} else if ( key === 'save_kr' ) {
+				resolved = ( item && item.old > item.price ) ? formatKr( item.old - item.price, cur ) : null;
+			} else if ( key === 'diff_price_kr' ) {
+				resolved = ( best && item && best.price != null && item.price != null && Math.abs( best.price - item.price ) > 0 )
+					? formatKr( Math.abs( best.price - item.price ), cur )
+					: null;
+			}
+			if ( resolved === null || resolved === undefined || resolved === '' ) {
+				missing = true;
+				return '';
+			}
+			return resolved;
+		} );
+		return missing ? '' : out;
+	}
+
+	function matchesVsBest( vs, item, best ) {
+		if ( ! vs || ! item || ! best || ! vs.field ) {
+			return false;
+		}
+		var a = vs.field === 'price' ? item.price : factValue( item, vs.field );
+		var b = vs.field === 'price' ? best.price : factValue( best, vs.field );
+		if ( a === null || a === undefined || b === null || b === undefined ) {
+			return false;
+		}
+		var minDiff = vs.min_diff || 0;
+		switch ( vs.op ) {
+			case 'lt':
+				return typeof a === 'number' && typeof b === 'number' && a < b && ( b - a ) >= minDiff;
+			case 'gt':
+				return typeof a === 'number' && typeof b === 'number' && a > b && ( a - b ) >= minDiff;
+			case 'is':
+				return a === vs.value && b !== vs.value;
+			case 'is_not':
+				return a !== b;
+			default:
+				return false;
+		}
+	}
+
+	function buildPersonalizedNote( pers, item, filters, best, isFallback ) {
+		var maxCtx = pers.max_context || 2;
+		var maxReasons = pers.max_reasons || 3;
+		var ctxParts = [];
+		var ctxSeen = {};
+		( pers.context_parts || [] ).forEach( function ( cp ) {
+			if ( ctxParts.length >= maxCtx || ! cp || ! cp.text ) {
+				return;
+			}
+			if ( cp.when && evaluate( cp.when, item, filters, true ) !== true ) {
+				return;
+			}
+			var txt = formatTemplate( cp.text, item, filters, best );
+			if ( txt && ! ctxSeen[ txt ] ) {
+				ctxSeen[ txt ] = true;
+				ctxParts.push( txt );
+			}
+		} );
+
+		var reasonParts = [];
+		var usedGroups = {};
+		var reasonSeen = {};
+		( pers.reasons || [] ).forEach( function ( r ) {
+			if ( reasonParts.length >= maxReasons || ! r || ! r.text ) {
+				return;
+			}
+			if ( r.group && usedGroups[ r.group ] ) {
+				return;
+			}
+			if ( r.when && evaluate( r.when, item, filters, true ) !== true ) {
+				return;
+			}
+			var txt = formatTemplate( r.text, item, filters, best );
+			if ( txt && ! reasonSeen[ txt ] ) {
+				if ( r.group ) {
+					usedGroups[ r.group ] = true;
+				}
+				reasonSeen[ txt ] = true;
+				reasonParts.push( txt );
+			}
+		} );
+
+		if ( ! reasonParts.length ) {
+			return '';
+		}
+
+		var tpl;
+		if ( isFallback && pers.fallback_lead && ctxParts.length ) {
+			tpl = pers.fallback_lead;
+		} else if ( ctxParts.length ) {
+			tpl = pers.lead || 'For deg som prioriterer {context}, treffer denne best med {reasons}.';
+		} else {
+			tpl = pers.lead_reasons_only || 'Anbefales for deg med {reasons}.';
+		}
+
+		var out = tpl.replace( '{context}', joinNorwegian( ctxParts ) ).replace( '{reasons}', joinNorwegian( reasonParts ) );
+
+		var tailText = '';
+		var tails = pers.tail || [];
+		for ( var ti = 0; ti < tails.length; ti++ ) {
+			var t = tails[ ti ];
+			if ( t && t.text && ( ! t.when || evaluate( t.when, item, filters, true ) === true ) ) {
+				tailText = formatTemplate( t.text, item, filters, best );
+				if ( tailText ) {
+					break;
+				}
+			}
+		}
+
+		if ( tailText ) {
+			if ( ! /[.!?]$/.test( out ) ) {
+				out += '.';
+			}
+			out += ' ' + tailText;
+			if ( ! /[.!?]$/.test( out ) ) {
+				out += '.';
+			}
+		}
+		return out;
+	}
+
+	function expertNote( config, item, index, filters, best, isFallback ) {
 		var notes = config.notes || {};
 		if ( item.isBestMatch ) {
+			if ( notes.personalize && typeof notes.personalize === 'object' ) {
+				var pNote = buildPersonalizedNote( notes.personalize, item, filters, best, isFallback );
+				if ( pNote ) {
+					return pNote;
+				}
+			}
 			var rules = notes.best_match_rules || [];
 			for ( var i = 0; i < rules.length; i++ ) {
 				if ( rules[ i ] && rules[ i ].text && evaluate( rules[ i ].when, item, filters, true ) === true ) {
-					return rules[ i ].text;
+					var ruleTxt = formatTemplate( rules[ i ].text, item, filters, best );
+					if ( ruleTxt ) {
+						return ruleTxt;
+					}
 				}
 			}
 			if ( notes.best_match ) {
@@ -194,14 +422,189 @@
 			}
 		}
 		if ( item.isBestOffer && notes.best_offer ) {
+			if ( notes.best_offer.indexOf( '{' ) !== -1 ) {
+				var offerTxt = formatTemplate( notes.best_offer, item, filters, best );
+				if ( offerTxt ) {
+					return offerTxt;
+				}
+			}
 			return notes.best_offer;
+		}
+		if ( ! item.isBestMatch && best && Array.isArray( notes.alt_compare ) ) {
+			for ( var ai = 0; ai < notes.alt_compare.length; ai++ ) {
+				var alt = notes.alt_compare[ ai ];
+				if ( ! alt || ! alt.text ) {
+					continue;
+				}
+				if ( alt.when && evaluate( alt.when, item, filters, true ) !== true ) {
+					continue;
+				}
+				if ( alt.vs_best && ! matchesVsBest( alt.vs_best, item, best ) ) {
+					continue;
+				}
+				var altTxt = formatTemplate( alt.text, item, filters, best );
+				if ( altTxt ) {
+					return altTxt;
+				}
+			}
 		}
 		var pool = ( notes.pool || [] ).filter( function ( n ) {
 			return evaluate( n.when, item, filters, true ) === true;
 		} ).map( function ( n ) {
-			return n.text;
+			return formatTemplate( n.text, item, filters, best );
+		} ).filter( function ( txt ) {
+			return !! txt;
 		} ).concat( notes.generic || [] );
 		return pool.length ? pool[ index % pool.length ] : '';
+	}
+
+	function whyPoints( config, item, filters ) {
+		filters = filters || {};
+		var notes = ( config && config.notes ) || {};
+		var pillsDefs = ( config && config.pills ) || [];
+
+		if ( Array.isArray( notes.why_rules ) && notes.why_rules.length ) {
+			var usedGroups = {};
+			var matched = [];
+			var general = [];
+			var neutrals = [];
+
+			notes.why_rules.forEach( function ( r ) {
+				if ( ! r || ! r.text ) {
+					return;
+				}
+				if ( r.group && usedGroups[ r.group ] ) {
+					return;
+				}
+				if ( r.when && evaluate( r.when, item, filters, true ) !== true ) {
+					return;
+				}
+				var txt = formatTemplate( r.text, item, filters, null );
+				if ( ! txt ) {
+					return;
+				}
+				if ( r.group ) {
+					usedGroups[ r.group ] = true;
+				}
+				var entry = r.neutral ? { t: txt, neutral: true } : { t: txt };
+				if ( r.neutral ) {
+					neutrals.push( entry );
+				} else if ( r.matched_choice ) {
+					matched.push( entry );
+				} else {
+					general.push( entry );
+				}
+			} );
+
+			var maxPos = neutrals.length ? 3 : 4;
+			var list = matched.concat( general ).slice( 0, maxPos );
+
+			if ( list.length < 3 ) {
+				var activeFields = {};
+				pillsDefs.forEach( function ( p ) {
+					if ( list.length >= maxPos ) {
+						return;
+					}
+					if ( usedGroups[ p.field ] || ( p.unless && ( usedGroups[ p.unless ] || activeFields[ p.unless ] ) ) ) {
+						return;
+					}
+					var val = factValue( item, p.field );
+					if ( val === null || val === undefined || val === false ) {
+						return;
+					}
+					activeFields[ p.field ] = true;
+					var text = p.why || p.text || String( val );
+					if ( typeof val === 'number' || typeof val === 'string' ) {
+						text = text.replace( '{v}', typeof val === 'number' ? formatNum( val ) : val );
+					}
+					list.push( { t: text } );
+				} );
+			}
+
+			if ( list.length < maxPos ) {
+				var disc = calcDiscount( item );
+				var save = ( item && item.old > item.price ) ? ( item.old - item.price ) : 0;
+				if ( disc >= 15 && save > 0 ) {
+					list.push( { t: 'Prisavslag på ' + disc + ' % (Spar ' + formatKr( save, item.cur ) + ')' } );
+				}
+			}
+
+			if ( neutrals.length && list.length < 4 ) {
+				list.push( neutrals[ 0 ] );
+			}
+
+			return list.slice( 0, 4 );
+		}
+
+		// Generic fallback for configs without notes.why_rules.
+		var genericList = [];
+		var wt = factValue( item, 'weight' );
+		var sp = factValue( item, 'speed' );
+
+		if ( wt ) {
+			var diff = filters.w ? ( wt - filters.w ) : 0;
+			if ( diff >= 30 ) {
+				genericList.push( { t: 'Tåler ' + formatNum( wt ) + ' kg (' + formatNum( diff ) + ' kg god sikkerhetsmargin over din vekt)' } );
+			} else if ( diff > 0 ) {
+				genericList.push( { t: 'Tåler ' + formatNum( wt ) + ' kg (' + formatNum( diff ) + ' kg over din vekt)' } );
+			} else {
+				genericList.push( { t: 'Maks brukervekt på ' + formatNum( wt ) + ' kg' } );
+			}
+		}
+
+		if ( sp ) {
+			var speedDesc = formatNum( sp ) + ' km/t toppfart';
+			if ( filters.goal === 'walk' ) {
+				speedDesc += ' – jevn og stabil gange';
+			} else if ( filters.goal === 'interval' ) {
+				speedDesc += ( sp >= 18 ? ' – ideell for høypuls og intervaller' : ' – god for tempo og fartsøkninger' );
+			} else if ( filters.goal ) {
+				speedDesc += ( sp >= 15 ? ' – solid for regelmessig løpetrening' : ' – fin for mosjon og lett jogg' );
+			}
+			genericList.push( { t: speedDesc } );
+		}
+
+		var genericFields = {};
+		pillsDefs.forEach( function ( p ) {
+			if ( p.field === 'weight' || p.field === 'speed' ) {
+				return;
+			}
+			if ( p.unless && genericFields[ p.unless ] ) {
+				return;
+			}
+			var val = factValue( item, p.field );
+			if ( val === null || val === undefined || val === false ) {
+				return;
+			}
+			genericFields[ p.field ] = true;
+			var text = p.why || p.text || String( val );
+			if ( typeof val === 'number' || typeof val === 'string' ) {
+				text = text.replace( '{v}', typeof val === 'number' ? formatNum( val ) : val );
+			}
+			genericList.push( { t: text } );
+		} );
+
+		var inc = factValue( item, 'motor_incline' );
+		if ( inc && ! pillsDefs.some( function ( p ) { return p.field === 'motor_incline'; } ) ) {
+			genericList.push( { t: 'Motorisert stigning for effektiv motbakketrening' } );
+		}
+
+		var fd = factValue( item, 'foldable' );
+		if ( fd !== null && fd !== undefined && ! pillsDefs.some( function ( p ) { return p.field === 'foldable'; } ) ) {
+			if ( fd ) {
+				genericList.push( { t: 'Sammenleggbar ramme – enkel å oppbevare' } );
+			} else {
+				genericList.push( { t: 'Fast ramme for maksimal stabilitet under hard belastning', neutral: true } );
+			}
+		}
+
+		var gDisc = calcDiscount( item );
+		var gSave = ( item && item.old > item.price ) ? ( item.old - item.price ) : 0;
+		if ( gDisc >= 15 && gSave > 0 ) {
+			genericList.push( { t: 'Prisavslag på ' + gDisc + '% (Spar ' + formatKr( gSave, item.cur ) + ')' } );
+		}
+
+		return genericList.slice( 0, 4 );
 	}
 
 	/**
@@ -284,11 +687,11 @@
 		}
 
 		results.forEach( function ( p, i ) {
-			p.note = expertNote( config, p, i, filters );
+			p.note = expertNote( config, p, i, filters, best, isFallback );
 		} );
 
 		return { items: results, isFallback: isFallback };
 	}
 
-	return { rank: rank, defaults: defaults, evaluate: evaluate, hardRules: hardRules, isEstimated: isEstimated };
+	return { rank: rank, defaults: defaults, evaluate: evaluate, hardRules: hardRules, isEstimated: isEstimated, whyPoints: whyPoints };
 } ) );

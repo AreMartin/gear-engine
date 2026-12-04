@@ -767,80 +767,10 @@
 
 		/* --- Why points helper --- */
 		function generateWhyPoints( item, a ) {
-			var list = [];
-			var pillsDefs = ( config && config.pills ) || [];
-			var wt = getFact( item, 'weight' );
-			var sp = getFact( item, 'speed' );
-
-			// 1. Weight capacity check with safety margin (verified values only, never price estimates)
-			if ( wt ) {
-				var diff = ( a && a.w ) ? ( wt - a.w ) : 0;
-				if ( diff >= 30 ) {
-					list.push( { t: 'Tåler ' + wt + ' kg (' + diff + ' kg god sikkerhetsmargin over din vekt)' } );
-				} else if ( diff > 0 ) {
-					list.push( { t: 'Tåler ' + wt + ' kg (' + diff + ' kg over din vekt)' } );
-				} else {
-					list.push( { t: 'Maks brukervekt på ' + wt + ' kg' } );
-				}
+			if ( Scoring && typeof Scoring.whyPoints === 'function' ) {
+				return Scoring.whyPoints( config, item, a || {} );
 			}
-
-			// 2. Speed / primary metric
-			if ( sp ) {
-				var speedDesc = sp + ' km/t toppfart';
-				if ( a && a.goal === 'walk' ) {
-					speedDesc += ' – jevn og stabil gange';
-				} else if ( a && a.goal === 'interval' ) {
-					speedDesc += ( sp >= 18 ? ' – ideell for høypuls og intervaller' : ' – god for tempo og fartsøkninger' );
-				} else if ( a && a.goal ) {
-					speedDesc += ( sp >= 15 ? ' – solid for regelmessig løpetrening' : ' – fin for mosjon og lett jogg' );
-				}
-				list.push( { t: speedDesc } );
-			}
-
-			// 3. Dynamic points based on config pills
-			var activeFields = {};
-			pillsDefs.forEach( function ( p ) {
-				if ( p.field === 'weight' || p.field === 'speed' ) {
-					return;
-				}
-				if ( p.unless && activeFields[ p.unless ] ) {
-					return;
-				}
-				var val = getFact( item, p.field );
-				if ( val === null || val === undefined || val === false ) {
-					return;
-				}
-				activeFields[ p.field ] = true;
-				var text = p.why || p.text || String( val );
-				if ( typeof val === 'number' || typeof val === 'string' ) {
-					text = text.replace( '{v}', val );
-				}
-				list.push( { t: text } );
-			} );
-
-			// 4. Incline or frame notes if not already covered in pills
-			var inc = getFact( item, 'motor_incline' );
-			if ( inc && ! pillsDefs.some( function ( p ) { return p.field === 'motor_incline'; } ) ) {
-				list.push( { t: 'Motorisert stigning for effektiv motbakketrening' } );
-			}
-
-			var fd = getFact( item, 'foldable' );
-			if ( fd !== null && fd !== undefined && ! pillsDefs.some( function ( p ) { return p.field === 'foldable'; } ) ) {
-				if ( fd ) {
-					list.push( { t: 'Sammenleggbar ramme – enkel å oppbevare' } );
-				} else {
-					list.push( { t: 'Fast ramme for maksimal stabilitet under hard belastning', neutral: true } );
-				}
-			}
-
-			// 5. Discount highlight
-			var disc = item.discount || ( ( item.old && item.old > item.price ) ? Math.round( ( ( item.old - item.price ) / item.old ) * 100 ) : 0 );
-			var save = ( item.old && item.old > item.price ) ? ( item.old - item.price ) : 0;
-			if ( disc >= 15 && save > 0 ) {
-				list.push( { t: 'Prisavslag på ' + disc + '% (Spar ' + money( save, item.cur ) + ')' } );
-			}
-
-			return list.slice( 0, 4 );
+			return [];
 		}
 
 		/* --- Results View --- */
@@ -979,6 +909,7 @@
 							( o.img ? '<img src="' + esc( o.img ) + '" alt="' + esc( o.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
 						'</div>' +
 						brandEyebrow( o ) + '<h4>' + esc( o.name ) + '</h4>' +
+						( o.note ? '<p class="alt-reason">' + esc( o.note ) + '</p>' : '' ) +
 						'<div class="specs">' + renderProductPills( config, o, true ) + '</div></div>' +
 						'<div class="pricebar">' +
 							'<div class="price">' +
@@ -1038,7 +969,7 @@
 			// Featured top deal card
 			var bestDisc = best.discount || ( ( best.old && best.old > best.price ) ? Math.round( ( ( best.old - best.price ) / best.old ) * 100 ) : 0 );
 			var bestSave = ( best.old && best.old > best.price ) ? ( best.old - best.price ) : 0;
-			var topWhyPoints = generateWhyPoints( best, filters );
+			var topWhyPoints = generateWhyPoints( best, {} );
 
 			var topBadgeLabel = isAmountSort
 				? ( 'Størst kroneavslag' + ( bestSave ? ' (-' + money( bestSave, best.cur ) + ')' : '' ) )
@@ -1098,6 +1029,7 @@
 							( o.img ? '<img src="' + esc( o.img ) + '" alt="' + esc( o.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
 						'</div>' +
 						brandEyebrow( o ) + '<h4>' + esc( o.name ) + '</h4>' +
+						( o.note ? '<p class="alt-reason">' + esc( o.note ) + '</p>' : '' ) +
 						'<div class="specs">' + renderProductPills( config, o, true ) + '</div></div>' +
 						'<div class="pricebar"><div class="price"><b class="num" style="font-size:21px;line-height:26px">' + money( o.price, o.cur ) + '</b>' + ( o.old > o.price ? '<s class="num">' + money( o.old, o.cur ) + '</s>' : '' ) + '</div>' +
 						'<div class="actions"><button type="button" class="btn outlined sl" data-action="cmp" data-id="' + o.id + '">' + ic( 'compare', 18 ) + 'Sammenlign</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored">Butikk' + ic( 'ext', 16 ) + '</a></div></div></div>';

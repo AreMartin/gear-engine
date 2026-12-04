@@ -592,6 +592,331 @@
 	},
 	"notes": {
 		"best_match": "Anbefales for deg fordi den gir den beste balansen mellom stabilitet, passform og pris for dine svar.",
+		"personalize": {
+			"lead": "For deg som søker {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{
+					"when": {
+						"step": "condition",
+						"op": "is",
+						"value": "ligament"
+					},
+					"text": "støtte etter leddbåndsskade"
+				},
+				{
+					"when": {
+						"step": "condition",
+						"op": "is",
+						"value": "meniscus_oa"
+					},
+					"text": "avlastning ved menisk eller artrose"
+				},
+				{
+					"when": {
+						"step": "condition",
+						"op": "is",
+						"value": "patella"
+					},
+					"text": "avlastning rundt kneskålen"
+				},
+				{
+					"when": {
+						"step": "condition",
+						"op": "is",
+						"value": "prevention"
+					},
+					"text": "lett kompresjon til trening"
+				},
+				{
+					"when": {
+						"step": "instability",
+						"op": "is",
+						"value": "high"
+					},
+					"text": "mekanisk sidestabilitet"
+				},
+				{
+					"when": {
+						"step": "fit",
+						"op": "is",
+						"value": "wrap"
+					},
+					"text": "enkel påsetting med borrelås"
+				}
+			],
+			"reasons": [
+				{
+					"group": "stability",
+					"when": {
+						"all": [
+							{
+								"step": "instability",
+								"op": "is",
+								"value": "high"
+							},
+							{
+								"field": "hinged",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "hengslede skinner som gir mekanisk sidestabilitet"
+				},
+				{
+					"group": "stability",
+					"when": {
+						"all": [
+							{
+								"step": "instability",
+								"op": "is",
+								"value": "moderate"
+							},
+							{
+								"field": "side_support",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "fleksible sideavstivere uten stive metallhengsler"
+				},
+				{
+					"group": "stability",
+					"when": {
+						"all": [
+							{
+								"step": "instability",
+								"op": "is",
+								"value": "none"
+							},
+							{
+								"field": "sleeve",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "smidig kompresjon som varmer uten å låse leddet"
+				},
+				{
+					"group": "patella",
+					"when": {
+						"all": [
+							{
+								"step": "condition",
+								"op": "is",
+								"value": "patella"
+							},
+							{
+								"field": "patella",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "målrettet patellaavlastning foran på kneet"
+				},
+				{
+					"group": "fit",
+					"when": {
+						"all": [
+							{
+								"step": "fit",
+								"op": "is",
+								"value": "wrap"
+							},
+							{
+								"field": "wrap",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "omslagsmodell med borrelås som justeres enkelt"
+				},
+				{
+					"group": "fit",
+					"when": {
+						"all": [
+							{
+								"step": "fit",
+								"op": "is",
+								"value": "pull_on"
+							},
+							{
+								"field": "sleeve",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "strømpemodell som sitter tett under klær"
+				}
+			],
+			"tail": [
+				{
+					"when": {
+						"field": "price",
+						"op": "lte",
+						"ref": "b",
+						"mul": 0.85
+					},
+					"text": "Ligger {budget_diff_kr} under maksbudsjettet ditt ({price_kr})."
+				},
+				{
+					"when": {
+						"field": "price",
+						"op": "lte",
+						"ref": "b"
+					},
+					"text": "Innenfor maksbudsjettet ditt på {filter.b_kr}."
+				}
+			]
+		},
+		"why_rules": [
+			{
+				"group": "hinged",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "instability",
+							"op": "is",
+							"value": "high"
+						},
+						{
+							"field": "hinged",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Hengslede skinner hindrer sideveis svikt ved høy ustabilitet"
+			},
+			{
+				"group": "side_support",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "instability",
+							"op": "is",
+							"value": "moderate"
+						},
+						{
+							"field": "side_support",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Fleksible sideavstivere støtter kneet uten tunge skinner"
+			},
+			{
+				"group": "patella",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "condition",
+							"op": "is",
+							"value": "patella"
+						},
+						{
+							"field": "patella",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Avlastende utforming rundt kneskålen demper fremre smerter"
+			},
+			{
+				"group": "wrap",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "fit",
+							"op": "is",
+							"value": "wrap"
+						},
+						{
+							"field": "wrap",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Omslagsmodell med borrelås – tas på uten å bøye kneet mye"
+			},
+			{
+				"group": "sleeve",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "instability",
+							"op": "is",
+							"value": "none"
+						},
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Elastisk kompresjonssleeve gir varme, sirkulasjon og leddfølelse"
+			}
+		],
+		"alt_compare": [
+			{
+				"vs_best": {
+					"field": "price",
+					"op": "lt",
+					"min_diff": 100
+				},
+				"text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget."
+			},
+			{
+				"vs_best": {
+					"field": "wrap",
+					"op": "is",
+					"value": true
+				},
+				"text": "Omslagsmodell med borrelås – lettere å justere enn toppvalget."
+			},
+			{
+				"vs_best": {
+					"field": "patella",
+					"op": "is",
+					"value": true
+				},
+				"text": "Har ekstra avlastning rundt kneskålen."
+			},
+			{
+				"vs_best": {
+					"field": "hinged",
+					"op": "is",
+					"value": true
+				},
+				"text": "Hengslede skinner for enda mer mekanisk sidestabilitet."
+			},
+			{
+				"vs_best": {
+					"field": "side_support",
+					"op": "is",
+					"value": true
+				},
+				"text": "Har innebygde sideavstivere for ekstra sidestøtte."
+			}
+		],
 		"best_match_rules": [
 			{
 				"when": {
@@ -696,7 +1021,7 @@
 				"text": "Anbefales for deg fordi en smidig kompresjonssleeve gir varme, sirkulasjon og støtte uten å hemme bevegelsen."
 			}
 		],
-		"best_offer": "Godt dagstilbud på en solid knestøtte som passer dine kriterier.",
+		"best_offer": "Stort priskutt (-{discount_pct} %, spar {save_kr}) på en solid knestøtte innenfor dine kriterier.",
 		"ranking_first": {
 			"title": "1. Riktig støttenivå og trygghet først",
 			"desc": "Vi prioriterer alltid stabiliteten kneet ditt trenger (kompresjon, sideavstivere eller hengslet skinne) før pris og tilbud avgjør rekkefølgen."

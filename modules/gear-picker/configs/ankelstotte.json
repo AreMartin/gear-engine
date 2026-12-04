@@ -517,6 +517,231 @@
 	},
 	"notes": {
 		"best_match": "Anbefales for deg fordi den gir beste balanse mellom stabilitet, komfort og pris for svarene dine.",
+		"personalize": {
+			"lead": "For deg som trenger {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{
+					"when": {
+						"step": "problem",
+						"op": "is",
+						"value": "chronic"
+					},
+					"text": "kontroll etter gjentatte overtråkk"
+				},
+				{
+					"when": {
+						"step": "problem",
+						"op": "is",
+						"value": "sprain"
+					},
+					"text": "beskyttelse etter akutt overtråkk"
+				},
+				{
+					"when": {
+						"step": "problem",
+						"op": "is",
+						"value": "prevention"
+					},
+					"text": "beskyttelse i idrett"
+				},
+				{
+					"when": {
+						"step": "problem",
+						"op": "is",
+						"value": "daily"
+					},
+					"text": "støtte og komfort i hverdagen"
+				},
+				{
+					"when": {
+						"step": "problem",
+						"op": "is",
+						"value": "achilles"
+					},
+					"text": "avlastning for akilles og hæl"
+				},
+				{
+					"when": {
+						"step": "situation",
+						"op": "is",
+						"value": "sport"
+					},
+					"text": "passform i treningssko"
+				},
+				{
+					"when": {
+						"step": "situation",
+						"op": "is",
+						"value": "acute"
+					},
+					"text": "trygg avlastning i akuttfasen"
+				}
+			],
+			"reasons": [
+				{
+					"group": "structure",
+					"when": {
+						"all": [
+							{
+								"any": [
+									{
+										"step": "strength",
+										"op": "is",
+										"value": "max"
+									},
+									{
+										"step": "problem",
+										"op": "is",
+										"value": "chronic"
+									}
+								]
+							},
+							{
+								"field": "shell",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "halvstiv skinne som blokkerer sideveis vipping"
+				},
+				{
+					"group": "structure",
+					"when": {
+						"field": "inversion",
+						"op": "is",
+						"value": true
+					},
+					"text": "målrettet sikring mot nye vridninger"
+				},
+				{
+					"group": "straps",
+					"when": {
+						"field": "straps",
+						"op": "is",
+						"value": true
+					},
+					"text": "justerbare strammestropper"
+				},
+				{
+					"group": "sleeve",
+					"when": {
+						"field": "sleeve",
+						"op": "is",
+						"value": true
+					},
+					"text": "elastisk kompresjon som varmer og demper hevelse"
+				}
+			],
+			"tail": [
+				{
+					"when": {
+						"field": "price",
+						"op": "lte",
+						"ref": "b",
+						"mul": 0.85
+					},
+					"text": "Ligger {budget_diff_kr} under maksbudsjettet ditt ({price_kr})."
+				},
+				{
+					"when": {
+						"field": "price",
+						"op": "lte",
+						"ref": "b"
+					},
+					"text": "Innenfor maksbudsjettet ditt på {filter.b_kr}."
+				}
+			]
+		},
+		"why_rules": [
+			{
+				"group": "shell",
+				"matched_choice": true,
+				"when": {
+					"field": "shell",
+					"op": "is",
+					"value": true
+				},
+				"text": "Halvstivt skall eller skinne hindrer ankelen i å vippe sideveis"
+			},
+			{
+				"group": "inversion",
+				"matched_choice": true,
+				"when": {
+					"field": "inversion",
+					"op": "is",
+					"value": true
+				},
+				"text": "Konstruert for å begrense inversjon og eversjon ved overtråkk"
+			},
+			{
+				"group": "straps",
+				"matched_choice": true,
+				"when": {
+					"field": "straps",
+					"op": "is",
+					"value": true
+				},
+				"text": "Strammestropper lar deg tilpasse støttenivået i akuttfase og aktivitet"
+			},
+			{
+				"group": "sleeve",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"field": "sleeve",
+							"op": "is",
+							"value": true
+						},
+						{
+							"field": "shell",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "Smidig elastisk kompresjon – passer diskret i vanlige sko"
+			}
+		],
+		"alt_compare": [
+			{
+				"vs_best": {
+					"field": "price",
+					"op": "lt",
+					"min_diff": 100
+				},
+				"text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget."
+			},
+			{
+				"vs_best": {
+					"field": "shell",
+					"op": "is",
+					"value": true
+				},
+				"text": "Halvstiv skinne for sterkere mekanisk sidestøtte enn toppvalget."
+			},
+			{
+				"vs_best": {
+					"field": "straps",
+					"op": "is",
+					"value": true
+				},
+				"text": "Har strammestropper for mer justerbar støtte."
+			},
+			{
+				"vs_best": {
+					"field": "sleeve",
+					"op": "is",
+					"value": true
+				},
+				"text": "Lettere og smalere strømpemodell for tettsittende sko."
+			}
+		],
 		"best_match_rules": [
 			{
 				"when": {
@@ -636,7 +861,7 @@
 				"text": "Anbefales for deg fordi den gir diskret varme og kompresjon som holder ankelen rolig gjennom dagen."
 			}
 		],
-		"best_offer": "Godt dags tilbud på en solid ankelstøtte som matcher kriteriene dine.",
+		"best_offer": "Stort priskutt (-{discount_pct} %, spar {save_kr}) på en solid ankelstøtte innenfor dine kriterier.",
 		"fallback_notice": "Budsjettet ditt var lavere enn modellene med det støttenivået ankelen trenger. For å ikke anbefale for svak støtte viser vi de rimeligste alternativene som dekker stabilitetsbehovet.",
 		"pool": [
 			{

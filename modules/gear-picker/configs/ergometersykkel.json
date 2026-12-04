@@ -312,6 +312,20 @@
 							"op": "is",
 							"value": false
 						}
+					],
+					"bonus": [
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true,
+							"points": 2
+						},
+						{
+							"field": "quiet",
+							"op": "is",
+							"value": true,
+							"points": 1.5
+						}
 					]
 				},
 				{
@@ -324,6 +338,26 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "flywheel",
+							"op": "gte",
+							"value": 14,
+							"points": 3
+						},
+						{
+							"field": "flywheel",
+							"op": "gte",
+							"value": 20,
+							"points": 2
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 140,
+							"points": 2
+						}
 					]
 				},
 				{
@@ -335,6 +369,20 @@
 							"field": "recumbent",
 							"op": "is",
 							"value": true
+						}
+					],
+					"bonus": [
+						{
+							"field": "low_step",
+							"op": "is",
+							"value": true,
+							"points": 3
+						},
+						{
+							"field": "quiet",
+							"op": "is",
+							"value": true,
+							"points": 2
 						}
 					]
 				},
@@ -368,6 +416,14 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "low_step",
+							"op": "is",
+							"value": true,
+							"points": 4
+						}
 					]
 				},
 				{
@@ -385,7 +441,27 @@
 				{
 					"val": "gentle",
 					"title": "Rolig mosjon & opptrening (1–2 økter/uke)",
-					"desc": "Fokus på myk bevegelse, leddsirkulasjon og enkel betjening."
+					"desc": "Fokus på myk bevegelse, leddsirkulasjon og enkel betjening.",
+					"bonus": [
+						{
+							"field": "low_step",
+							"op": "is",
+							"value": true,
+							"points": 3
+						},
+						{
+							"field": "quiet",
+							"op": "is",
+							"value": true,
+							"points": 2
+						},
+						{
+							"field": "price",
+							"op": "lte",
+							"value": 8000,
+							"points": 2
+						}
+					]
 				},
 				{
 					"val": "active",
@@ -396,6 +472,20 @@
 							"field": "flywheel",
 							"op": "gte",
 							"value": 6
+						}
+					],
+					"bonus": [
+						{
+							"field": "flywheel",
+							"op": "gte",
+							"value": 8,
+							"points": 2
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 130,
+							"points": 2
 						}
 					]
 				},
@@ -408,6 +498,20 @@
 							"field": "flywheel",
 							"op": "gte",
 							"value": 9
+						}
+					],
+					"bonus": [
+						{
+							"field": "flywheel",
+							"op": "gte",
+							"value": 12,
+							"points": 3
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 150,
+							"points": 3
 						}
 					]
 				}
@@ -427,6 +531,20 @@
 							"field": "magnetic",
 							"op": "is",
 							"value": true
+						}
+					],
+					"bonus": [
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true,
+							"points": 2
+						},
+						{
+							"field": "quiet",
+							"op": "is",
+							"value": true,
+							"points": 2
 						}
 					]
 				},
@@ -452,12 +570,28 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "app",
+							"op": "is",
+							"value": true,
+							"points": 3
+						}
 					]
 				},
 				{
 					"val": "none",
 					"title": "Standard display holder",
-					"desc": "Trenger kun grunnleggende treningsdata (tid, distanse, watt, puls)."
+					"desc": "Trenger kun grunnleggende treningsdata (tid, distanse, watt, puls).",
+					"bonus": [
+						{
+							"field": "app",
+							"op": "is",
+							"value": false,
+							"points": 2
+						}
+					]
 				}
 			]
 		},
@@ -532,11 +666,11 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
+		"base": 72,
 		"fallback_score": 70,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
@@ -544,22 +678,544 @@
 				"from": {
 					"ref": "w"
 				},
-				"per": 0.1,
+				"per": 0.06,
 				"cap": 4
 			},
 			{
 				"field": "flywheel",
 				"from": {
+					"step": "use",
+					"map": {
+						"heavy": 9,
+						"active": 6
+					},
 					"default": 6
 				},
-				"per": 0.5,
-				"cap": 5
+				"per": 0.4,
+				"cap": 4,
+				"if": {
+					"any": [
+						{
+							"step": "use",
+							"op": "is",
+							"value": "active"
+						},
+						{
+							"step": "use",
+							"op": "is",
+							"value": "heavy"
+						}
+					]
+				}
 			}
 		],
 		"min_offer_discount": 5
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling basert på dine kriterier. Optimal balanse mellom sittestilling, motstand og pris.",
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{
+					"when": {
+						"step": "bike_type",
+						"op": "is",
+						"value": "recumbent"
+					},
+					"text": "sittesykkel med ryggstøtte"
+				},
+				{
+					"when": {
+						"step": "bike_type",
+						"op": "is",
+						"value": "spinning"
+					},
+					"text": "intens spinning"
+				},
+				{
+					"when": {
+						"step": "access",
+						"op": "is",
+						"value": "low"
+					},
+					"text": "lavt innsteg"
+				},
+				{
+					"when": {
+						"step": "use",
+						"op": "is",
+						"value": "heavy"
+					},
+					"text": "hyppig hardtrening"
+				},
+				{
+					"when": {
+						"step": "use",
+						"op": "is",
+						"value": "gentle"
+					},
+					"text": "skånsom mosjon"
+				},
+				{
+					"when": {
+						"step": "resistance",
+						"op": "is",
+						"value": "magnetic"
+					},
+					"text": "stillegående magnetmotstand"
+				},
+				{
+					"when": {
+						"step": "tech",
+						"op": "is",
+						"value": "app"
+					},
+					"text": "app-tilkobling"
+				},
+				{
+					"when": {
+						"step": "bike_type",
+						"op": "is",
+						"value": "upright"
+					},
+					"text": "oppreist trimsykkel"
+				}
+			],
+			"reasons": [
+				{
+					"group": "access",
+					"when": {
+						"all": [
+							{
+								"step": "access",
+								"op": "is",
+								"value": "low"
+							},
+							{
+								"field": "low_step",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "lavt innsteg for trygg påstigning"
+				},
+				{
+					"group": "bike_type",
+					"when": {
+						"all": [
+							{
+								"step": "bike_type",
+								"op": "is",
+								"value": "recumbent"
+							},
+							{
+								"field": "recumbent",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "ergonomisk ryggstøtte"
+				},
+				{
+					"group": "bike_type",
+					"when": {
+						"all": [
+							{
+								"step": "bike_type",
+								"op": "is",
+								"value": "spinning"
+							},
+							{
+								"field": "spinning",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "sporty sittestilling for høy puls"
+				},
+				{
+					"group": "flywheel",
+					"when": {
+						"all": [
+							{
+								"any": [
+									{
+										"step": "use",
+										"op": "is",
+										"value": "active"
+									},
+									{
+										"step": "use",
+										"op": "is",
+										"value": "heavy"
+									},
+									{
+										"step": "bike_type",
+										"op": "is",
+										"value": "spinning"
+									}
+								]
+							},
+							{
+								"field": "flywheel",
+								"op": "gte",
+								"value": 6
+							}
+						]
+					},
+					"text": "{spec.flywheel} kg svinghjul for jevnt tråkk"
+				},
+				{
+					"group": "resistance",
+					"when": {
+						"all": [
+							{
+								"step": "resistance",
+								"op": "is",
+								"value": "magnetic"
+							},
+							{
+								"field": "magnetic",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "stillegående magnetmotstand"
+				},
+				{
+					"group": "tech",
+					"when": {
+						"all": [
+							{
+								"step": "tech",
+								"op": "is",
+								"value": "app"
+							},
+							{
+								"field": "app",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "Bluetooth-støtte for Zwift og treningsapper"
+				},
+				{
+					"group": "tech",
+					"when": {
+						"all": [
+							{
+								"step": "tech",
+								"op": "is",
+								"value": "none"
+							},
+							{
+								"field": "app",
+								"op": "is",
+								"value": false
+							}
+						]
+					},
+					"text": "enkel betjening uten unødvendige apper"
+				},
+				{
+					"group": "weight",
+					"when": {
+						"field": "weight",
+						"op": "gte",
+						"ref": "w",
+						"add": 25
+					},
+					"text": "{weight_margin} kg vektmargin for {filter.w} kg"
+				},
+				{
+					"group": "weight",
+					"when": {
+						"field": "weight",
+						"op": "gte",
+						"ref": "w"
+					},
+					"text": "{spec.weight} kg maks brukervekt"
+				}
+			],
+			"tail": [
+				{
+					"when": {
+						"field": "price",
+						"op": "lte",
+						"ref": "b",
+						"mul": 0.85
+					},
+					"text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt."
+				},
+				{
+					"when": {
+						"field": "price",
+						"op": "lte",
+						"ref": "b"
+					},
+					"text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}."
+				}
+			]
+		},
+		"why_rules": [
+			{
+				"group": "bike_type",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "bike_type",
+							"op": "is",
+							"value": "recumbent"
+						},
+						{
+							"field": "recumbent",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Sittesykkel med ryggstøtte som avlaster korsrygg og knær"
+			},
+			{
+				"group": "bike_type",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "bike_type",
+							"op": "is",
+							"value": "spinning"
+						},
+						{
+							"field": "spinning",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Bygget for intens spinning, høy puls og tråkkfrekvens"
+			},
+			{
+				"group": "bike_type",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "bike_type",
+							"op": "is",
+							"value": "upright"
+						},
+						{
+							"field": "spinning",
+							"op": "is",
+							"value": false
+						},
+						{
+							"field": "recumbent",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "Klassisk oppreist sittestilling for komfortabel hverdagstrening"
+			},
+			{
+				"group": "access",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "access",
+							"op": "is",
+							"value": "low"
+						},
+						{
+							"field": "low_step",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Lavt innsteg gjør det trygt og enkelt å gå av og på"
+			},
+			{
+				"group": "flywheel",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "use",
+							"op": "is",
+							"value": "heavy"
+						},
+						{
+							"field": "flywheel",
+							"op": "gte",
+							"value": 9
+						}
+					]
+				},
+				"text": "{spec.flywheel} kg svinghjul gir tung motstand og jevn tråkkfølelse"
+			},
+			{
+				"group": "flywheel",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "use",
+							"op": "is",
+							"value": "active"
+						},
+						{
+							"field": "flywheel",
+							"op": "gte",
+							"value": 6
+						}
+					]
+				},
+				"text": "{spec.flywheel} kg svinghjul – godt tilpasset 3–4 økter i uka"
+			},
+			{
+				"group": "resistance",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "resistance",
+							"op": "is",
+							"value": "magnetic"
+						},
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Stillegående magnetmotstand med jevn regulering"
+			},
+			{
+				"group": "tech",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "app"
+						},
+						{
+							"field": "app",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Bluetooth-støtte for Zwift, Kinomap og treningsapper"
+			},
+			{
+				"group": "weight",
+				"matched_choice": true,
+				"when": {
+					"field": "weight",
+					"op": "gte",
+					"ref": "w",
+					"add": 30
+				},
+				"text": "Tåler {spec.weight} kg ({weight_margin} kg god sikkerhetsmargin over {filter.w} kg)"
+			},
+			{
+				"group": "weight",
+				"matched_choice": true,
+				"when": {
+					"field": "weight",
+					"op": "gte",
+					"ref": "w",
+					"add": 1
+				},
+				"text": "Tåler {spec.weight} kg ({weight_margin} kg over din oppgitte vekt)"
+			},
+			{
+				"group": "flywheel",
+				"when": {
+					"field": "flywheel",
+					"op": "gte",
+					"value": 1
+				},
+				"text": "Svinghjul på {spec.flywheel} kg"
+			},
+			{
+				"group": "weight",
+				"when": {
+					"field": "weight",
+					"op": "gte",
+					"value": 50
+				},
+				"text": "Maks brukervekt: {spec.weight} kg"
+			},
+			{
+				"group": "magnetic",
+				"when": {
+					"field": "magnetic",
+					"op": "is",
+					"value": true
+				},
+				"text": "Magnetisk og stillegående motstand"
+			}
+		],
+		"alt_compare": [
+			{
+				"vs_best": {
+					"field": "price",
+					"op": "lt",
+					"min_diff": 1000
+				},
+				"text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget."
+			},
+			{
+				"vs_best": {
+					"field": "flywheel",
+					"op": "gt",
+					"min_diff": 2
+				},
+				"text": "Tyngre svinghjul ({spec.flywheel} kg mot {best.flywheel} kg) for jevnere tråkk."
+			},
+			{
+				"vs_best": {
+					"field": "weight",
+					"op": "gt",
+					"min_diff": 15
+				},
+				"text": "Høyere maks brukervekt ({spec.weight} kg mot {best.weight} kg)."
+			},
+			{
+				"vs_best": {
+					"field": "low_step",
+					"op": "is",
+					"value": true
+				},
+				"text": "Har lavt innsteg for enklere av- og påstigning."
+			},
+			{
+				"vs_best": {
+					"field": "app",
+					"op": "is",
+					"value": true
+				},
+				"text": "Har Bluetooth / app-støtte for treningsapper."
+			}
+		],
 		"best_match_rules": [
 			{
 				"when": {
@@ -647,7 +1303,7 @@
 				"text": "Anbefales for deg fordi den kobles enkelt til treningsapper via Bluetooth slik at du kan følge økter og fremgang."
 			}
 		],
-		"best_offer": "Stort priskutt akkurat nå. Mye sykkel for pengene innenfor ditt budsjett.",
+		"best_offer": "Stort priskutt (-{discount_pct} %, spar {save_kr}) innenfor dine kriterier.",
 		"pool": [
 			{
 				"when": {

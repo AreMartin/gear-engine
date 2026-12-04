@@ -247,7 +247,21 @@
 				{
 					"val": "walk",
 					"title": "Gåing & lett mosjon",
-					"desc": "Rolig tempo, enklere behov"
+					"desc": "Rolig tempo, enklere behov",
+					"bonus": [
+						{
+							"field": "speed",
+							"op": "lte",
+							"value": 16,
+							"points": 5
+						},
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
+					]
 				},
 				{
 					"val": "run",
@@ -258,6 +272,26 @@
 							"field": "speed",
 							"op": "gte",
 							"value": 15
+						}
+					],
+					"bonus": [
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 18,
+							"points": 1.5
+						},
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 20,
+							"points": 1.5
+						},
+						{
+							"field": "cushion",
+							"op": "is",
+							"value": true,
+							"points": 1.5
 						}
 					]
 				},
@@ -271,6 +305,26 @@
 							"op": "gte",
 							"value": 18
 						}
+					],
+					"bonus": [
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 20,
+							"points": 1.5
+						},
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 22,
+							"points": 3.5
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 150,
+							"points": 1.5
+						}
 					]
 				}
 			]
@@ -283,7 +337,15 @@
 				{
 					"val": "light",
 					"title": "Lett bruk",
-					"desc": "1-2 økter i uka av én person"
+					"desc": "1-2 økter i uka av én person",
+					"bonus": [
+						{
+							"field": "price",
+							"op": "lte",
+							"value": 16000,
+							"points": 2
+						}
+					]
 				},
 				{
 					"val": "active",
@@ -295,6 +357,20 @@
 							"op": "gte",
 							"ref": "w",
 							"add": 10
+						}
+					],
+					"bonus": [
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 135,
+							"points": 1.5
+						},
+						{
+							"field": "cushion",
+							"op": "is",
+							"value": true,
+							"points": 1
 						}
 					]
 				},
@@ -313,6 +389,26 @@
 							"field": "price",
 							"op": "gte",
 							"value": 8000
+						}
+					],
+					"bonus": [
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 150,
+							"points": 2
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 170,
+							"points": 3
+						},
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": false,
+							"points": 2
 						}
 					]
 				}
@@ -344,7 +440,13 @@
 							"field": "cushion",
 							"op": "is",
 							"value": true,
-							"points": 4
+							"points": 3
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 145,
+							"points": 1.5
 						}
 					]
 				},
@@ -383,6 +485,18 @@
 							"op": "is",
 							"value": true,
 							"points": 5
+						},
+						{
+							"field": "cushion",
+							"op": "is",
+							"value": true,
+							"points": 1.5
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 150,
+							"points": 2.5
 						}
 					]
 				}
@@ -403,12 +517,34 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
 					]
 				},
 				{
 					"val": "any",
 					"title": "Fast ramme / Spiller ingen rolle",
-					"desc": "Har dedikert plass. Prioriterer maksimal stabilitet."
+					"desc": "Har dedikert plass. Prioriterer maksimal stabilitet.",
+					"bonus": [
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": false,
+							"points": 3
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 165,
+							"points": 1.5
+						}
+					]
 				}
 			]
 		},
@@ -426,6 +562,20 @@
 							"field": "motor_incline",
 							"op": "is",
 							"value": true
+						}
+					],
+					"bonus": [
+						{
+							"field": "incline",
+							"op": "gte",
+							"value": 12,
+							"points": 1
+						},
+						{
+							"field": "incline",
+							"op": "gte",
+							"value": 15,
+							"points": 2
 						}
 					]
 				},
@@ -451,6 +601,14 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "screen",
+							"op": "is",
+							"value": true,
+							"points": 1.5
+						}
 					]
 				},
 				{
@@ -472,12 +630,37 @@
 								}
 							]
 						}
+					],
+					"bonus": [
+						{
+							"all": [
+								{
+									"field": "app",
+									"op": "is",
+									"value": true
+								},
+								{
+									"field": "screen",
+									"op": "is",
+									"value": false
+								}
+							],
+							"points": 2.5
+						}
 					]
 				},
 				{
 					"val": "none",
 					"title": "Standard display holder",
-					"desc": "Trenger kun det viktigste (tid, fart, distanse)."
+					"desc": "Trenger kun det viktigste (tid, fart, distanse).",
+					"bonus": [
+						{
+							"field": "screen",
+							"op": "is",
+							"value": false,
+							"points": 2.5
+						}
+					]
 				}
 			]
 		},
@@ -567,11 +750,11 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
+		"base": 65,
 		"fallback_score": 70,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
@@ -584,16 +767,43 @@
 					},
 					"default": 12
 				},
-				"per": 0.5,
-				"cap": 4
+				"per": 0.7,
+				"cap": 3.5,
+				"if": {
+					"any": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "run"
+						},
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "interval"
+						}
+					]
+				}
 			},
 			{
 				"field": "weight",
 				"from": {
 					"ref": "w"
 				},
-				"per": 0.1,
-				"cap": 4
+				"per": 0.03,
+				"cap": 2.5
+			},
+			{
+				"field": "incline",
+				"from": {
+					"default": 10
+				},
+				"per": 0.25,
+				"cap": 3,
+				"if": {
+					"step": "incline",
+					"op": "is",
+					"value": "yes"
+				}
 			}
 		],
 		"shop_bias": {
@@ -604,6 +814,827 @@
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling basert på dine kriterier. Optimal kombinasjon av ytelse og pris.",
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{
+					"when": {
+						"step": "cushion",
+						"op": "is",
+						"value": "rehab"
+					},
+					"text": "trygg opptrening"
+				},
+				{
+					"when": {
+						"step": "cushion",
+						"op": "is",
+						"value": "soft"
+					},
+					"text": "leddvennlig demping"
+				},
+				{
+					"when": {
+						"step": "goal",
+						"op": "is",
+						"value": "interval"
+					},
+					"text": "tøffe intervaller"
+				},
+				{
+					"when": {
+						"step": "goal",
+						"op": "is",
+						"value": "run"
+					},
+					"text": "regelmessig løping"
+				},
+				{
+					"when": {
+						"step": "goal",
+						"op": "is",
+						"value": "walk"
+					},
+					"text": "gåing hjemme"
+				},
+				{
+					"when": {
+						"step": "freq",
+						"op": "is",
+						"value": "heavy"
+					},
+					"text": "hyppig daglig bruk"
+				},
+				{
+					"when": {
+						"step": "space",
+						"op": "is",
+						"value": "foldable"
+					},
+					"text": "sammenleggbar oppbevaring"
+				},
+				{
+					"when": {
+						"step": "incline",
+						"op": "is",
+						"value": "yes"
+					},
+					"text": "motbakketrening"
+				},
+				{
+					"when": {
+						"step": "tech",
+						"op": "is",
+						"value": "screen"
+					},
+					"text": "integrert touchskjerm"
+				}
+			],
+			"reasons": [
+				{
+					"group": "cushion",
+					"when": {
+						"all": [
+							{
+								"step": "cushion",
+								"op": "is",
+								"value": "rehab"
+							},
+							{
+								"field": "rehab",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "egen stabilitetskonstruksjon for rehabilitering"
+				},
+				{
+					"group": "cushion",
+					"when": {
+						"all": [
+							{
+								"step": "cushion",
+								"op": "is",
+								"value": "soft"
+							},
+							{
+								"field": "cushion",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "skånsomt dempesystem"
+				},
+				{
+					"group": "speed",
+					"when": {
+						"all": [
+							{
+								"step": "goal",
+								"op": "is",
+								"value": "interval"
+							},
+							{
+								"field": "speed",
+								"op": "gte",
+								"value": 18
+							}
+						]
+					},
+					"text": "{spec.speed} km/t toppfart"
+				},
+				{
+					"group": "speed",
+					"when": {
+						"all": [
+							{
+								"step": "goal",
+								"op": "is",
+								"value": "run"
+							},
+							{
+								"field": "speed",
+								"op": "gte",
+								"value": 15
+							}
+						]
+					},
+					"text": "{spec.speed} km/t toppfart"
+				},
+				{
+					"group": "speed",
+					"when": {
+						"all": [
+							{
+								"step": "goal",
+								"op": "is",
+								"value": "walk"
+							},
+							{
+								"field": "speed",
+								"op": "lte",
+								"value": 16
+							}
+						]
+					},
+					"text": "{spec.speed} km/t tilpasset rolig tempo"
+				},
+				{
+					"group": "speed",
+					"when": {
+						"all": [
+							{
+								"step": "goal",
+								"op": "is",
+								"value": "walk"
+							},
+							{
+								"field": "speed",
+								"op": "gt",
+								"value": 16
+							}
+						]
+					},
+					"text": "stødig gange (opptil {spec.speed} km/t ved behov)"
+				},
+				{
+					"group": "frame",
+					"when": {
+						"all": [
+							{
+								"step": "space",
+								"op": "is",
+								"value": "any"
+							},
+							{
+								"field": "foldable",
+								"op": "is",
+								"value": false
+							}
+						]
+					},
+					"text": "fast ramme uten foldeledd"
+				},
+				{
+					"group": "frame",
+					"when": {
+						"all": [
+							{
+								"step": "space",
+								"op": "is",
+								"value": "foldable"
+							},
+							{
+								"field": "foldable",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "sammenleggbar ramme"
+				},
+				{
+					"group": "incline",
+					"when": {
+						"all": [
+							{
+								"step": "incline",
+								"op": "is",
+								"value": "yes"
+							},
+							{
+								"field": "incline",
+								"op": "gte",
+								"value": 1
+							}
+						]
+					},
+					"text": "{spec.incline} % motorisert stigning"
+				},
+				{
+					"group": "incline",
+					"when": {
+						"all": [
+							{
+								"step": "incline",
+								"op": "is",
+								"value": "yes"
+							},
+							{
+								"field": "motor_incline",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "motorisert stigning"
+				},
+				{
+					"group": "tech",
+					"when": {
+						"all": [
+							{
+								"step": "tech",
+								"op": "is",
+								"value": "screen"
+							},
+							{
+								"field": "screen",
+								"op": "is",
+								"value": true
+							}
+						]
+					},
+					"text": "integrert touchskjerm"
+				},
+				{
+					"group": "tech",
+					"when": {
+						"all": [
+							{
+								"step": "tech",
+								"op": "is",
+								"value": "app"
+							},
+							{
+								"field": "app",
+								"op": "is",
+								"value": true
+							},
+							{
+								"field": "screen",
+								"op": "is",
+								"value": false
+							}
+						]
+					},
+					"text": "Bluetooth-appstøtte uten skjermpåslag"
+				},
+				{
+					"group": "tech",
+					"when": {
+						"all": [
+							{
+								"step": "tech",
+								"op": "is",
+								"value": "none"
+							},
+							{
+								"field": "screen",
+								"op": "is",
+								"value": false
+							}
+						]
+					},
+					"text": "rent standarddisplay uten skjermtillegg"
+				},
+				{
+					"group": "weight",
+					"when": {
+						"all": [
+							{
+								"step": "freq",
+								"op": "is",
+								"value": "heavy"
+							},
+							{
+								"field": "weight",
+								"op": "gte",
+								"ref": "w",
+								"add": 40
+							}
+						]
+					},
+					"text": "solid ramme for {spec.weight} kg"
+				},
+				{
+					"group": "weight",
+					"when": {
+						"field": "weight",
+						"op": "gte",
+						"ref": "w",
+						"add": 20
+					},
+					"text": "{weight_margin} kg vektmargin for {filter.w} kg"
+				},
+				{
+					"group": "weight",
+					"when": {
+						"field": "weight",
+						"op": "gte",
+						"ref": "w"
+					},
+					"text": "{spec.weight} kg maks brukervekt"
+				}
+			],
+			"tail": [
+				{
+					"when": {
+						"field": "price",
+						"op": "lte",
+						"ref": "b",
+						"mul": 0.85
+					},
+					"text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt."
+				},
+				{
+					"when": {
+						"field": "price",
+						"op": "lte",
+						"ref": "b"
+					},
+					"text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}."
+				}
+			]
+		},
+		"why_rules": [
+			{
+				"group": "goal",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "interval"
+						},
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 20
+						}
+					]
+				},
+				"text": "{spec.speed} km/t toppfart – laget for raske intervaller og sprint"
+			},
+			{
+				"group": "goal",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "interval"
+						},
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 18
+						}
+					]
+				},
+				"text": "{spec.speed} km/t toppfart – holder godt til intervalltrening"
+			},
+			{
+				"group": "goal",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "run"
+						},
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 15
+						}
+					]
+				},
+				"text": "{spec.speed} km/t toppfart – god kapasitet for faste løpeturer"
+			},
+			{
+				"group": "goal",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "walk"
+						},
+						{
+							"field": "speed",
+							"op": "gte",
+							"value": 6
+						}
+					]
+				},
+				"text": "{spec.speed} km/t – jevn og stabil gange i hverdagen"
+			},
+			{
+				"group": "cushion",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "cushion",
+							"op": "is",
+							"value": "rehab"
+						},
+						{
+							"field": "rehab",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Tilrettelagt for rehabilitering, stabilitet og trygt steg"
+			},
+			{
+				"group": "cushion",
+				"matched_choice": true,
+				"neutral": true,
+				"when": {
+					"all": [
+						{
+							"step": "cushion",
+							"op": "is",
+							"value": "rehab"
+						},
+						{
+							"field": "rehab",
+							"op": "is",
+							"value": false
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 130
+						}
+					]
+				},
+				"text": "Ikke egen klinikkmodell med gelender – valgt for ekstra høy stabilitet ({spec.weight} kg maks brukervekt)"
+			},
+			{
+				"group": "cushion",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "cushion",
+							"op": "is",
+							"value": "soft"
+						},
+						{
+							"field": "cushion",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Skånsomt dempesystem som avlaster knær og ledd"
+			},
+			{
+				"group": "space",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "space",
+							"op": "is",
+							"value": "foldable"
+						},
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Sammenleggbar ramme – vippes opp for å spare gulvplass"
+			},
+			{
+				"group": "space",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "space",
+							"op": "is",
+							"value": "any"
+						},
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "Fast ramme uten foldeledd for maksimal stabilitet"
+			},
+			{
+				"group": "space",
+				"matched_choice": true,
+				"neutral": true,
+				"when": {
+					"all": [
+						{
+							"step": "space",
+							"op": "is",
+							"value": "any"
+						},
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": true
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 140
+						}
+					]
+				},
+				"text": "Sammenleggbar konstruksjon (færre modeller har fast ramme; {spec.weight} kg kapasitet gir solid støtte)"
+			},
+			{
+				"group": "incline",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "incline",
+							"op": "is",
+							"value": "yes"
+						},
+						{
+							"field": "incline",
+							"op": "gte",
+							"value": 1
+						}
+					]
+				},
+				"text": "{spec.incline} % motorisert stigning – dekker motbakkebehovet"
+			},
+			{
+				"group": "incline",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "incline",
+							"op": "is",
+							"value": "yes"
+						},
+						{
+							"field": "motor_incline",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Motorisert stigning – klar for effektiv motbakketrening"
+			},
+			{
+				"group": "tech",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "screen"
+						},
+						{
+							"field": "screen",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Integrert touchskjerm – akkurat som ønsket"
+			},
+			{
+				"group": "tech",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "app"
+						},
+						{
+							"field": "app",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				"text": "Bluetooth / app-støtte for Zwift, Kinomap og nettbrett"
+			},
+			{
+				"group": "tech",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "tech",
+							"op": "is",
+							"value": "none"
+						},
+						{
+							"field": "screen",
+							"op": "is",
+							"value": false
+						}
+					]
+				},
+				"text": "Enkelt standarddisplay uten fordyrende touchskjerm"
+			},
+			{
+				"group": "weight",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{
+							"step": "freq",
+							"op": "is",
+							"value": "heavy"
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"ref": "w",
+							"add": 40
+						}
+					]
+				},
+				"text": "Tåler {spec.weight} kg ({weight_margin} kg solid margin for hyppig bruk)"
+			},
+			{
+				"group": "weight",
+				"matched_choice": true,
+				"when": {
+					"field": "weight",
+					"op": "gte",
+					"ref": "w",
+					"add": 30
+				},
+				"text": "Tåler {spec.weight} kg ({weight_margin} kg god sikkerhetsmargin over din vekt)"
+			},
+			{
+				"group": "weight",
+				"matched_choice": true,
+				"when": {
+					"field": "weight",
+					"op": "gte",
+					"ref": "w",
+					"add": 1
+				},
+				"text": "Tåler {spec.weight} kg ({weight_margin} kg over din oppgitte vekt)"
+			},
+			{
+				"group": "speed",
+				"when": {
+					"field": "speed",
+					"op": "gte",
+					"value": 1
+				},
+				"text": "Toppfart opptil {spec.speed} km/t"
+			},
+			{
+				"group": "weight",
+				"when": {
+					"field": "weight",
+					"op": "gte",
+					"value": 50
+				},
+				"text": "Maks brukervekt på {spec.weight} kg"
+			},
+			{
+				"group": "incline",
+				"when": {
+					"field": "incline",
+					"op": "gte",
+					"value": 1
+				},
+				"text": "{spec.incline} % motorisert stigning"
+			}
+		],
+		"alt_compare": [
+			{
+				"vs_best": {
+					"field": "price",
+					"op": "lt",
+					"min_diff": 3000
+				},
+				"text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget."
+			},
+			{
+				"when": {
+					"step": "incline",
+					"op": "is",
+					"value": "yes"
+				},
+				"vs_best": {
+					"field": "incline",
+					"op": "gt",
+					"min_diff": 2
+				},
+				"text": "Brattere motbakke ({spec.incline} % mot {best.incline} % på toppvalget)."
+			},
+			{
+				"when": {
+					"any": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "interval"
+						},
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "run"
+						}
+					]
+				},
+				"vs_best": {
+					"field": "speed",
+					"op": "gt",
+					"min_diff": 1
+				},
+				"text": "Høyere toppfart ({spec.speed} km/t mot {best.speed} km/t)."
+			},
+			{
+				"vs_best": {
+					"field": "weight",
+					"op": "gt",
+					"min_diff": 10
+				},
+				"text": "Høyere maks brukervekt ({spec.weight} kg mot {best.weight} kg)."
+			},
+			{
+				"when": {
+					"step": "space",
+					"op": "is",
+					"value": "any"
+				},
+				"vs_best": {
+					"field": "foldable",
+					"op": "is",
+					"value": false
+				},
+				"text": "Fast ramme uten foldeledd for ekstra stabilitet."
+			},
+			{
+				"vs_best": {
+					"field": "foldable",
+					"op": "is",
+					"value": true
+				},
+				"text": "Kan felles sammen for å spare gulvplass hjemme."
+			}
+		],
 		"best_match_rules": [
 			{
 				"when": {
@@ -717,7 +1748,7 @@
 				"text": "Anbefales for deg fordi integrert touchskjerm gjør det enkelt å styre øktene og bruke apper direkte på møllen."
 			}
 		],
-		"best_offer": "Stort priskutt akkurat nå. Mye for pengene innenfor dine preferanser.",
+		"best_offer": "Stort priskutt (-{discount_pct} %, spar {save_kr}) innenfor dine kriterier.",
 		"pool": [
 			{
 				"when": {
@@ -788,12 +1819,21 @@
 			},
 			{
 				"when": {
-					"field": "weight",
-					"op": "gte",
-					"ref": "w",
-					"add": 30
+					"all": [
+						{
+							"field": "weight",
+							"op": "gte",
+							"value": 140
+						},
+						{
+							"field": "weight",
+							"op": "gte",
+							"ref": "w",
+							"add": 30
+						}
+					]
 				},
-				"text": "Massiv ramme og byggekvalitet. Tåler tung, daglig bruk."
+				"text": "Massiv ramme og byggekvalitet ({spec.weight} kg kapasitet). Tåler tung, daglig bruk."
 			},
 			{
 				"when": {
