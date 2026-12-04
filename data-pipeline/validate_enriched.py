@@ -59,6 +59,14 @@ CATEGORY_RULES: dict[str, list[dict]] = {
             "set": {"hinged": False, "side_support": False},
         },
     ],
+    "ankelstotte": [
+        {
+            # A rigid/semi-rigid ankle shell orthosis by definition restricts inversion.
+            "name": "shell_implies_inversion",
+            "when": {"shell": True},
+            "set": {"inversion": True},
+        },
+    ],
 }
 
 

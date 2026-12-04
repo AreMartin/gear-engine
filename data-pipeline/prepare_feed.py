@@ -10,9 +10,10 @@ Generic across categories. For a category slug (e.g. "knestotter") the script:
    config "feed_url"/"feed_urls" key > .env FEED_URLS (comma separated).
    Downloads are cached under data-pipeline/temp/ (use --refresh to re-fetch,
    --input <file> to parse a local XML instead).
-3. Parses Google-Shopping RSS <item> feeds (Addrevenue/Adtraction/TradeTracker)
-   and TradeDoubler <product> feeds, filters out-of-stock, missing/low price
-   and mis-categorized noise per the config match rules.
+3. Parses Google-Shopping RSS <item> feeds (Addrevenue/Adtraction),
+   TradeTracker <product> XML, TradeDoubler <product> XML, and JSON/NDJSON
+   feeds (TradeDoubler API & generic arrays/wrappers), plain or gzipped,
+   and filters out-of-stock, missing/low price and noise per the config.
 4. Groups size/side variants into one product per deterministic group_id,
    always derived from the title with size (XS-XXXXL, str. 1-99) and side
    (Hoyre/Venstre) suffixes stripped and slugified (same normalization as
@@ -31,6 +32,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
 import html
 import json
 import re
@@ -189,30 +191,139 @@ def strip_tags(markup: str) -> str:
     return text.strip()
 
 
-def parse_price(raw: str) -> tuple[float, str]:
-    """'799 NOK' / '1 299,00 kr' -> (float, currency)."""
+OUT_OF_STOCK_VALUES = frozenset(
+    {
+        "0",
+        "no",
+        "false",
+        "out of stock",
+        "outofstock",
+        "out_of_stock",
+        "not in stock",
+        "unavailable",
+        "tomt",
+        "ikke på lager",
+        "utsolgt",
+    }
+)
+
+AFFILIATE_NETWORK_HOSTS = frozenset(
+    {
+        "tradedoubler",
+        "tradetracker",
+        "adtraction",
+        "addrevenue",
+        "awin",
+        "awin1",
+        "webgains",
+        "zanox",
+        "affilinet",
+        "doinmedia",
+        "perfion",
+        "rakuten",
+        "cj",
+        "commissionjunction",
+        "commission-junction",
+        "shareasale",
+        "tradelabz",
+        "sovent",
+    }
+)
+
+
+def parse_price(raw: object) -> tuple[float, str]:
+    """'799 NOK' / '14.999,50' / 159.0 -> (float, currency)."""
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return float(raw), ""
     text = html.unescape(str(raw or "")).strip()
+    if not text:
+        return 0.0, ""
     match = re.search(r"(\d[\d\s.,]*)", text)
     if not match:
         return 0.0, ""
     number = match.group(1).replace(" ", "").replace("\u00a0", "")
     if "," in number and "." in number:
-        number = number.replace(",", "")
+        if number.rfind(",") > number.rfind("."):
+            number = number.replace(".", "").replace(",", ".")
+        else:
+            number = number.replace(",", "")
     else:
         number = number.replace(",", ".")
     try:
         value = float(number)
     except ValueError:
         return 0.0, ""
-    currency = "kr" if re.search(r"(nok|kr)", text, re.IGNORECASE) else ""
+    currency = "kr" if re.search(r"\b(?:nok|kr)\b", text, re.IGNORECASE) else ""
+    if not currency:
+        cur_match = re.search(r"\b([A-Za-z]{3})\b", text)
+        if cur_match:
+            code = cur_match.group(1).upper()
+            currency = "kr" if code == "NOK" else code
     return value, currency
 
 
+def normalize_currency(raw: object) -> str:
+    cur = str(raw or "").strip()
+    if not cur or cur.upper() in ("NOK", "KR"):
+        return "kr"
+    return cur.upper()
+
+
+def parse_stock_status(raw: object) -> bool:
+    """Port of Gear_Engine_Sync_Engine::parse_stock_status()."""
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)):
+        return raw > 0
+    text = str(raw or "").strip().lower()
+    if text == "":
+        return True
+    if text in OUT_OF_STOCK_VALUES:
+        return False
+    try:
+        if float(text) <= 0:
+            return False
+    except ValueError:
+        pass
+    return True
+
+
 def merchant_from_url(url: str) -> str:
-    host = (urlparse(url or "").hostname or "").lower()
-    if host.startswith("www."):
-        host = host[4:]
-    return host.split(".")[0].capitalize() if host else ""
+    """Port of Gear_Engine_Sync_Engine::derive_store_name()."""
+    target = (url or "").strip()
+    if not target:
+        return ""
+    domain = ""
+    redirect_match = re.search(
+        r"(?:url|u)=https?(?:%3A%2F%2F|%253A%252F%252F|://)([^%&/?']+)(?=%|&|\?|/|'|$)",
+        target,
+        re.IGNORECASE,
+    )
+    if redirect_match:
+        domain = redirect_match.group(1)
+    else:
+        td_match = re.search(
+            r"(?:^|[)&(])url\((?:https?(?:%3A%2F%2F|%253A%252F%252F|://))?([^%&/?']+)(?=%|&|\?|\)|/|'|$)",
+            target,
+            re.IGNORECASE,
+        )
+        if td_match:
+            domain = td_match.group(1)
+        else:
+            domain = urlparse(target).hostname or ""
+
+    domain = domain.strip().lower()
+    if not domain:
+        return ""
+    domain = re.sub(
+        r"^(?:do\.|partner\.|www\.|click\.|pdt\.|imp\.|secure\.|api\.|track\.|redirect\.|links\.|link\.|t\.|s\.|go\.|offer\.|image\.|images\.)+",
+        "",
+        domain,
+    )
+    first = domain.split(".")[0]
+    if not first or first in AFFILIATE_NETWORK_HOSTS:
+        return ""
+    return first.capitalize()
 
 
 def strip_size_variant(title: str) -> tuple[str, str]:
@@ -245,6 +356,43 @@ def slugify(text: str) -> str:
     return text.strip("-")
 
 
+def local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def local_children(node: ET.Element, name: str) -> list[ET.Element]:
+    target = name.lower()
+    return [child for child in node if local_name(child.tag).lower() == target]
+
+
+def local_child(node: ET.Element, name: str) -> ET.Element | None:
+    target = name.lower()
+    for child in node:
+        if local_name(child.tag).lower() == target:
+            return child
+    return None
+
+
+def child_text(node: ET.Element, *names: str) -> str:
+    """First non-empty text among direct child local names (namespace-agnostic) or attributes."""
+    by_local: dict[str, str] = {}
+    for child in node:
+        lname = local_name(child.tag).lower()
+        txt = (child.text or "").strip()
+        if txt and lname not in by_local:
+            by_local[lname] = txt
+    for name in names:
+        clean = name.split(":", 1)[-1].lower()
+        if clean in by_local:
+            return by_local[clean]
+        if name in node.attrib and (node.attrib[name] or "").strip():
+            return node.attrib[name].strip()
+        for ak, av in node.attrib.items():
+            if ak.lower() == clean and (av or "").strip():
+                return av.strip()
+    return ""
+
+
 def find_text(node: ET.Element, *names: str) -> str:
     """First non-empty text among tag names (plain or g:/ns2: namespaced)."""
     for name in names:
@@ -259,14 +407,15 @@ def parse_rss_items(root: ET.Element, source: str) -> list[dict]:
     products = []
     for item in root.iter("item"):
         title = html.unescape(find_text(item, "title"))
-        link = find_text(item, "link")
-        original = find_text(item, "original_link")
+        link = html.unescape(find_text(item, "link"))
+        original = html.unescape(find_text(item, "original_link"))
         description = find_text(item, "description")
         price_raw = find_text(item, "sale_price", "price")
         regular_raw = find_text(item, "price")
         availability = find_text(item, "availability").lower()
         price, currency = parse_price(price_raw)
         regular, _ = parse_price(regular_raw)
+        url = link or original
         products.append(
             {
                 "source_feed": source,
@@ -275,10 +424,10 @@ def parse_rss_items(root: ET.Element, source: str) -> list[dict]:
                 "description": strip_tags(description),
                 "price": price,
                 "regular_price": regular if regular > price else 0.0,
-                "currency": currency or "kr",
-                "in_stock": availability in ("in stock", "in_stock", "instock", "yes", "1", "true"),
+                "currency": normalize_currency(currency),
+                "in_stock": parse_stock_status(availability),
                 "availability": availability,
-                "url": link or original,
+                "url": url,
                 "original_url": original or link,
                 "image": find_text(item, "image_link"),
                 "brand": find_text(item, "brand"),
@@ -286,48 +435,88 @@ def parse_rss_items(root: ET.Element, source: str) -> list[dict]:
                 "gtin": find_text(item, "gtin"),
                 "mpn": find_text(item, "mpn"),
                 "item_group_id": find_text(item, "item_group_id"),
+                "merchant": merchant_from_url(original or url),
             }
         )
     return products
 
 
 def parse_tradedoubler(root: ET.Element, source: str) -> list[dict]:
+    """Parse TradeDoubler Products API XML (<products><product> with <offers><offer>)."""
     products = []
-    for node in root.iter(f"{{{TD_NS}}}product"):
-        name = html.unescape(find_text(node, "name"))
-        description = find_text(node, "description")
-        image = find_text(node, "productImage")
-        brand = find_text(node, "brand")
-        categories = [
-            (c.get("name") or "").strip()
-            for c in node.iter(f"{{{TD_NS2}}}category")
-        ]
-        fields = {
-            f.get("name", ""): (f.text or "").strip()
-            for f in node.iter(f"{{{TD_NS2}}}field")
-        }
-        best_offer: dict | None = None
-        for offer in node.iter("offer"):
-            price_node = offer.find(f"{{{TD_NS2}}}price")
-            price, currency = parse_price(price_node.text if price_node is not None else "")
-            availability = (find_text(offer, "availability") or "").lower()
-            in_stock = availability in ("in stock", "in_stock", "instock")
+    for node in root.iter():
+        if local_name(node.tag).lower() != "product":
+            continue
+        name = html.unescape(child_text(node, "name", "title"))
+        description = child_text(node, "description", "summary")
+        image = child_text(node, "productImage", "imageUrl", "image_url", "image")
+        brand = child_text(node, "brand", "merke")
+
+        categories: list[str] = []
+        cats_node = local_child(node, "categories")
+        if cats_node is not None:
+            for c in local_children(cats_node, "category"):
+                cval = (c.text or "").strip() or (c.get("name") or "").strip() or (c.get("tdCategoryName") or "").strip()
+                if cval:
+                    categories.append(cval)
+
+        fields: dict[str, str] = {}
+        fields_node = local_child(node, "fields")
+        if fields_node is not None:
+            for f in local_children(fields_node, "field"):
+                fname = (f.get("name") or "").strip().lower()
+                if fname:
+                    fields[fname] = (f.text or "").strip()
+
+        ids_node = local_child(node, "identifiers")
+        id_ean = child_text(ids_node, "ean", "gtin", "sku", "mpn") if ids_node is not None else ""
+
+        best_in_stock: dict | None = None
+        best_any: dict | None = None
+        offers_node = local_child(node, "offers")
+        offer_nodes = local_children(offers_node, "offer") if offers_node is not None else []
+        for offer_node in offer_nodes:
+            price_nodes = local_children(offer_node, "price")
+            if not price_nodes:
+                history_node = local_child(offer_node, "priceHistory")
+                price_nodes = local_children(history_node, "price") if history_node is not None else []
+            price = 0.0
+            currency = ""
+            if price_nodes:
+                last_price = price_nodes[-1]
+                price, currency = parse_price(last_price.text or "")
+                if not currency:
+                    currency = (last_price.get("currency") or "").strip()
+
+            raw_avail = child_text(offer_node, "availability", "inStock", "in_stock", "stock", "quantity")
+            in_stock = parse_stock_status(raw_avail)
+            offer_url = html.unescape(
+                child_text(offer_node, "productUrl", "product_url", "URL", "url", "link", "sourceProductUrl")
+            )
+            merchant = child_text(offer_node, "programName", "program_name", "merchant", "shop")
+            if not merchant:
+                merchant = merchant_from_url(offer_url)
+
             candidate = {
                 "price": price,
-                "currency": currency or "kr",
+                "currency": normalize_currency(currency),
                 "in_stock": in_stock,
-                "url": find_text(offer, "productUrl"),
-                "merchant": find_text(offer, "programName"),
+                "url": offer_url,
+                "merchant": merchant,
+                "source_product_id": (offer_node.get("sourceProductId") or offer_node.get("id") or "").strip(),
             }
-            if not in_stock:
-                continue
-            if best_offer is None or (price and price < best_offer["price"]):
-                best_offer = candidate
-        offer = best_offer or {}
+            if best_any is None or (price > 0 and (best_any["price"] <= 0 or price < best_any["price"])):
+                best_any = candidate
+            if in_stock and (best_in_stock is None or (price > 0 and (best_in_stock["price"] <= 0 or price < best_in_stock["price"]))):
+                best_in_stock = candidate
+
+        offer = best_in_stock or best_any or {}
+        gtin = fields.get("gtin") or fields.get("ean") or id_ean
+        pid = gtin or offer.get("source_product_id") or child_text(node, "id", "ID") or name
         products.append(
             {
                 "source_feed": source,
-                "id": fields.get("gtin") or name,
+                "id": pid,
                 "title": name,
                 "description": strip_tags(description),
                 "price": float(offer.get("price") or 0.0),
@@ -339,9 +528,9 @@ def parse_tradedoubler(root: ET.Element, source: str) -> list[dict]:
                 "original_url": offer.get("url") or "",
                 "image": image,
                 "brand": brand,
-                "category": " > ".join(c for c in categories if c),
-                "gtin": fields.get("gtin", ""),
-                "mpn": "",
+                "category": " > ".join(categories),
+                "gtin": gtin,
+                "mpn": fields.get("mpn", ""),
                 "item_group_id": fields.get("item_group_id", ""),
                 "merchant": offer.get("merchant") or "",
             }
@@ -349,12 +538,368 @@ def parse_tradedoubler(root: ET.Element, source: str) -> list[dict]:
     return products
 
 
+def parse_tradetracker(root: ET.Element, source: str) -> list[dict]:
+    """Parse TradeTracker XML (<products><product> with <properties><property name='...'><value>)."""
+    products = []
+    for node in root.iter():
+        if local_name(node.tag).lower() != "product":
+            continue
+
+        props: dict[str, str] = {}
+        props_node = local_child(node, "properties")
+        if props_node is not None:
+            for prop in local_children(props_node, "property"):
+                pname = (prop.get("name") or "").strip().lower()
+                val_node = local_child(prop, "value")
+                pval = ((val_node.text if val_node is not None else prop.text) or "").strip()
+                if pname and pval and pname not in props:
+                    props[pname] = pval
+
+        title = html.unescape(child_text(node, "name", "title", "product_name", "productName"))
+        description = child_text(node, "description", "summary", "desc", "long_description")
+
+        price_node = local_child(node, "price")
+        price, currency = parse_price(price_node.text if price_node is not None else "")
+        if not currency and price_node is not None:
+            currency = (price_node.get("currency") or "").strip()
+
+        regular_raw = (
+            props.get("fromprice")
+            or props.get("regularprice")
+            or props.get("oldprice")
+            or props.get("regular_price")
+            or child_text(node, "fromPrice", "regular_price", "old_price")
+        )
+        regular, _ = parse_price(regular_raw)
+
+        url = html.unescape(child_text(node, "URL", "url", "link", "productUrl", "trackingUrl"))
+        image = ""
+        images_node = local_child(node, "images")
+        if images_node is not None:
+            img_children = local_children(images_node, "image")
+            if img_children:
+                image = (img_children[0].text or "").strip()
+        if not image:
+            image = (
+                props.get("imageurl_large")
+                or props.get("imageurl")
+                or props.get("image_url")
+                or props.get("image")
+                or child_text(node, "imageURL_large", "imageUrl", "image_url", "image", "image_link")
+            )
+
+        brand = child_text(node, "brand", "merke") or props.get("brand", "")
+        merchant = (
+            child_text(node, "merchant", "shop", "programName")
+            or props.get("merchant")
+            or props.get("shop")
+            or props.get("programname")
+            or merchant_from_url(url)
+        )
+        raw_avail = (
+            props.get("availability")
+            or props.get("stock")
+            or props.get("instock")
+            or child_text(node, "availability", "stock", "instock", "in_stock")
+        )
+        in_stock = parse_stock_status(raw_avail)
+
+        category = props.get("categorypath", "")
+        if not category:
+            cats_node = local_child(node, "categories")
+            if cats_node is not None:
+                cat_list = [
+                    (c.get("path") or c.text or "").strip()
+                    for c in local_children(cats_node, "category")
+                    if (c.get("path") or c.text or "").strip()
+                ]
+                category = " > ".join(cat_list)
+        if not category:
+            category = child_text(node, "categoryPath", "category", "product_type")
+
+        gtin = child_text(node, "ean", "gtin") or props.get("ean") or props.get("gtin") or ""
+        pid = gtin or node.get("ID") or node.get("id") or props.get("productid") or child_text(node, "id", "ID") or title
+        item_group_id = child_text(node, "item_group_id") or props.get("item_group_id") or ""
+
+        products.append(
+            {
+                "source_feed": source,
+                "id": pid,
+                "title": title,
+                "description": strip_tags(description),
+                "price": price,
+                "regular_price": regular if regular > price else 0.0,
+                "currency": normalize_currency(currency),
+                "in_stock": in_stock,
+                "availability": raw_avail.lower() if raw_avail else ("in_stock" if in_stock else "out_of_stock"),
+                "url": url,
+                "original_url": url,
+                "image": image,
+                "brand": brand,
+                "category": category,
+                "gtin": gtin,
+                "mpn": child_text(node, "mpn") or props.get("mpn", ""),
+                "item_group_id": item_group_id,
+                "merchant": merchant,
+            }
+        )
+    return products
+
+
+def _jget(record: dict, *keys: str) -> object:
+    lower_map = {str(k).lower(): v for k, v in record.items()}
+    for key in keys:
+        if key in record and record[key] is not None:
+            val = record[key]
+            if not isinstance(val, str) or val.strip() != "":
+                return val
+        val = lower_map.get(key.lower())
+        if val is not None and (not isinstance(val, str) or val.strip() != ""):
+            return val
+    return None
+
+
+def _jstr(record: dict, *keys: str) -> str:
+    val = _jget(record, *keys)
+    if isinstance(val, (str, int, float)) and not isinstance(val, bool):
+        return str(val).strip()
+    return ""
+
+
+def _jval(value: object) -> str:
+    if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+        return str(value).strip()
+    if isinstance(value, dict):
+        for k in ("url", "imageUrl", "image_url", "value", "amount"):
+            sub = value.get(k)
+            if isinstance(sub, (str, int, float)) and not isinstance(sub, bool) and str(sub).strip():
+                return str(sub).strip()
+    return ""
+
+
+def _json_offer_price(offer: dict) -> tuple[float, str]:
+    raw_price = offer.get("price") if "price" in offer else offer.get("Price")
+    cur = ""
+    if isinstance(raw_price, dict):
+        cur = str(raw_price.get("currency") or "").strip()
+        raw_price = raw_price.get("value") if raw_price.get("value") is not None else raw_price.get("amount")
+    if raw_price is not None:
+        p, parsed_cur = parse_price(raw_price)
+        if p > 0:
+            return p, cur or parsed_cur
+    history = offer.get("priceHistory")
+    if isinstance(history, list):
+        for entry in reversed(history):
+            if not isinstance(entry, dict):
+                continue
+            hp = entry.get("price")
+            hcur = ""
+            if isinstance(hp, dict):
+                hcur = str(hp.get("currency") or "").strip()
+                hp = hp.get("value") if hp.get("value") is not None else hp.get("amount")
+            if hp is not None:
+                p, parsed_cur = parse_price(hp)
+                if p > 0:
+                    return p, hcur or parsed_cur
+    return 0.0, ""
+
+
+def _unwrap_json_records(data: object) -> list[dict]:
+    if isinstance(data, list):
+        return [r for r in data if isinstance(r, dict)]
+    if isinstance(data, dict):
+        for key in ("products", "items", "data", "results", "records", "feed"):
+            val = _jget(data, key)
+            if isinstance(val, list):
+                return [r for r in val if isinstance(r, dict)]
+        for val in data.values():
+            if isinstance(val, list) and any(isinstance(x, dict) for x in val):
+                return [r for r in val if isinstance(r, dict)]
+        if _jget(data, "name", "title", "product_name", "productName") is not None:
+            return [data]
+    return []
+
+
+def parse_json_feed(text: str, source: str) -> list[dict]:
+    """Parse TradeDoubler JSON, generic JSON arrays/wrappers, and NDJSON."""
+    records: list[dict] = []
+    try:
+        records = _unwrap_json_records(json.loads(text))
+    except json.JSONDecodeError:
+        for line in text.splitlines():
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                obj = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict):
+                records.append(obj)
+
+    products = []
+    for raw in records:
+        offer: dict = {}
+        offer_price = 0.0
+        offer_currency = ""
+        offers = _jget(raw, "offers")
+        if isinstance(offers, list) and offers:
+            best_in_stock: tuple[dict, float, str] | None = None
+            best_any: tuple[dict, float, str] | None = None
+            for cand in offers:
+                if not isinstance(cand, dict):
+                    continue
+                cprice, ccur = _json_offer_price(cand)
+                cavail = _jget(cand, "availability", "inStock", "in_stock", "stock", "instock", "quantity")
+                cin_stock = parse_stock_status("" if cavail is None else cavail)
+                if best_any is None or (cprice > 0 and (best_any[1] <= 0 or cprice < best_any[1])):
+                    best_any = (cand, cprice, ccur)
+                if cin_stock and (best_in_stock is None or (cprice > 0 and (best_in_stock[1] <= 0 or cprice < best_in_stock[1]))):
+                    best_in_stock = (cand, cprice, ccur)
+            picked = best_in_stock or best_any
+            if picked is not None:
+                offer, offer_price, offer_currency = picked
+
+        title = html.unescape(_jstr(raw, "name", "title", "product_name", "productName", "article_name"))
+        description = _jstr(raw, "description", "summary", "desc", "long_description", "content")
+
+        raw_sale = _jget(raw, "sale_price", "salePrice", "discount_price")
+        raw_main_price = _jget(raw, "price", "current_price", "product_price", "productPrice")
+        sale_val, sale_cur = parse_price(_jval(raw_sale) if isinstance(raw_sale, dict) else (raw_sale or ""))
+        main_val, main_cur = parse_price(_jval(raw_main_price) if isinstance(raw_main_price, dict) else (raw_main_price or ""))
+
+        currency = ""
+        if sale_val > 0:
+            price = sale_val
+            currency = sale_cur or main_cur
+            regular = main_val if main_val > price else 0.0
+        else:
+            price = main_val
+            currency = main_cur
+            if price <= 0 and offer:
+                price = offer_price
+                currency = offer_currency
+            if not currency and isinstance(raw_main_price, dict):
+                currency = str(raw_main_price.get("currency") or "").strip()
+            raw_reg = _jget(
+                raw,
+                "fromPrice", "from_price", "regular_price", "old_price",
+                "original_price", "retail_price", "rrp", "price_old", "previousPrice",
+            )
+            if raw_reg is None and offer:
+                raw_reg = _jget(offer, "previousPrice", "previous_price", "regularPrice", "oldPrice")
+            regular, _ = parse_price(raw_reg or "")
+            if regular <= price:
+                regular = 0.0
+
+        if not currency:
+            currency = _jstr(raw, "currency", "price_currency")
+            if not currency and offer:
+                currency = _jstr(offer, "currency", "price_currency")
+
+        url = html.unescape(
+            _jstr(raw, "URL", "url", "productUrl", "product_url", "trackingUrl", "affiliate_url", "link", "deep_link")
+        )
+        if not url and offer:
+            url = html.unescape(
+                _jstr(offer, "productUrl", "product_url", "URL", "url", "link", "trackingUrl", "affiliate_url", "deep_link", "sourceProductUrl", "source_product_url")
+            )
+        original = html.unescape(_jstr(raw, "original_link", "originalLink", "original_url", "originalUrl"))
+
+        image = ""
+        images = _jget(raw, "images")
+        if isinstance(images, list) and images:
+            image = _jval(images[0])
+        if not image:
+            image = _jval(_jget(raw, "imageURL_large", "imageUrl", "image_url", "image", "largeImageUrl", "product_image_url", "image_link", "productImage", "product_image"))
+
+        brand = _jstr(raw, "brand", "manufacturer", "merke")
+        merchant = _jstr(raw, "merchant", "merchant_name", "programName", "program_name", "shop", "shop_name")
+        if not merchant and offer:
+            merchant = _jstr(offer, "programName", "program_name", "merchant", "merchant_name", "shop", "shop_name")
+        if not merchant:
+            merchant = merchant_from_url(url or original)
+
+        raw_stock = _jget(raw, "availability", "instock", "in_stock", "stock", "inStock", "quantity")
+        if raw_stock is None and offer:
+            raw_stock = _jget(offer, "availability", "inStock", "in_stock", "stock", "instock", "quantity")
+        in_stock = parse_stock_status("" if raw_stock is None else raw_stock)
+
+        category = _jstr(raw, "categoryPath", "category_path", "product_type", "category", "category_name", "product_category", "department")
+        cats = _jget(raw, "categories")
+        if isinstance(cats, list) and cats:
+            cat_list: list[str] = []
+            for entry in cats:
+                if isinstance(entry, dict):
+                    cname = str(entry.get("name") or entry.get("tdCategoryName") or "").strip()
+                    if cname:
+                        cat_list.append(cname)
+                elif entry is not None and str(entry).strip():
+                    cat_list.append(str(entry).strip())
+            if cat_list:
+                category = " > ".join(cat_list)
+
+        gtin = _jstr(raw, "gtin", "GTIN", "ean", "EAN")
+        identifiers = _jget(raw, "identifiers")
+        if not gtin and isinstance(identifiers, dict):
+            for idk in ("gtin", "ean", "sku", "mpn", "upc", "isbn"):
+                gtin = _jval(identifiers.get(idk))
+                if gtin:
+                    break
+        mpn = _jstr(raw, "mpn", "MPN")
+        if not mpn and isinstance(identifiers, dict):
+            mpn = _jval(identifiers.get("mpn"))
+
+        pid = _jstr(raw, "id", "ID", "product_id", "productId", "productID", "sku", "SKU", "ean", "EAN", "gtin", "GTIN")
+        if not pid:
+            pid = gtin or (_jstr(offer, "sourceProductId", "source_product_id", "spId", "id") if offer else "") or title
+
+        products.append(
+            {
+                "source_feed": source,
+                "id": pid,
+                "title": title,
+                "description": strip_tags(description),
+                "price": price,
+                "regular_price": regular,
+                "currency": normalize_currency(currency),
+                "in_stock": in_stock,
+                "availability": str(raw_stock).lower() if raw_stock is not None else ("in_stock" if in_stock else "out_of_stock"),
+                "url": url or original,
+                "original_url": original or url,
+                "image": image,
+                "brand": brand,
+                "category": category,
+                "gtin": gtin,
+                "mpn": mpn,
+                "item_group_id": _jstr(raw, "item_group_id", "itemGroupId"),
+                "merchant": merchant,
+            }
+        )
+    return products
+
+
 def parse_feed(path: Path, source: str) -> list[dict]:
-    root = ET.parse(path).getroot()
-    if root.tag == f"{{{TD_NS}}}products" or root.tag.endswith("}product"):
+    raw = path.read_bytes()
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    stripped = raw.lstrip(b"\xef\xbb\xbf \t\r\n")
+    if stripped[:1] in (b"{", b"["):
+        try:
+            text = raw.lstrip(b"\xef\xbb\xbf").decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.lstrip(b"\xef\xbb\xbf").decode("utf-8", errors="replace")
+        return parse_json_feed(text, source)
+
+    root = ET.fromstring(raw)
+    has_td_ns = TD_NS in root.tag or any(node.tag == f"{{{TD_NS}}}product" for node in root.iter())
+    has_offers = any(local_name(node.tag).lower() == "offers" for node in root.iter())
+    if has_td_ns or (local_name(root.tag).lower() == "products" and has_offers):
         return parse_tradedoubler(root, source)
-    if any(node.tag == f"{{{TD_NS}}}product" for node in root.iter()):
-        return parse_tradedoubler(root, source)
+    has_product = any(local_name(node.tag).lower() == "product" for node in root.iter())
+    has_item = any(local_name(node.tag).lower() == "item" for node in root.iter())
+    if has_product and not has_item:
+        return parse_tradetracker(root, source)
     return parse_rss_items(root, source)
 
 

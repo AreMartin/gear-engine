@@ -1,0 +1,58 @@
+{
+	"ankelskinne-50s8": {
+		"shell": true,
+		"straps": true,
+		"sleeve": false,
+		"inversion": true,
+		"needs_review": false
+	},
+	"ankelstotte-50s3": {
+		"shell": true,
+		"straps": true,
+		"sleeve": false,
+		"inversion": true,
+		"needs_review": false
+	},
+	"ankelstotte-a1": {
+		"shell": false,
+		"straps": true,
+		"sleeve": false,
+		"inversion": true,
+		"needs_review": false
+	},
+	"ankelstotte-ekstra-sterk-40804": {
+		"shell": false,
+		"straps": true,
+		"sleeve": true,
+		"inversion": true,
+		"needs_review": false
+	},
+	"ankelstotte-komfort-40203": {
+		"shell": false,
+		"straps": true,
+		"sleeve": true,
+		"inversion": false,
+		"needs_review": false
+	},
+	"ankelstotte-standard-40803": {
+		"shell": false,
+		"straps": false,
+		"sleeve": true,
+		"inversion": false,
+		"needs_review": false
+	},
+	"kraftig-ankelstotte-a2-dx": {
+		"shell": true,
+		"straps": true,
+		"sleeve": false,
+		"inversion": true,
+		"needs_review": false
+	},
+	"tynn-ankelbandasje-filmista": {
+		"shell": false,
+		"straps": true,
+		"sleeve": true,
+		"inversion": true,
+		"needs_review": false
+	}
+}

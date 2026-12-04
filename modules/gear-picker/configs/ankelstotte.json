@@ -37,7 +37,8 @@
 		"exclude_patterns": [
 			"/(?:^|[^\\p{L}])\\s*(reim|stropp|pute|trekk|pose|kabel|adapter)\\s+(til|for)\\b/iu"
 		],
-		"min_price": 199
+		"min_price": 199,
+		"dedupe_variants": true
 	},
 	"specs": {
 		"shell": {

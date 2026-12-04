@@ -569,4 +569,20 @@ $uncollapsed_products = Gear_Engine_Gear_Picker::get_products( 'knestotte', $no_
 t( 'collapse: dedupe_variants=false keeps all enriched listings unmerged', 3 === count( $uncollapsed_products ) && true === $uncollapsed_products[0]['enriched'] && true === $uncollapsed_products[2]['enriched'] );
 Gear_Engine_Product_Service::$raw_posts = array();
 
+$ankle_enriched = Gear_Engine_Gear_Picker::get_enriched( 'ankelstotte' );
+t( 'ankle enriched: data file is not a picker type', ! in_array( 'ankelstotte_enriched', Gear_Engine_Gear_Picker::get_types(), true ) );
+t( 'ankle enriched: resolves all 8 products', is_array( $ankle_enriched ) && 8 === count( $ankle_enriched ) );
+t( 'ankle: dedupe_variants enabled for size/side collapsing', true === ( $ankle_config['match']['dedupe_variants'] ?? false ) );
+
+$ankle_a2dx_post = $mk_shop_knee_post( 420, 'Kraftig ankelstøtte | A2-DX', 1299.0, 'Bandasjeshop' );
+$ankle_a2dx_post->post_excerpt = 'Ankelstøtte.';
+$ankle_a2dx_post->post_content = 'Ankelstøtte.';
+$res_a2dx = Gear_Engine_Gear_Picker::evaluate_post( $ankle_a2dx_post, $ankle_config );
+t( 'ankle enriched: curated shell beats silent text on A2-DX', null !== $res_a2dx['item']
+	&& true === $res_a2dx['item']['specs']['shell']
+	&& true === $res_a2dx['item']['specs']['straps']
+	&& true === $res_a2dx['item']['specs']['inversion']
+	&& true === $res_a2dx['item']['enriched']
+	&& 'kraftig-ankelstotte-a2-dx' === $res_a2dx['item']['group_id'] );
+
 exit( $failures ? 1 : 0 );
