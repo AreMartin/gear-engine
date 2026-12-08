@@ -15,6 +15,11 @@
 	-webkit-tap-highlight-color: transparent;
 }
 
+#fysio-modal-overlay,
+#modal-content-area {
+	overscroll-behavior: contain !important;
+}
+
 .fysio-app-container *,
 #fysio-modal-overlay *,
 #print-container * {
