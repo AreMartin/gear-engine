@@ -1,0 +1,478 @@
+{
+  "label": "Albue og underarm",
+  "summary": "Tennisalbue, golfalbue, musearm og stivhet",
+  "area": "arm-albue",
+  "order": 25,
+  "icon": "elbow",
+  "version": "0.1.0",
+  "reviewStatus": "draft-unreviewed",
+  "title": "Symptomsjekk: Albue og underarm",
+  "description": "Svar på noen korte spørsmål om albuen og underarmen din for en målrettet vurdering av hva som er mest sannsynlig og hva du bør gjøre nå.",
+  "defaultAnswers": {
+    "age": null,
+    "onset": null,
+    "location": [],
+    "triggers": [],
+    "symptoms": [],
+    "red_flags": [],
+    "pain_level": 5
+  },
+  "steps": [
+    {
+      "id": "age",
+      "title": "Hvilken aldersgruppe tilhører du?",
+      "description": "Alder og belastningsmønster gir oss viktige hint om hvilke sener eller strukturer i albuen som er mest utsatt.",
+      "type": "single",
+      "options": [
+        {
+          "id": "under30",
+          "icon": "User",
+          "title": "Under 30 år",
+          "subtitle": "Oftere idrettsbelastning, akutt strekk eller støt"
+        },
+        {
+          "id": "30-55",
+          "icon": "Activity",
+          "title": "30 til 55 år",
+          "subtitle": "Høyest forekomst av tennisalbue, golfalbue og musearm"
+        },
+        {
+          "id": "over55",
+          "icon": "Clock",
+          "title": "Over 55 år",
+          "subtitle": "Mer vanlig med seneirritasjon og naturlig leddstivhet"
+        }
+      ]
+    },
+    {
+      "id": "onset",
+      "title": "Hvordan og når startet plagene?",
+      "description": "Startet smertene brått ved et konkret uhell, eller har de bygget seg opp over tid etter gjentatt bruk?",
+      "type": "single",
+      "helpText": "Akutt betyr at smerten kom plutselig etter et fall, løft eller slag. Gradvis betyr at plagene kom snikende etter arbeid, trening eller tastaturbruk.",
+      "options": [
+        {
+          "id": "acute",
+          "icon": "Zap",
+          "title": "Akutt skade eller plutselig rykk",
+          "subtitle": "Oppsto brått ved fall, tungt løft eller et slag"
+        },
+        {
+          "id": "gradual",
+          "icon": "Activity",
+          "title": "Kom snikende over tid",
+          "subtitle": "Bygget seg opp gradvis ved arbeid, tastatur eller trening"
+        }
+      ]
+    },
+    {
+      "id": "location",
+      "title": "Hvor kjenner du smerten best?",
+      "description": "Utsiden, innsiden og baksiden av albuen har helt ulike sener og strukturer. Velg det som passer best.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "lateral",
+          "icon": "MapPin",
+          "title": "Utsiden av albuen (mot tommelsiden / over kulen)"
+        },
+        {
+          "id": "medial",
+          "icon": "MapPin",
+          "title": "Innsiden av albuen (mot lillefingersiden)"
+        },
+        {
+          "id": "posterior",
+          "icon": "MapPin",
+          "title": "Rett på spissen / baksiden av albuen"
+        },
+        {
+          "id": "forearm_wrist",
+          "icon": "MapPin",
+          "title": "Bredt nedover underarmen og mot håndleddet"
+        },
+        {
+          "id": "radiating",
+          "icon": "Zap",
+          "title": "Utstråling eller iling ned mot ringfinger og lillefinger"
+        },
+        {
+          "id": "none",
+          "icon": "Activity",
+          "title": "Diffuse smerter rundt hele albuen"
+        }
+      ]
+    },
+    {
+      "id": "triggers",
+      "title": "Hva utløser eller forverrer smertene mest?",
+      "description": "Hvilke oppgaver som gjør vondt, avslører hvilken muskelgruppe som blir overbelastet.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "gripping",
+          "icon": "Activity",
+          "title": "Klemme, løfte en kaffekopp eller vri opp en klut"
+        },
+        {
+          "id": "wrist_flex",
+          "icon": "Activity",
+          "title": "Bøye håndleddet mot motstand eller dra/klatre"
+        },
+        {
+          "id": "leaning",
+          "icon": "Target",
+          "title": "Å hvile eller støtte albuespissen mot bord eller armlene"
+        },
+        {
+          "id": "desk_work",
+          "icon": "Clock",
+          "title": "Langvarig bruk av PC-mus, tastatur eller statisk arbeid"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Ingen av disse / verker uansett hva jeg gjør"
+        }
+      ]
+    },
+    {
+      "id": "symptoms",
+      "title": "Har du noen av disse tilleggssymptomene?",
+      "description": "Hevelse, låsning eller prikking gir viktig informasjon om det er sene, slimpose eller nerve som er irritert.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "swelling_bump",
+          "icon": "Target",
+          "title": "Tydelig, myk hevelse eller «pute» på baksiden av albuen"
+        },
+        {
+          "id": "stiffness_lock",
+          "icon": "Lock",
+          "title": "Albuen låser seg eller lar seg ikke strekke helt ut"
+        },
+        {
+          "id": "tingling",
+          "icon": "Zap",
+          "title": "Prikking, strømstøt eller nummenhet ut i fingrene"
+        },
+        {
+          "id": "weak_grip",
+          "icon": "ArrowDown",
+          "title": "Plutselig krafttap i grepet eller ved bøying av armen"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Ingen av disse, kun lokal smerte/ømhet"
+        }
+      ]
+    },
+    {
+      "id": "red_flags",
+      "title": "Sikkerhetsspørsmål",
+      "description": "Standard sjekk for å utelukke akutte brudd, avrivninger eller infeksjon før vi gir videre råd.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "deformity",
+          "icon": "AlertTriangle",
+          "title": "Synlig feilstilling eller helt umulig å bevege leddet etter fall"
+        },
+        {
+          "id": "acute_pop",
+          "icon": "AlertTriangle",
+          "title": "Hørte/kjente et tydelig smell med blåmerke og søkk i muskelen"
+        },
+        {
+          "id": "infection",
+          "icon": "AlertTriangle",
+          "title": "Kraftig varme, rødhet og feber rundt albuen"
+        },
+        {
+          "id": "constant_night",
+          "icon": "AlertTriangle",
+          "title": "Konstant hvilesmerte om natten og nedsatt allmenntilstand"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Nei, ingen av disse gjelder for meg"
+        }
+      ]
+    },
+    {
+      "id": "pain_level",
+      "title": "Hvor vondt har du det?",
+      "helpText": "Skalaen går fra 0 (smertefri) til 10 (verst tenkelige smerte).",
+      "type": "slider"
+    }
+  ],
+  "rules": [
+    {
+      "diagnosis": "medical_referral",
+      "when": {
+        "all": [
+          {
+            "field": "red_flags",
+            "op": "notEmpty"
+          },
+          {
+            "field": "red_flags",
+            "op": "notIncludes",
+            "value": "none"
+          }
+        ]
+      }
+    },
+    {
+      "diagnosis": "acute_trauma_or_rupture",
+      "when": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute"
+          },
+          {
+            "any": [
+              {
+                "field": "symptoms",
+                "op": "includes",
+                "value": "stiffness_lock"
+              },
+              {
+                "field": "symptoms",
+                "op": "includes",
+                "value": "weak_grip"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "diagnosis": "cubital_tunnel",
+      "when": {
+        "any": [
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "radiating"
+          },
+          {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "tingling"
+          }
+        ]
+      }
+    },
+    {
+      "diagnosis": "olecranon_bursitis",
+      "when": {
+        "all": [
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "posterior"
+          },
+          {
+            "any": [
+              {
+                "field": "symptoms",
+                "op": "includes",
+                "value": "swelling_bump"
+              },
+              {
+                "field": "triggers",
+                "op": "includes",
+                "value": "leaning"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "diagnosis": "tennis_elbow",
+      "when": {
+        "field": "location",
+        "op": "includes",
+        "value": "lateral"
+      }
+    },
+    {
+      "diagnosis": "golfers_elbow",
+      "when": {
+        "field": "location",
+        "op": "includes",
+        "value": "medial"
+      }
+    },
+    {
+      "diagnosis": "forearm_overload",
+      "when": {
+        "any": [
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "forearm_wrist"
+          },
+          {
+            "field": "triggers",
+            "op": "includes",
+            "value": "desk_work"
+          }
+        ]
+      }
+    }
+  ],
+  "defaultDiagnosis": "non_specific_elbow",
+  "diagnoses": {
+    "medical_referral": {
+      "title": "Vurdering hos lege anbefales",
+      "category": "Medisinsk sjekk",
+      "severity": "Høy",
+      "actionLabel": "Kontakt lege",
+      "patientDesc": "Svarene dine inneholder varselsymptomer (som kraftig hevelse med varme/feber, synlig feilstilling eller tegn til akutt seneavrivning). Dette bør undersøkes av lege før du starter egentrening.",
+      "patientDiff": "Brudd, akutt seneskade eller infeksjon.",
+      "phase1": "Kontakt fastlege eller legevakt for undersøkelse. Hold armen i ro i en komfortabel stilling inntil lege har vurdert den.",
+      "exercises": [],
+      "clinicalHypothesis": "Røde flagg i albue/underarm: mistanke om fraktur, komplett seneruptur eller septisk bursitt/artritt.",
+      "icpc2": "A99",
+      "icd10": "R52.9"
+    },
+    "acute_trauma_or_rupture": {
+      "title": "Akutt albueskade / mulig avrivning",
+      "category": "Akutt skade",
+      "severity": "Høy",
+      "actionLabel": "Få det sjekket",
+      "patientDesc": "Plutselig smerte kombinert med mekanisk låsning eller tydelig krafttap etter en skade tyder på at leddbånd, brusk eller en sene i albuen kan ha fått en skade som bør undersøkes klinisk.",
+      "patientDiff": "Radiushodebrudd, bicepsseneruptur eller leddbåndsskade.",
+      "phase1": "Avlast armen fra tunge løft og vridninger. Oppsøk fastlege eller fysioterapeut raskt for å vurdere behov for røntgen eller ultralyd.",
+      "exercises": [
+        "La albuen hvile i en smertefri stilling de første dagene.",
+        "Beveg fingre og håndledd lett uten vekt for å holde sirkulasjonen i gang."
+      ],
+      "clinicalHypothesis": "Akutt traumatisk albueskade med bevegelsesinnskrenkning eller styrketap; behov for bildediagnostikk/ortopedisk vurdering.",
+      "icpc2": "L76",
+      "icd10": "S56.0"
+    },
+    "cubital_tunnel": {
+      "title": "Nerveirritasjon i albuen (Ulnaris / Kubitaltunnel)",
+      "category": "Nervepåvirkning",
+      "severity": "Moderat",
+      "actionLabel": "Avlast nerven",
+      "patientDesc": "Prikking eller iling ned mot ringfinger og lillefinger skyldes ofte at ulnarisnerven ligger trangt eller blir klemt på innsiden/baksiden av albuen – særlig når albuen holdes lenge bøyd.",
+      "patientDiff": "Utstråling fra nakke (cervikal radikulopati).",
+      "phase1": "Unngå å hvile albuen mot harde kanter eller sove/jobbe med albuen kraftig bøyd over tid. Skånsom nerveglidning uten å fremprovosere prikking hjelper ofte godt.",
+      "exercises": [
+        "Hold armen mer strak gjennom dagen og bruk pute/håndkle hvis du bøyer albuen om natten.",
+        "Utføre svært forsiktige, smertefrie nerveglideøvelser etter veiledning."
+      ],
+      "trainingProgram": {
+        "title": "Skånsomme øvelser for arm og nerve"
+      },
+      "clinicalHypothesis": "Kubitaltunnelsyndrom / kompresjon av n. ulnaris i sulcus ulnaris.",
+      "icpc2": "N94",
+      "icd10": "G56.2"
+    },
+    "olecranon_bursitis": {
+      "title": "Slimposebetennelse på albuespissen",
+      "category": "Slimpose",
+      "severity": "Lav",
+      "actionLabel": "Avlast trykk",
+      "patientDesc": "En myk kul eller ømhet rett på baksiden av albuen skyldes vanligvis irritasjon i slimposen (bursa), ofte etter trykk mot bordplate eller et lett støt.",
+      "patientDiff": "Urinsyregikt eller bakteriell betennelse ved sterk rødme/feber.",
+      "phase1": "Fjern direkte trykk mot albuespissen (ikke hvil albuen på hardt bord). Hevelsen roer seg som regel gradvis over 2–4 uker når irritasjonen opphører.",
+      "exercises": [
+        "Bruk myk albuebeskytter eller pute ved skrivebordet.",
+        "Hold leddet mykt med rolige bøy- og strekkbevegelser uten trykk."
+      ],
+      "trainingProgram": {
+        "title": "Skånsom bevegelighet for albue"
+      },
+      "clinicalHypothesis": "Bursitis olecrani uten infeksjonstegn.",
+      "icpc2": "L87",
+      "icd10": "M70.2"
+    },
+    "tennis_elbow": {
+      "title": "Tennisalbue (Lateral epikondylalgi)",
+      "category": "Seneoverbelastning",
+      "severity": "Lav",
+      "actionLabel": "Start opptrening",
+      "patientDesc": "Smerte på utsiden av albuen som forverres når du klemmer, løfter en kopp eller jobber mye med mus/tastatur, er klassiske tegn på tennisalbue – en overbelastning i strekkesenene på underarmen.",
+      "patientDiff": "Radial nerveirritasjon eller nakkerelatert utstråling.",
+      "phase1": "Total hvile gjør ofte senen svakere. Reduser de verste triggerne midlertidig (bruk f.eks. to hender ved løft) og start gradvis, tung-nok eksentrisk/isometrisk styrketrening av underarmen.",
+      "exercises": [
+        "Isometrisk håndleddsstrekk med lett strikk eller manual for smertelindring.",
+        "Gradvis eksentrisk opptrening for strekkesenene på utsiden av underarmen."
+      ],
+      "trainingProgram": {
+        "title": "Opptreningsprogram for tennisalbue"
+      },
+      "clinicalHypothesis": "Lateral epikondylalgi (tendinopati i m. extensor carpi radialis brevis).",
+      "icpc2": "L93",
+      "icd10": "M77.1"
+    },
+    "golfers_elbow": {
+      "title": "Golfalbue (Medial epikondylalgi)",
+      "category": "Seneoverbelastning",
+      "severity": "Lav",
+      "actionLabel": "Start opptrening",
+      "patientDesc": "Smerter på innsiden av albuen som kjennes ved bøying av håndleddet, grep eller draøvelser peker mot golfalbue – en irritasjon i bøyesenene på innsiden av underarmen.",
+      "patientDiff": "Ulnarisnerve-irritasjon på innsiden av albuen.",
+      "phase1": "Juster grep og belastning (unngå grep til utmattelse i noen uker) og bygg opp toleransen med kontrollerte styrkeøvelser for underarmens bøyesener.",
+      "exercises": [
+        "Rolig isometrisk klemming/bøy av håndledd innenfor akseptabel smerte (maks 3–4/10).",
+        "Kontrollert styrketrening for grep og underarmsbøyere."
+      ],
+      "trainingProgram": {
+        "title": "Opptreningsprogram for golfalbue"
+      },
+      "clinicalHypothesis": "Medial epikondylalgi (tendinopati i felles fleksorsene).",
+      "icpc2": "L93",
+      "icd10": "M77.0"
+    },
+    "forearm_overload": {
+      "title": "Musearm / underarmsoverbelastning",
+      "category": "Muskel og sene",
+      "severity": "Lav",
+      "actionLabel": "Juster og tren",
+      "patientDesc": "Verk og tretthet nedover underarmen etter mye PC-arbeid eller ensformig bruk kalles ofte musearm. Muskulaturen får for lite variasjon og pauser til å hente seg inn.",
+      "patientDiff": "Tidlig tennisalbue eller karpaltunnelsyndrom.",
+      "phase1": "Varier arbeidsstilling (vurdere ergonomisk mus eller støtte under underarm) og legg inn korte mikropauser. Lett sirkulasjon og styrke gjør vevet mer motstandsdyktig.",
+      "exercises": [
+        "Korte tøyninger og sirkulasjonsøvelser for underarm og håndledd hver time.",
+        "Lett progressiv styrketrening med strikk for underarm og skulder."
+      ],
+      "trainingProgram": {
+        "title": "Øvelser mot musearm og underarmsplager"
+      },
+      "clinicalHypothesis": "Myalgi / belastningsbetinget tendinopati i underarm (musearm).",
+      "icpc2": "L10",
+      "icd10": "M70.8"
+    },
+    "non_specific_elbow": {
+      "title": "Uspesifikke albuesmerter",
+      "category": "Overbelastning / stivhet",
+      "severity": "Lav",
+      "actionLabel": "Kom i gang",
+      "patientDesc": "Svarene dine peker mot en mild til moderat irritasjon i albueledd eller omliggende muskulatur uten sikre tegn til alvorlig skade. Slike plager responderer vanligvis svært godt på tilpasset avlastning og gradvis opptrening.",
+      "patientDiff": "Tidlig seneirritasjon, mild leddstivhet eller referert smerte fra skulder/nakke.",
+      "phase1": "Hold albuen i naturlig, smertefri bevegelse og trapp gradvis opp belastningen uten brå topper.",
+      "exercises": [
+        "Rolig bøy, strekk og rotasjon av underarm gjennom dagen.",
+        "Lett styrketrening med strikk for arm og skulder."
+      ],
+      "trainingProgram": {
+        "title": "Generelt øvelsesprogram for albue og arm"
+      },
+      "clinicalHypothesis": "Uspesifikk albuesmerte uten røde flagg.",
+      "icpc2": "L10",
+      "icd10": "M25.52"
+    }
+  }
+}

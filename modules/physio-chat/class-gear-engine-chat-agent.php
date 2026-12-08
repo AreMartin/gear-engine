@@ -19,6 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Gear_Engine_Chat_Agent {
 
 	public const GEAR_ENGINE_MAX_EXERCISES_PER_PROGRAM = 5;
+	public const TRANSIENT_ARTICLES_INDEX              = 'gear_engine_chat_articles_idx_v1';
 	private const RATE_LIMIT_MAX_REQUESTS              = 25;
 	private const RATE_LIMIT_WINDOW_SECONDS            = 60;
 
@@ -104,6 +105,11 @@ VIKTIG: Du MÅ bruke type "liste" for klinikker og inkludere rating, adresse og 
 [ØVELSER - type: "exorlive"]
 Et treningsprogram kan inneholde maksimalt fem øvelser. Når CPT_EXERCISE_LIBRARY finnes, returner bare library_id og en kort begrunnelse for valgte øvelser. Bruk aldri iframe-HTML eller oppdiktede ExorLive-ID-er.
 "card": { "type": "exorlive", "data": { "hovedtittel": "Klinisk protokoll", "tittel": "Treningsprogram", "ovelser": [ { "library_id": 123, "begrunnelse": "Kort faglig grunn" } ] } }
+
+[ARTIKLER PÅ FYSIONETT.NO - valgfritt]
+Når "RELEVANTE ARTIKLER PÅ FYSIONETT.NO" finnes i systemkonteksten og passer spørsmålet:
+1. Du kan lenke naturlig inne i 'message' med Markdown [Tittel](URL) (bruk KUN eksakte URL-er fra konteksten — aldri dikt opp lenker).
+2. Returner 1-3 relevante artikkel-ID-er i toppnivåfeltet "article_ids": [12, 34] for å vise kompakte artikkelkort under svaret (kan kombineres fritt med triage_resultat, exorlive, grid eller none).
 EOT;
 	}
 
@@ -468,6 +474,10 @@ EOT;
 					),
 					'required'   => array( 'type', 'data' ),
 				),
+				'article_ids' => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'integer' ),
+				),
 			),
 			'required'   => array( 'message', 'choices', 'multiselect', 'card' ),
 		);
@@ -581,6 +591,7 @@ EOT;
 		$injected_sections   = array();
 		$exercise_candidates = array();
 		$product_candidates  = array();
+		$article_candidates  = array();
 		$selection           = array( 'mode' => 'none', 'candidates' => array() );
 		$general_enabled     = ! get_option( 'gear_engine_disable_general_exercises', false );
 
@@ -673,6 +684,21 @@ EOT;
 					$product_candidates  = self::index_product_candidates( $product_candidates, $broad_products );
 					$injected_sections[] = "\nTILGJENGELIG I VÅRT PRODUKTSORTIMENT (returner product_ids i grid-kort):\n" . wp_json_encode( self::compact_products_for_llm( $broad_products ) );
 				}
+			}
+		}
+
+		// 7. Site articles pre-retrieval so the AI can link relevant articles and render article cards.
+		if ( ! $is_clinic ) {
+			$article_keywords = self::extract_search_keywords( $combined_intent );
+			if ( '' !== $area_slug ) {
+				array_unshift( $article_keywords, str_replace( '-', ' ', $area_slug ) );
+			}
+			$matched_articles = self::search_articles( $article_keywords, 3 );
+			if ( ! empty( $matched_articles ) ) {
+				foreach ( $matched_articles as $art ) {
+					$article_candidates[ (int) $art['id'] ] = $art;
+				}
+				$injected_sections[] = "\nRELEVANTE ARTIKLER PÅ FYSIONETT.NO (bruk kun eksakt URL ved Markdown-lenke i teksten, og/eller returner ID-er i toppnivå \"article_ids\" for å vise artikkelkort):\n" . wp_json_encode( $matched_articles );
 			}
 		}
 
@@ -864,7 +890,7 @@ EOT;
 
 		// Normalize cards, hydrate product_ids & library_id exercises, and enforce safety gate.
 		$rationales = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::extract_rationales( $bot_data ) : array();
-		$bot_data   = self::normalize_bot_response( $bot_data, $exercise_candidates, $product_candidates, $rationales );
+		$bot_data   = self::normalize_bot_response( $bot_data, $exercise_candidates, $product_candidates, $rationales, $article_candidates );
 		if ( class_exists( 'Gear_Engine_Exercise_Selection' ) ) {
 			$bot_data = Gear_Engine_Exercise_Selection::finalize_response( $bot_data, $selection, $rationales );
 		}
@@ -1070,19 +1096,21 @@ EOT;
 	}
 
 	/**
-	 * Normalize bot response structure, hydrate products/exercises from CPT, and clean message Markdown.
+	 * Normalize bot response structure, hydrate products/exercises/articles, and clean message Markdown.
 	 *
 	 * @param array<string, mixed>              $bot_data            Parsed AI response.
 	 * @param array<int, array<string, mixed>>  $exercise_candidates Curated CPT exercise candidates.
 	 * @param array<int, array<string, mixed>>  $product_candidates  Pre-retrieved/tool CPT product candidates keyed by ID.
 	 * @param array<string, string>             $rationales          Per-exercise rationales keyed by library_id.
+	 * @param array<int, array<string, mixed>>  $article_candidates  Pre-retrieved published site articles keyed by post ID.
 	 * @return array<string, mixed>
 	 */
 	private static function normalize_bot_response(
 		array $bot_data,
 		array $exercise_candidates = array(),
 		array $product_candidates = array(),
-		array $rationales = array()
+		array $rationales = array(),
+		array $article_candidates = array()
 	): array {
 		if ( ! isset( $bot_data['card'] ) || ! is_array( $bot_data['card'] ) ) {
 			$bot_data['card'] = array( 'type' => 'none', 'data' => array() );
@@ -1091,6 +1119,48 @@ EOT;
 		$card_type = strtolower( (string) ( $bot_data['card']['type'] ?? 'none' ) );
 		$card_data = is_array( $bot_data['card']['data'] ?? null ) ? $bot_data['card']['data'] : array();
 		$items     = is_array( $card_data['items'] ?? null ) ? $card_data['items'] : array();
+
+		// Hydrate optional article recommendations from validated candidates only (never invent URLs).
+		$requested_article_ids = array();
+		if ( ! empty( $bot_data['article_ids'] ) && is_array( $bot_data['article_ids'] ) ) {
+			$requested_article_ids = $bot_data['article_ids'];
+		}
+		if ( 'artikler' === $card_type && ! empty( $card_data['article_ids'] ) && is_array( $card_data['article_ids'] ) ) {
+			$requested_article_ids = array_merge( $requested_article_ids, $card_data['article_ids'] );
+		}
+		unset( $bot_data['article_ids'] );
+
+		$hydrated_articles = array();
+		if ( ! empty( $requested_article_ids ) && ! empty( $article_candidates ) ) {
+			$seen_art = array();
+			foreach ( $requested_article_ids as $raw_art_id ) {
+				$art_id = absint( $raw_art_id );
+				if ( $art_id <= 0 || isset( $seen_art[ $art_id ] ) || ! isset( $article_candidates[ $art_id ] ) ) {
+					continue;
+				}
+				$seen_art[ $art_id ] = true;
+				$art                 = $article_candidates[ $art_id ];
+				$hydrated_articles[] = array(
+					'id'     => (int) $art['id'],
+					'tittel' => (string) ( $art['tittel'] ?? '' ),
+					'utdrag' => (string) ( $art['utdrag'] ?? '' ),
+					'url'    => (string) ( $art['url'] ?? '' ),
+				);
+				if ( count( $hydrated_articles ) >= 3 ) {
+					break;
+				}
+			}
+		}
+		if ( ! empty( $hydrated_articles ) ) {
+			$bot_data['articles'] = $hydrated_articles;
+		} else {
+			unset( $bot_data['articles'] );
+		}
+		if ( 'artikler' === $card_type ) {
+			$bot_data['card'] = array( 'type' => 'none', 'data' => array() );
+			$card_type        = 'none';
+			$card_data        = array();
+		}
 
 		// Protect card type mismatches between clinic list and product grid.
 		if ( 'liste' === $card_type && ! empty( $items[0] ) && is_array( $items[0] ) ) {
@@ -1604,6 +1674,131 @@ EOT;
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Flush cached published-post index used for chat article suggestions.
+	 *
+	 * @return void
+	 */
+	public static function flush_articles_cache(): void {
+		if ( function_exists( 'delete_transient' ) ) {
+			delete_transient( self::TRANSIENT_ARTICLES_INDEX );
+		}
+	}
+
+	/**
+	 * Search published WordPress articles (`post`) matching clinical/equipment keywords.
+	 *
+	 * Uses a lightweight cached index (titles, excerpts, permalinks) to avoid expensive LIKE queries.
+	 *
+	 * @param array<int, string> $keywords Search terms or body area phrases.
+	 * @param int                $limit    Maximum number of articles to return (default 3).
+	 * @return array<int, array{id:int,tittel:string,utdrag:string,url:string}>
+	 */
+	public static function search_articles( array $keywords, int $limit = 3 ): array {
+		$limit = max( 1, min( 5, $limit ) );
+		$terms = array();
+		foreach ( $keywords as $raw_kw ) {
+			foreach ( preg_split( '/\s+/', trim( (string) $raw_kw ) ) ?: array() as $part ) {
+				$part = mb_strtolower( trim( (string) $part ), 'UTF-8' );
+				if ( mb_strlen( $part, 'UTF-8' ) >= 3 ) {
+					$terms[] = $part;
+				}
+			}
+		}
+		$terms = array_values( array_unique( $terms ) );
+		if ( empty( $terms ) ) {
+			return array();
+		}
+
+		$index = function_exists( 'get_transient' ) ? get_transient( self::TRANSIENT_ARTICLES_INDEX ) : false;
+		if ( ! is_array( $index ) ) {
+			$index = array();
+			if ( class_exists( 'WP_Query' ) ) {
+				$q = new WP_Query(
+					array(
+						'post_type'              => 'post',
+						'post_status'            => 'publish',
+						'posts_per_page'         => 250,
+						'no_found_rows'          => true,
+						'update_post_term_cache' => false,
+						'update_post_meta_cache' => false,
+					)
+				);
+				foreach ( (array) ( $q->posts ?? array() ) as $post ) {
+					$pid = isset( $post->ID ) ? (int) $post->ID : 0;
+					if ( $pid <= 0 ) {
+						continue;
+					}
+					$title = html_entity_decode( wp_strip_all_tags( (string) ( $post->post_title ?? '' ) ), ENT_QUOTES, 'UTF-8' );
+					$raw_body = '' !== trim( (string) ( $post->post_excerpt ?? '' ) )
+						? (string) $post->post_excerpt
+						: (string) ( $post->post_content ?? '' );
+					if ( function_exists( 'strip_shortcodes' ) ) {
+						$raw_body = strip_shortcodes( $raw_body );
+					}
+					$clean_body = html_entity_decode( wp_strip_all_tags( $raw_body ), ENT_QUOTES, 'UTF-8' );
+					$excerpt    = wp_trim_words( $clean_body, 18 );
+					$url        = function_exists( 'get_permalink' ) ? (string) get_permalink( $pid ) : '';
+					if ( '' === trim( $title ) || '' === trim( $url ) ) {
+						continue;
+					}
+					$index[] = array(
+						'id'           => $pid,
+						'tittel'       => $title,
+						'utdrag'       => $excerpt,
+						'url'          => $url,
+						'search_title' => mb_strtolower( $title, 'UTF-8' ),
+						'search_body'  => mb_strtolower( mb_substr( $clean_body, 0, 1200, 'UTF-8' ), 'UTF-8' ),
+					);
+				}
+			}
+			if ( function_exists( 'set_transient' ) ) {
+				$ttl = defined( 'MINUTE_IN_SECONDS' ) ? 15 * MINUTE_IN_SECONDS : 900;
+				set_transient( self::TRANSIENT_ARTICLES_INDEX, $index, $ttl );
+			}
+		}
+
+		$scored = array();
+		foreach ( $index as $row ) {
+			$score = 0;
+			foreach ( $terms as $term ) {
+				if ( false !== mb_strpos( (string) ( $row['search_title'] ?? '' ), $term, 0, 'UTF-8' ) ) {
+					$score += 6;
+				} elseif ( false !== mb_strpos( (string) ( $row['search_body'] ?? '' ), $term, 0, 'UTF-8' ) ) {
+					$score += 2;
+				}
+			}
+			if ( $score >= 2 ) {
+				$scored[] = array(
+					'score' => $score,
+					'entry' => array(
+						'id'     => (int) $row['id'],
+						'tittel' => (string) $row['tittel'],
+						'utdrag' => (string) $row['utdrag'],
+						'url'    => (string) $row['url'],
+					),
+				);
+			}
+		}
+
+		usort(
+			$scored,
+			static function ( array $a, array $b ): int {
+				if ( $a['score'] !== $b['score'] ) {
+					return $b['score'] <=> $a['score'];
+				}
+				return $b['entry']['id'] <=> $a['entry']['id'];
+			}
+		);
+
+		return array_map(
+			static function ( array $item ): array {
+				return $item['entry'];
+			},
+			array_slice( $scored, 0, $limit )
+		);
 	}
 }
 

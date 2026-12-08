@@ -35,6 +35,8 @@ class Gear_Engine_Physio_Chat {
 		add_action( 'init', array( $this, 'register_shortcode' ) );
 		add_action( 'init', array( $this, 'register_gutenberg_block' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
+		add_action( 'save_post_post', array( 'Gear_Engine_Chat_Agent', 'flush_articles_cache' ) );
+		add_action( 'deleted_post', array( 'Gear_Engine_Chat_Agent', 'flush_articles_cache' ) );
 	}
 
 	/**

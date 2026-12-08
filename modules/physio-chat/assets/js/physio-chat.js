@@ -568,11 +568,14 @@
             liteKort: (document.getElementById('tpl-lite-kort') || {}).innerHTML || '',
             klinikkListe: (document.getElementById('tpl-klinikk-liste') || {}).innerHTML || '',
             stortKort: (document.getElementById('tpl-stort-kort') || {}).innerHTML || '',
-            triageResult: (document.getElementById('tpl-triage-result') || {}).innerHTML || ''
+            triageResult: (document.getElementById('tpl-triage-result') || {}).innerHTML || '',
+            artikler: (document.getElementById('tpl-artikler') || {}).innerHTML || '',
+            artikkelItem: (document.getElementById('tpl-artikkel-item') || {}).innerHTML || ''
         };
 
         let msgHtml = data.message ? renderSafeMarkdown(data.message) : '';
         let extraHTML = '';
+        let articlesHTML = '';
         let choicesHTML = '';
         const isMulti = data.multiselect === true;
 
@@ -631,7 +634,7 @@
                                 let bildeUrl = rawImg !== '' ? rawImg : fallbackSvg;
                                 const telRaw = String(i.telefon || '').trim();
                                 const telDigits = /^[+0-9 ().-]+$/.test(telRaw) ? telRaw.replace(/[^\d+]/g, '') : '';
-                                let phoneBtn = telDigits ? `<a href="tel:${escHtml(telDigits)}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-colors shadow-sm" style="background-color: #f9fafb !important; border: 1px solid #f3f4f6 !important; color: #1A2A3A !important; text-decoration: none !important; display: flex !important;" title="Ring"><i class="fa-solid fa-phone text-sm" style="color: #1A2A3A !important;"></i></a>` : '';
+                                let phoneBtn = telDigits ? `<a href="tel:${escHtml(telDigits)}" class="fysio-clinic-btn fysio-clinic-btn--phone" title="Ring"><i class="fa-solid fa-phone" aria-hidden="true"></i></a>` : '';
 
                                 let tpl = templates.klinikkListe;
                                 tpl = safeReplace(tpl, '{TITTEL}', escHtml(i.tittel || 'Klinikk'));
@@ -730,12 +733,27 @@
             }
         }
 
+        if (Array.isArray(data.articles) && data.articles.length > 0 && templates.artikler && templates.artikkelItem) {
+            let artItemsHTML = '';
+            data.articles.forEach(art => {
+                if (!art || !isSafeUrl(art.url)) return;
+                let tplArt = templates.artikkelItem;
+                tplArt = safeReplace(tplArt, '{URL}', escHtml(art.url.trim()));
+                tplArt = safeReplace(tplArt, '{TITTEL}', escHtml(art.tittel || 'Artikkel'));
+                tplArt = safeReplace(tplArt, '{UTDRAG}', escHtml(art.utdrag || ''));
+                artItemsHTML += tplArt;
+            });
+            if (artItemsHTML) {
+                articlesHTML = safeReplace(templates.artikler, '{ARTIKKEL_ITEMS}', artItemsHTML);
+            }
+        }
+
         if (msgHtml) {
             const html = `<div class="flex flex-col max-w-[90%] sm:max-w-[75%] message-enter print-hidden" style="align-self: flex-start !important; display: flex !important; max-width: 90% !important; margin-bottom: 0.5rem !important;"><div class="rounded-[1.5rem] rounded-tl-[8px] border shadow-sm leading-relaxed w-full fysio-bot-msg-bubble" style="background-color: #ffffff !important; color: #1f2937 !important; border-color: #e5e7eb !important; font-size: 15px !important; padding: 0.875rem 1.25rem !important; border-radius: 1.5rem !important; border-top-left-radius: 8px !important; line-height: 1.6 !important; width: 100% !important;">${msgHtml}</div></div>`;
             messageContainer.insertAdjacentHTML('beforeend', html);
         }
-        if (extraHTML || choicesHTML) {
-            messageContainer.insertAdjacentHTML('beforeend', extraHTML + choicesHTML);
+        if (extraHTML || articlesHTML || choicesHTML) {
+            messageContainer.insertAdjacentHTML('beforeend', extraHTML + articlesHTML + choicesHTML);
         }
         scrollToSmart();
     }

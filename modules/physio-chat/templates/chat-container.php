@@ -260,33 +260,53 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 	</div>
 
 	<div id="tpl-klinikk-liste" style="display:none;">
-		<div class="bg-white border border-gray-100 p-3 shadow-sm hover:shadow-md transition-shadow group flex items-start gap-3.5 sm:w-[480px] max-w-full relative mb-2.5" style="border-radius: 1.25rem !important; background-color: #ffffff !important; text-decoration: none !important; border: 1px solid #f3f4f6 !important;">
-			<div class="w-[64px] h-[64px] sm:w-[72px] sm:h-[72px] flex-shrink-0 bg-gray-50 overflow-hidden relative border border-gray-100" style="border-radius: 0.75rem !important; border: 1px solid #f3f4f6 !important;">
-				<img src="{BILDE_URL}" alt="{TITTEL}" referrerpolicy="no-referrer" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMzAwIDMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2Q0ZWFkZiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNiOGQ5YzgiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMTYwIiBmaWxsPSIjYzhlNGQ4Ii8+CiAgPCEtLSBidWlsZGluZyAtLT4KICA8cmVjdCB4PSI1NSIgeT0iMTIwIiB3aWR0aD0iMTkwIiBoZWlnaHQ9IjE1MCIgcng9IjYiIGZpbGw9IiNlOGY0ZWQiLz4KICA8cmVjdCB4PSI1NSIgeT0iMTIwIiB3aWR0aD0iMTkwIiBoZWlnaHQ9IjMwIiBmaWxsPSIjYjBkMGJlIi8+CiAgPCEtLSB3aW5kb3dzIHJvdyAxIC0tPgogIDxyZWN0IHg9Ijc1IiB5PSIxNjIiIHdpZHRoPSI0MCIgaGVpZ2h0PSIzNCIgcng9IjUiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjg1Ii8+CiAgPHJlY3QgeD0iMTMwIiB5PSIxNjIiIHdpZHRoPSI0MCIgaGVpZ2h0PSIzNCIgcng9IjUiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjg1Ii8+CiAgPHJlY3QgeD0iMTg1IiB5PSIxNjIiIHdpZHRoPSI0MCIgaGVpZ2h0PSIzNCIgcng9IjUiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjg1Ii8+CiAgPCEtLSB3aW5kb3dzIHJvdyAyIC0tPgogIDxyZWN0IHg9Ijc1IiB5PSIyMDgiIHdpZHRoPSI0MCIgaGVpZ2h0PSIzNCIgcng9IjUiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjciLz4KICA8cmVjdCB4PSIxODUiIHk9IjIwOCIgd2lkdGg9IjQwIiBoZWlnaHQ9IjM0IiByeD0iNSIgZmlsbD0id2hpdGUiIG9wYWNpdHk9IjAuNyIvPgogIDwhLS0gZG9vciAtLT4KICA8cmVjdCB4PSIxMTgiIHk9IjIxMCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjYwIiByeD0iNSIgZmlsbD0id2hpdGUiIG9wYWNpdHk9IjAuNzUiLz4KICA8IS0tIG1lZGljYWwgY3Jvc3MgY2lyY2xlIC0tPgogIDxjaXJjbGUgY3g9IjE1MCIgY3k9IjEwOCIgcj0iNDQiIGZpbGw9IiMwMEE4NzgiLz4KICA8cmVjdCB4PSIxMzgiIHk9Ijg4IiB3aWR0aD0iMjQiIGhlaWdodD0iNDAiIHJ4PSI1IiBmaWxsPSJ3aGl0ZSIvPgogIDxyZWN0IHg9IjEyOCIgeT0iOTgiIHdpZHRoPSI0NCIgaGVpZ2h0PSIyMCIgcng9IjUiIGZpbGw9IndoaXRlIi8+CiAgPCEtLSBncm91bmQgLS0+CiAgPHJlY3QgeD0iMCIgeT0iMjcwIiB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwIiBmaWxsPSIjOWRjOGIwIi8+Cjwvc3ZnPg=='" style="width: 100% !important; height: 100% !important; object-fit: cover !important; margin: 0 !important; display: block !important;">
+		<div class="fysio-clinic-card group">
+			<div class="fysio-clinic-card__media">
+				<img src="{BILDE_URL}" alt="{TITTEL}" referrerpolicy="no-referrer" class="fysio-clinic-card__img" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMzAwIDMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2Q0ZWFkZiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNiOGQ5YzgiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMTYwIiBmaWxsPSIjYzhlNGQ4Ii8+CiAgPCEtLSBidWlsZGluZyAtLT4KICA8cmVjdCB4PSI1NSIgeT0iMTIwIiB3aWR0aD0iMTkwIiBoZWlnaHQ9IjE1MCIgcng9IjYiIGZpbGw9IiNlOGY0ZWQiLz4KICA8cmVjdCB4PSI1NSIgeT0iMTIwIiB3aWR0aD0iMTkwIiBoZWlnaHQ9IjMwIiBmaWxsPSIjYjBkMGJlIi8+CiAgPCEtLSB3aW5kb3dzIHJvdyAxIC0tPgogIDxyZWN0IHg9Ijc1IiB5PSIxNjIiIHdpZHRoPSI0MCIgaGVpZ2h0PSIzNCIgcng9IjUiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjg1Ii8+CiAgPHJlY3QgeD0iMTMwIiB5PSIxNjIiIHdpZHRoPSI0MCIgaGVpZ2h0PSIzNCIgcng9IjUiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjg1Ii8+CiAgPHJlY3QgeD0iMTg1IiB5PSIxNjIiIHdpZHRoPSI0MCIgaGVpZ2h0PSIzNCIgcng9IjUiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjg1Ii8+CiAgPCEtLSB3aW5kb3dzIHJvdyAyIC0tPgogIDxyZWN0IHg9Ijc1IiB5PSIyMDgiIHdpZHRoPSI0MCIgaGVpZ2h0PSIzNCIgcng9IjUiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjciLz4KICA8cmVjdCB4PSIxODUiIHk9IjIwOCIgd2lkdGg9IjQwIiBoZWlnaHQ9IjM0IiByeD0iNSIgZmlsbD0id2hpdGUiIG9wYWNpdHk9IjAuNyIvPgogIDwhLS0gZG9vciAtLT4KICA8cmVjdCB4PSIxMTgiIHk9IjIxMCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjYwIiByeD0iNSIgZmlsbD0id2hpdGUiIG9wYWNpdHk9IjAuNzUiLz4KICA8IS0tIG1lZGljYWwgY3Jvc3MgY2lyY2xlIC0tPgogIDxjaXJjbGUgY3g9IjE1MCIgY3k9IjEwOCIgcj0iNDQiIGZpbGw9IiMwMEE4NzgiLz4KICA8cmVjdCB4PSIxMzgiIHk9Ijg4IiB3aWR0aD0iMjQiIGhlaWdodD0iNDAiIHJ4PSI1IiBmaWxsPSJ3aGl0ZSIvPgogIDxyZWN0IHg9IjEyOCIgeT0iOTgiIHdpZHRoPSI0NCIgaGVpZ2h0PSIyMCIgcng9IjUiIGZpbGw9IndoaXRlIi8+CiAgPCEtLSBncm91bmQgLS0+CiAgPHJlY3QgeD0iMCIgeT0iMjcwIiB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwIiBmaWxsPSIjOWRjOGIwIi8+Cjwvc3ZnPg=='">
 			</div>
-			<div class="flex-1 min-w-0 flex flex-col justify-start" style="padding-top: 2px !important;">
-				<h4 class="leading-tight truncate" style="font-size: 15px !important; font-weight: 700 !important; color: #1A2A3A !important; margin: 0 0 4px 0 !important; font-family: 'Poppins', sans-serif !important; line-height: 1.25 !important;">{TITTEL}</h4>
-				<div class="flex flex-col gap-1" style="margin: 0 !important;">
-					<div class="flex items-center gap-1.5" style="font-size: 12px !important; color: #6b7280 !important; margin: 0 !important; line-height: 1 !important;">
-						<span class="flex items-center gap-0.5" style="color: #fbbf24 !important; font-weight: 600 !important; font-size: 11px !important; margin: 0 !important;">
-							<i class="fa-solid fa-star"></i> {RATING}
-						</span>
-						<span style="color: #d1d5db !important; margin: 0 !important;">•</span>
-						<span class="truncate" style="font-weight: 500 !important; color: #6b7280 !important; margin: 0 !important;">Fysioterapeut</span>
-					</div>
-					<div class="flex items-center gap-1.5" style="font-size: 12px !important; color: #9ca3af !important; margin: 0 !important; line-height: 1.2 !important;">
-						<i class="fa-solid fa-location-dot text-center" style="width: 12px !important; color: #d1d5db !important; margin: 0 !important;"></i>
-						<span class="truncate" style="color: #6b7280 !important; margin: 0 !important;">{ADRESSE}</span>
-					</div>
+			<div class="fysio-clinic-card__body">
+				<h4 class="fysio-clinic-card__title">{TITTEL}</h4>
+				<div class="fysio-clinic-card__meta">
+					<span class="fysio-clinic-card__rating">
+						<i class="fa-solid fa-star" aria-hidden="true"></i> {RATING}
+					</span>
+					<span class="fysio-clinic-card__dot" aria-hidden="true">•</span>
+					<span class="fysio-clinic-card__role">Fysioterapeut</span>
+				</div>
+				<div class="fysio-clinic-card__address">
+					<i class="fa-solid fa-location-dot" aria-hidden="true"></i>
+					<span>{ADRESSE}</span>
 				</div>
 			</div>
-			<div class="flex items-center gap-1.5 ml-1 self-start" style="margin-top: 2px !important;">
+			<div class="fysio-clinic-card__actions">
 				{PHONE_BTN}
-				<a href="{URL}" target="_blank" rel="noopener" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-colors shadow-sm" style="background-color: #e6f7f1 !important; color: #00A878 !important; text-decoration: none !important; display: flex !important;" title="Vis rute">
-					<i class="fa-solid fa-location-arrow text-sm" style="color: #00A878 !important;"></i>
+				<a href="{URL}" target="_blank" rel="noopener" class="fysio-clinic-btn fysio-clinic-btn--route" title="Vis rute">
+					<i class="fa-solid fa-location-arrow" aria-hidden="true"></i>
 				</a>
 			</div>
 		</div>
+	</div>
+
+	<div id="tpl-artikler" style="display:none;">
+		<div class="fysio-articles-section">
+			<div class="fysio-articles-head">
+				<i class="fa-regular fa-newspaper" style="color: #00A878;"></i>
+				<span><?php echo esc_html__( 'Les mer på Fysionett', 'gear-engine' ); ?></span>
+			</div>
+			<div class="fysio-articles-list">{ARTIKKEL_ITEMS}</div>
+		</div>
+	</div>
+
+	<div id="tpl-artikkel-item" style="display:none;">
+		<a href="{URL}" target="_blank" rel="noopener" class="fysio-article-card">
+			<div class="fysio-article-card__body">
+				<span class="fysio-article-card__title">{TITTEL}</span>
+				<span class="fysio-article-card__excerpt">{UTDRAG}</span>
+			</div>
+			<span class="fysio-article-card__arrow" aria-hidden="true">
+				<i class="fa-solid fa-arrow-up-right-from-square"></i>
+			</span>
+		</a>
 	</div>
 
 	<div id="tpl-stort-kort" style="display:none;">

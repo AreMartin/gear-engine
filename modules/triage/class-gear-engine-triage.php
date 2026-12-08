@@ -201,6 +201,7 @@ class Gear_Engine_Triage {
 		$default_subtitles = array(
 			'nakke'     => __( 'Stivhet, kink eller utstråling', 'gear-engine' ),
 			'skulder'   => __( 'Smerter ved løft eller hvile', 'gear-engine' ),
+			'albue'     => __( 'Tennisalbue, golfalbue eller musearm', 'gear-engine' ),
 			'rygg'      => __( 'Kink, verking eller isjias', 'gear-engine' ),
 			'hofte'     => __( 'Smerter på utsiden eller i lysken', 'gear-engine' ),
 			'kne'       => __( 'Løping, trappegang eller hevelse', 'gear-engine' ),
@@ -218,6 +219,7 @@ class Gear_Engine_Triage {
 				'kne'       => array( 'Menisk', 'Kneskål', 'Artrose' ),
 				'nakke'     => array( 'Nakkesperre', 'Hodepine', 'Utstråling' ),
 				'skulder'   => array( 'Impingement', 'Senebetennelse', 'Kalkskulder' ),
+				'albue'     => array( 'Tennisalbue', 'Golfalbue', 'Musearm' ),
 				'hofte'     => array( 'Lyske', 'Trokanter', 'Hofteartrose' ),
 				'fot-ankel' => array( 'Overtråkk', 'Plantar fascitt', 'Akilles' ),
 			);
@@ -300,6 +302,7 @@ class Gear_Engine_Triage {
 			'back'     => '<rect x="8.5" y="2.5" width="7" height="3.4" rx="1.3"/><rect x="8" y="7.3" width="8" height="3.4" rx="1.3"/><rect x="7.5" y="12.1" width="9" height="3.4" rx="1.3"/><rect x="8" y="16.9" width="8" height="3.4" rx="1.3"/>',
 			'knee'     => '<path d="M8 2.5l2.25 7.5"/><path d="M12.36 14.72L16.5 21.5"/><circle cx="11" cy="12.5" r="2.6"/>',
 			'shoulder' => '<circle cx="11" cy="5" r="2.6"/><path d="M4.5 21v-5.5A4.5 4.5 0 0 1 9 11h6.6"/><circle cx="18.2" cy="11" r="2.6"/><path d="M18.2 13.6V21"/>',
+			'elbow'    => '<path d="M6 5l6 7-4 7"/><circle cx="12" cy="12" r="2.4"/><path d="M14.4 12H19"/>',
 			'foot'     => '<path d="M7.5 3v9L4 17.4a2 2 0 0 0 1.7 3.1H19a2 2 0 0 0 2-2V17a2.5 2.5 0 0 0-1.7-2.4L13.5 13V3"/>',
 			'hip'      => '<path d="M3.5 5c0 5.5 1.5 8.5 5 10"/><path d="M20.5 5c0 5.5-1.5 8.5-5 10"/><circle cx="8" cy="18" r="2.6"/><circle cx="16" cy="18" r="2.6"/>',
 			'neck'     => '<circle cx="12" cy="6" r="3.4"/><path d="M10.2 9.6v4M13.8 9.6v4"/><path d="M3.5 21.5c0-4 3-6.5 8.5-6.5s8.5 2.5 8.5 6.5"/>',

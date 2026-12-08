@@ -85,6 +85,7 @@ function update_option( $k, $v, $a = null ) { $GLOBALS['wp_options'][ $k ] = $v;
 function delete_option( $k ) { unset( $GLOBALS['wp_options'][ $k ] ); return true; }
 function get_transient( $k ) { return $GLOBALS['wp_transients'][ $k ] ?? false; }
 function set_transient( $k, $v, $e = 0 ) { $GLOBALS['wp_transients'][ $k ] = $v; return true; }
+function delete_transient( $k ) { unset( $GLOBALS['wp_transients'][ $k ] ); return true; }
 function get_post( $id ) { return $GLOBALS['wp_posts'][ (int) $id ] ?? null; }
 function get_post_meta( $id, $k, $single = false ) { return $GLOBALS['wp_postmeta'][ (int) $id ][ $k ] ?? ''; }
 function has_post_thumbnail( $id ) { return false; }
@@ -376,6 +377,12 @@ assert_pc(
 	&& false !== strpos( $kne_guidance, 'Slitasjegikt' ),
 	'chat_agent: build_triage_guidance loads multi-diagnosis clinical guidance from modules/triage/configs/'
 );
+$albue_guidance = Gear_Engine_Chat_Agent::build_triage_guidance( 'albue' );
+assert_pc(
+	false !== strpos( $albue_guidance, 'KLINISK TRIAGE-VEILEDNING' )
+	&& false !== strpos( $albue_guidance, 'M77.1' ),
+	'chat_agent: build_triage_guidance loads albue clinical guidance with tennis elbow ICD-10 M77.1'
+);
 
 // 6. Product search zero-match rejection & product_ids hydration.
 $p1 = new WP_Post();
@@ -478,6 +485,85 @@ assert_pc(
 	&& in_array( 'M22.2', $extracted['codes'] ?? array(), true )
 	&& 'Nummenhet i foten' === ( $extracted['red_flags'] ?? '' ),
 	'selection: Extracts codes, severity, and red flags from compact_triage history'
+);
+
+// 8. Site article search & recommendation hydration.
+$art_title = new WP_Post();
+$art_title->ID = 701;
+$art_title->post_type = 'post';
+$art_title->post_status = 'publish';
+$art_title->post_title = 'Tennisalbue: Årsaker og øvelser som virker';
+$art_title->post_excerpt = 'Lær hvordan du blir kvitt smerter på utsiden av albuen med gradvis belastning.';
+$art_body = new WP_Post();
+$art_body->ID = 702;
+$art_body->post_type = 'post';
+$art_body->post_status = 'publish';
+$art_body->post_title = 'Ergonomi på hjemmekontor';
+$art_body->post_content = 'Slik forebygger du musearm og tennisalbue når du jobber mye ved PC.';
+$art_draft = new WP_Post();
+$art_draft->ID = 703;
+$art_draft->post_type = 'post';
+$art_draft->post_status = 'draft';
+$art_draft->post_title = 'Tennisalbue utkast';
+$GLOBALS['wp_posts'][701] = $art_title;
+$GLOBALS['wp_posts'][702] = $art_body;
+$GLOBALS['wp_posts'][703] = $art_draft;
+Gear_Engine_Chat_Agent::flush_articles_cache();
+
+$found_articles = Gear_Engine_Chat_Agent::search_articles( array( 'tennisalbue' ), 3 );
+assert_pc(
+	2 === count( $found_articles )
+	&& 701 === ( $found_articles[0]['id'] ?? 0 )
+	&& 702 === ( $found_articles[1]['id'] ?? 0 ),
+	'chat_agent: search_articles matches published posts, skips drafts, and ranks title hits first'
+);
+assert_pc(
+	empty( Gear_Engine_Chat_Agent::search_articles( array( 'ukjentplage999' ), 3 ) ),
+	'chat_agent: search_articles returns empty array on zero match'
+);
+
+$art_map = array();
+foreach ( $found_articles as $art_row ) {
+	$art_map[ (int) $art_row['id'] ] = $art_row;
+}
+$hydrated_with_articles = $norm->invoke(
+	null,
+	array(
+		'message'     => 'Les gjerne [Tennisalbue](http://example.com/gear/701/) for mer info.',
+		'article_ids' => array( 701, 999999 ),
+		'card'        => array( 'type' => 'none', 'data' => array() ),
+	),
+	array(),
+	array(),
+	array(),
+	$art_map
+);
+assert_pc(
+	1 === count( $hydrated_with_articles['articles'] ?? array() )
+	&& 701 === ( $hydrated_with_articles['articles'][0]['id'] ?? 0 )
+	&& ! isset( $hydrated_with_articles['article_ids'] )
+	&& false !== strpos( $hydrated_with_articles['message'] ?? '', '[Tennisalbue](http://example.com/gear/701/)' ),
+	'chat_agent: normalize_bot_response hydrates valid article_ids, drops unknown IDs, and keeps Markdown link'
+);
+
+$card_artikler = $norm->invoke(
+	null,
+	array(
+		'message' => 'Her er relevante artikler:',
+		'card'    => array(
+			'type' => 'artikler',
+			'data' => array( 'article_ids' => array( 702 ) ),
+		),
+	),
+	array(),
+	array(),
+	array(),
+	$art_map
+);
+assert_pc(
+	'none' === ( $card_artikler['card']['type'] ?? '' )
+	&& 702 === ( $card_artikler['articles'][0]['id'] ?? 0 ),
+	'chat_agent: normalize_bot_response converts artikler card into top-level articles list'
 );
 
 echo "\n" . ( 0 === $failures ? 'PHYSIO CHAT TESTS OK' : 'PHYSIO CHAT TEST FAILURES: ' . $failures ) . "\n";
