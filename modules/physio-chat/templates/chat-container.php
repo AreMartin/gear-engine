@@ -84,7 +84,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 	</main>
 
 	<!-- Input Floating Pill Bar (Material 3 Omnisearch-aligned with Speech-to-Text Mic) -->
-	<footer class="absolute bottom-6 sm:bottom-8 left-1/2 -translate-x-1/2 z-40 print-hidden w-[calc(100%-2rem)] max-w-[860px]" style="position: absolute !important; bottom: 1.5rem !important; left: 50% !important; transform: translateX(-50%) !important; width: calc(100% - 2rem) !important; max-width: 860px !important; z-index: 40 !important;">
+	<footer class="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 print-hidden w-[calc(100%-2rem)] max-w-[860px]" style="position: absolute !important; bottom: 0.75rem !important; left: 50% !important; transform: translateX(-50%) !important; width: calc(100% - 2rem) !important; max-width: 860px !important; z-index: 40 !important;">
 		<form id="fysio-form" class="w-full m-0 p-0" style="margin: 0 !important; padding: 0 !important; width: 100% !important;">
 			<div class="fysio-input-bar">
 				<textarea id="fysio-input" rows="1" placeholder="<?php echo esc_attr__( 'Beskriv plagene dine eller spør om øvelser og utstyr...', 'gear-engine' ); ?>" aria-label="<?php echo esc_attr__( 'Melding til Digital Fysio', 'gear-engine' ); ?>"
@@ -106,6 +106,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 				</div>
 			</div>
 		</form>
+		<p class="fysio-chat-disclaimer"><?php esc_html_e( 'AI-veiledning erstatter ikke lege eller fysioterapeut. Ikke del personnummer. Ved akutt fare, ring 113 / legevakt 116 117.', 'gear-engine' ); ?></p>
 	</footer>
 
 	<!-- MODAL FOR EXORLIVE / ØVELSER -->

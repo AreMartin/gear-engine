@@ -106,6 +106,15 @@
 	outline-offset: 2px !important;
 }
 
+.fysio-app-container .fysio-chat-disclaimer {
+	margin: 8px 0 0 !important;
+	padding: 0 8px !important;
+	text-align: center !important;
+	font-size: 11px !important;
+	line-height: 1.4 !important;
+	color: #667085 !important;
+}
+
 .fysio-app-container a {
 	text-decoration: none !important;
 }
