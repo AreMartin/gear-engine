@@ -19,6 +19,7 @@
     {
       "id": "age",
       "title": "Hvor gammel er du?",
+      "description": "Alderen din hjelper oss å skille mellom for eksempel kink, skiveplager og slitasjeforandringer.",
       "type": "single",
       "options": [
         {
@@ -41,6 +42,7 @@
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
+      "description": "Startet smertene brått etter et løft eller en hendelse, eller har de bygget seg opp over tid?",
       "type": "single",
       "options": [
         {
@@ -130,12 +132,12 @@
         {
           "id": "cauda",
           "icon": "AlertTriangle",
-          "title": "Jeg har mistet kontroll på blære/tarm (tisser på meg) eller er nummen i skrittet"
+          "title": "Jeg har mistet kontroll på blære eller tarm (uhell med urin/avføring) eller er nummen i skrittet"
         },
         {
           "id": "drop_foot",
           "icon": "ShieldAlert",
-          "title": "Foten svikter fullstendig når jeg går (droppfot)"
+          "title": "Foten svikter eller henger når jeg går (droppfot)"
         },
         {
           "id": "fever_cancer",

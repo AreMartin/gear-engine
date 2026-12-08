@@ -425,9 +425,10 @@ EOT;
 				continue;
 			}
 			$sid = (string) ( $step['id'] ?? '' );
-			if ( 'red_flags' === $sid ) {
+			if ( in_array( $sid, array( 'red_flags', 'redFlags' ), true ) ) {
 				foreach ( (array) ( $step['options'] ?? array() ) as $opt ) {
-					if ( is_array( $opt ) && 'none' !== ( $opt['id'] ?? '' ) && ! empty( $opt['title'] ) ) {
+					$opt_id = (string) ( $opt['id'] ?? '' );
+					if ( is_array( $opt ) && ! in_array( $opt_id, array( 'none', 'ingen' ), true ) && ! empty( $opt['title'] ) ) {
 						$red_flags[] = sanitize_text_field( (string) $opt['title'] );
 					}
 				}
@@ -453,13 +454,13 @@ EOT;
 		$parts = array();
 		$label = sanitize_text_field( (string) ( $config['label'] ?? ucfirst( $safe_slug ) ) );
 		if ( ! empty( $questions ) ) {
-			$parts[] = 'Nøkkelspørsmål: ' . implode( ' / ', array_slice( $questions, 0, 5 ) );
+			$parts[] = 'Nøkkelspørsmål: ' . implode( ' / ', array_slice( $questions, 0, 8 ) );
 		}
 		if ( ! empty( $red_flags ) ) {
-			$parts[] = 'Røde flagg å utelukke: ' . implode( '; ', array_slice( $red_flags, 0, 4 ) );
+			$parts[] = 'Røde flagg å utelukke: ' . implode( '; ', array_slice( $red_flags, 0, 8 ) );
 		}
 		if ( ! empty( $diagnoses ) ) {
-			$parts[] = 'Differensialdiagnoser (velg basert på brukerens svar, ikke gjett én fast): ' . implode( '; ', array_slice( $diagnoses, 0, 8 ) );
+			$parts[] = 'Differensialdiagnoser (velg basert på brukerens svar, ikke gjett én fast): ' . implode( '; ', array_slice( $diagnoses, 0, 16 ) );
 		}
 
 		if ( empty( $parts ) ) {

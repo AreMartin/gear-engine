@@ -20,6 +20,7 @@
     {
       "id": "age",
       "title": "Hvor gammel er du?",
+      "description": "Alderen din påvirker hvilke nakkeplager som er vanligst.",
       "type": "single",
       "options": [
         {
@@ -42,13 +43,14 @@
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
+      "description": "Kom smertene etter en ulykke, brått da du våknet, eller gradvis over tid?",
       "type": "single",
       "options": [
         {
           "id": "acute_trauma",
           "icon": "Zap",
           "title": "Etter en ulykke, et fall eller et kraftig rykk i nakken",
-          "subtitle": "For eksempel en bilulykke eller en tackling"
+          "subtitle": "For eksempel en bilulykke eller en takling"
         },
         {
           "id": "acute_wakeup",
@@ -85,7 +87,7 @@
           "id": "hand",
           "icon": "Zap",
           "title": "Ja, helt ut i hånden eller fingrene",
-          "subtitle": "Gjerne med iling eller nummenhet"
+          "subtitle": "Gjerne med prikking, iling eller nummenhet"
         }
       ]
     },
@@ -103,7 +105,7 @@
         {
           "id": "headache",
           "icon": "Zap",
-          "title": "Jeg har hodepine som starter i nakken eller bak i hodet"
+          "title": "Jeg har hodepine som starter øverst i nakken eller i bakhodet"
         },
         {
           "id": "arm_weakness",
@@ -146,12 +148,12 @@
         {
           "id": "neuro",
           "icon": "ShieldAlert",
-          "title": "Svekket balanse, tale- eller synsforstyrrelser, nummenhet i begge armer eller bein, eller tap av blære-/tarmkontroll"
+          "title": "Plutselig ustøhet/svekket balanse, tale- eller synsforstyrrelser, nummenhet i begge armer eller bein, eller tap av kontroll over blære eller tarm"
         },
         {
           "id": "cancer",
           "icon": "AlertTriangle",
-          "title": "Tidligere kreft, uforklarlig vekttap eller konstante nattesmerter"
+          "title": "Tidligere kreft, uforklarlig vekttap eller konstante nattsmerter som ikke gir seg"
         },
         {
           "id": "none",

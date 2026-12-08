@@ -21,6 +21,7 @@
     {
       "id": "age",
       "title": "Hvor gammel er du?",
+      "description": "Alderen din hjelper oss å skille mellom for eksempel senesmerter, skade på leddleppe og aldersforandringer.",
       "type": "single",
       "options": [
         {
@@ -43,6 +44,7 @@
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
+      "description": "Startet smertene brått etter en hendelse, eller kom de gradvis over tid?",
       "type": "single",
       "options": [
         {
@@ -78,7 +80,7 @@
         {
           "id": "lateral",
           "icon": "MapPin",
-          "title": "På utsiden av hoften (det benete punktet)"
+          "title": "På utsiden av hoften (over selve hoftekulen)"
         },
         {
           "id": "buttock",
@@ -116,7 +118,7 @@
         {
           "id": "clicking",
           "icon": "Zap",
-          "title": "Hakking, klikking eller låsning i lysken ved dyp bøy"
+          "title": "Hakking, klikking eller låsning dypt i lysken ved dyp bøy"
         },
         {
           "id": "none",
@@ -128,6 +130,7 @@
     {
       "id": "weight_bearing",
       "title": "Klarer du å legge vekt på beinet?",
+      "description": "Om du kan støtte på beinet sier mye om hvor alvorlig skaden er.",
       "type": "single",
       "options": [
         {
@@ -166,7 +169,7 @@
         {
           "id": "cancer",
           "icon": "AlertTriangle",
-          "title": "Tidligere kreft, uforklarlig vekttap, eller konstante smerter som også plager meg i hvile og om natten"
+          "title": "Tidligere kreft, uforklarlig vekttap, eller konstante dype smerter i hvile og om natten – uansett hvordan du ligger"
         },
         {
           "id": "saddle",

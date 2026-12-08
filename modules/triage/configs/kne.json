@@ -21,6 +21,7 @@
     {
       "id": "age",
       "title": "Hvor gammel er du?",
+      "description": "Alderen din gir oss viktige hint om hvilke knesmerter som er mest sannsynlige.",
       "type": "single",
       "options": [
         {
@@ -43,6 +44,7 @@
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
+      "description": "Startet plagene etter et bestemt uhell, eller bygde de seg opp over tid?",
       "type": "single",
       "options": [
         {
@@ -111,7 +113,7 @@
         {
           "id": "swelling_fast",
           "icon": "Flame",
-          "title": "Kneet svulmet kraftig opp i løpet av noen timer"
+          "title": "Kneet hovnet kraftig opp i løpet av de første timene"
         },
         {
           "id": "giving_way",
@@ -131,12 +133,12 @@
         {
           "id": "jumping",
           "icon": "ArrowUp",
-          "title": "Verst ved hopping eller løping, med ømt punkt rett under kneskålen"
+          "title": "Verst ved hopping, løping eller raske vendinger (ofte ømt rett under kneskålen)"
         },
         {
           "id": "morning_stiff",
           "icon": "Clock",
-          "title": "Stivt og støl når jeg starter opp, bedre når kneet blir varmt"
+          "title": "Stiv og støl når jeg starter opp, bedre når kneet blir varmt"
         },
         {
           "id": "none",
@@ -148,6 +150,7 @@
     {
       "id": "weight_bearing",
       "title": "Klarer du å legge vekt på kneet?",
+      "description": "Hjelper oss å vurdere om kneet bør sjekkes for brudd eller større skade.",
       "type": "single",
       "options": [
         {

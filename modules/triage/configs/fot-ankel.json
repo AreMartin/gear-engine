@@ -20,6 +20,7 @@
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
+      "description": "Startet smertene etter en skade, brått uten skade, eller gradvis over tid?",
       "type": "single",
       "options": [
         {
@@ -109,12 +110,12 @@
         {
           "id": "tendon_morning",
           "icon": "Clock",
-          "title": "Stiv og øm akillessene ved oppstart, bedre når jeg blir varm"
+          "title": "Stiv og øm akillessene de første stegene, bedre når jeg blir varm"
         },
         {
           "id": "tingling",
           "icon": "Zap",
-          "title": "Isende, brennende eller «småstein under foten»-følelse i fremfoten"
+          "title": "Brennende, stikkende smerte eller følelse av en «småstein i skoen» i fremfoten"
         },
         {
           "id": "big_toe_attack",
@@ -131,6 +132,7 @@
     {
       "id": "weight_bearing",
       "title": "Klarer du å legge vekt på foten?",
+      "description": "Om du kan støtte på foten hjelper oss å vurdere risikoen for brudd.",
       "type": "single",
       "options": [
         {
