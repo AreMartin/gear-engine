@@ -780,7 +780,7 @@
                     case 'triage_resultat':
                         cardIdCounter++;
                         let sevBg = 'green-50', sevText = 'green-600', sevDot = 'green-600';
-                        if (c.alvorlighetsgrad === 'Høy') { sevBg = 'red-50'; sevText = 'red-600'; sevDot = 'red-600'; }
+                        if (c.alvorlighetsgrad === 'Høy' || c.alvorlighetsgrad === 'Kritisk') { sevBg = 'red-50'; sevText = 'red-600'; sevDot = 'red-600'; }
                         else if (c.alvorlighetsgrad === 'Moderat') { sevBg = 'orange-50'; sevText = 'orange-600'; sevDot = 'orange-600'; }
 
                         let diffHtml = c.differensial ? `<div class="mt-4 pt-4 border-t border-gray-100 text-[13px]"><span style="font-weight: 700 !important; color: #1A2A3A !important;">Kan forveksles med:</span> <span style="color: #4b5563 !important;">${escHtml(c.differensial)}</span></div>` : '';
