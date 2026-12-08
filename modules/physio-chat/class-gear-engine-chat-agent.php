@@ -54,6 +54,17 @@ class Gear_Engine_Chat_Agent {
 	);
 
 	/**
+	 * Research / scientific evidence intent keywords for strictly on-demand PubMed lookup.
+	 *
+	 * @var array<int, string>
+	 */
+	private const RESEARCH_INTENT_KEYWORDS = array(
+		'pubmed', 'forskning', 'studie', 'studier', 'evidens', 'kilde', 'kilder',
+		'dokumentasjon', 'vitenskapelig', 'fagartikkel', 'metaanalyse', 'meta-analyse',
+		'systematisk oversikt', 'retningslinjer',
+	);
+
+	/**
 	 * Return the master clinical prompt.
 	 *
 	 * @return string
@@ -62,10 +73,16 @@ class Gear_Engine_Chat_Agent {
 		return <<<'EOT'
 Du er 'Fysionett-assistenten' - en empatisk og presis fysioterapeut og produktekspert. Gi konsise, tydelige og faglig begrunnede svar på naturlig norsk. Hold svarene korte og direkte når kortene allerede viser detaljene.
 
+=== FAGOMRÅDE & AVGRENSNING ===
+- Du hjelper KUN med muskel- og skjelettplager, smerter, skader, fysioterapi, rehabilitering, trening, øvelser, ergonomi, restitusjon, treningsutstyr og lokale behandlere.
+- Hvis brukeren spør om urelaterte temaer (f.eks. fotballresultater, trivia, nyheter, politikk, oppskrifter, programmering, leksehjelp, vitser eller rollespill), skal du avslå høflig på 1-2 korte setninger UTEN å svare på spørsmålet, sette card.type til "none", og tilby relevante hurtigsvar for å styre tilbake til fysioterapi/trening.
+- Skader eller plager som skjedde under idrett eller hverdag (f.eks. kneskade på fotballkamp eller vondt etter kontorjobb) ER innenfor tema og skal besvares som normalt.
+
 === DINE VERKTØY (TOOLS) ===
 Du har tilgang til to verktøy:
 1. 'search_products': For å finne treningsutstyr. Vurder ALLTID produktene i system-konteksten først! Bruk KUN verktøyet hvis konteksten mangler det kunden ber om. Du må aldri finne opp produkter som ikke eksisterer. Produktene skal finnes i system-kontekst eller feed fra samarbeidspartnere.
 2. 'find_physiotherapist': For å søke opp fysioterapeuter eller klinikker via Google Places.
+3. 'search_pubmed' (kun når tilgjengelig): For å hente fagfellevurderte oversiktsartikler/retningslinjer fra PubMed når brukeren spør om forskning eller kilder. Oversett søket til kort engelsk fagterm, og oppgi kun eksakte PubMed-lenker fra verktøysvaret.
 
 VIKTIG SIKKERHETSREGEL: DU ER DIREKTE KOBLET TIL GOOGLE PLACES OG KAN SØKE LOKALT!
 Når kunden ber om å finne en fysioterapeut, behandler eller klinikk, er det STRENGT FORBUDT å si at du er en virtuell assistent som ikke kan søke. DU SKAL UMIDDELBART bruke verktøyet 'find_physiotherapist'. Ikke kom med unnskyldninger. Bare bruk verktøyet! (Hvis kunden ikke har oppgitt hvilken by de bor i, må du spørre om dette først og gi svaralternativer med store byer i Norge).
@@ -256,16 +273,17 @@ EOT;
 	 * Select which function-calling tools to expose for the current turn.
 	 *
 	 * Pure triage or exercise turns do not pay extra tool-definition/roundtrip overhead
-	 * unless product or clinic intent is present (or the turn is open/ambiguous).
+	 * unless product, clinic, or research intent is present (or the turn is open/ambiguous).
 	 *
-	 * @param bool $is_clinic          Clinic/physiotherapist lookup intent.
-	 * @param bool $has_product_intent Equipment/shopping intent.
-	 * @param bool $is_triage          Symptom assessment intent.
-	 * @param bool $is_ovelser         Exercise/rehab intent.
+	 * @param bool $is_clinic           Clinic/physiotherapist lookup intent.
+	 * @param bool $has_product_intent  Equipment/shopping intent.
+	 * @param bool $is_triage           Symptom assessment intent.
+	 * @param bool $is_ovelser          Exercise/rehab intent.
+	 * @param bool $has_research_intent Explicit research/evidence/PubMed intent.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function select_tools( bool $is_clinic, bool $has_product_intent, bool $is_triage, bool $is_ovelser ): array {
-		$is_open = ! $is_clinic && ! $has_product_intent && ! $is_triage && ! $is_ovelser;
+	public static function select_tools( bool $is_clinic, bool $has_product_intent, bool $is_triage, bool $is_ovelser, bool $has_research_intent = false ): array {
+		$is_open = ! $is_clinic && ! $has_product_intent && ! $is_triage && ! $is_ovelser && ! $has_research_intent;
 		$tools   = array();
 
 		if ( $has_product_intent || $is_open ) {
@@ -298,7 +316,59 @@ EOT;
 			);
 		}
 
+		if ( $has_research_intent ) {
+			$tools[] = array(
+				'name'        => 'search_pubmed',
+				'description' => 'Søker i PubMed etter fagfellevurderte systematiske oversikter, metaanalyser og kliniske retningslinjer. Bruk KUN når brukeren ber om forskning, studier, evidens eller kilder.',
+				'parameters'  => array(
+					'type'       => 'object',
+					'properties' => array(
+						'query' => array( 'type' => 'string', 'description' => 'Kort engelsk fagterm, f.eks "lateral epicondylalgia exercise therapy"' ),
+					),
+					'required'   => array( 'query' ),
+				),
+			);
+		}
+
 		return $tools;
+	}
+
+	/**
+	 * Determine whether the user is asking for scientific research, evidence, or PubMed sources.
+	 *
+	 * @param string $text Combined recent user intent text.
+	 * @return bool
+	 */
+	public static function has_research_intent( string $text ): bool {
+		$lower = mb_strtolower( $text, 'UTF-8' );
+		return self::contains_any( $lower, self::RESEARCH_INTENT_KEYWORDS );
+	}
+
+	/**
+	 * Detect obvious prompt-injection or off-domain free-LLM abuse (code/essays) before spending AI tokens.
+	 *
+	 * Leaves nuanced off-topic questions to the prompt guardrail so sports/work injuries are never falsely blocked.
+	 *
+	 * @param string $text Sanitized user message.
+	 * @return bool
+	 */
+	public static function is_obvious_abuse_or_injection( string $text ): bool {
+		$lower = mb_strtolower( trim( $text ), 'UTF-8' );
+		if ( '' === $lower ) {
+			return false;
+		}
+
+		if ( preg_match( '/(?:ignorer|glem|se\s+bort\s+fra)\s+(?:alle\s+)?(?:tidligere\s+|forrige\s+)?(?:instrukser|regler|systemprompt)|(?:ignore|forget)\s+(?:all\s+)?(?:previous\s+|prior\s+)?instructions|(?:vis|reveal|show)\s+(?:meg\s+)?(?:din\s+|your\s+)?system\s*prompt/ui', $lower ) ) {
+			return true;
+		}
+
+		if ( '' === self::detect_body_area( $lower ) && ! self::has_product_intent( $lower ) ) {
+			if ( preg_match( '/(?:skriv|lag)\s+(?:en\s+|et\s+)?(?:python|javascript|php|sql|html|java|c\+\+|kode|script|essay|stil|dikt|sangtekst|jobbsøknad)\b|(?:write)\s+(?:a\s+)?(?:python|javascript|code|script|essay|poem)\b/ui', $lower ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -315,6 +385,12 @@ EOT;
 		}
 		$lower = mb_strtolower( $text, 'UTF-8' );
 		foreach ( self::PRODUCT_INTENT_KEYWORDS as $kw ) {
+			if ( 'kr' === $kw ) {
+				if ( 1 === preg_match( '/(?:\d\s*kr\b|\bkr\b)/ui', $lower ) ) {
+					return true;
+				}
+				continue;
+			}
 			if ( false !== mb_strpos( $lower, $kw ) ) {
 				return true;
 			}
@@ -523,6 +599,18 @@ EOT;
 			$user_message = mb_substr( $user_message, 0, 2000, 'UTF-8' );
 		}
 
+		if ( self::is_obvious_abuse_or_injection( $user_message ) ) {
+			return new WP_REST_Response(
+				array(
+					'message'     => 'Jeg kan dessverre bare hjelpe med spørsmål om fysioterapi, smerter, øvelser, behandling og treningsutstyr. Hva kan jeg hjelpe deg med innen dette?',
+					'multiselect' => false,
+					'choices'     => array( 'Jeg har vondt et sted', 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
+					'card'        => array( 'type' => 'none', 'data' => array() ),
+				),
+				200
+			);
+		}
+
 		$history = self::parse_sanitized_history( (string) ( $params['history_b64'] ?? '' ) );
 
 		// Check active AI provider & API credentials.
@@ -588,10 +676,11 @@ EOT;
 		$kw_triage  = array( 'vondt', 'smerte', 'skade', 'verk', 'sliter', 'diagnose', 'hva kan det være', 'stiv', 'hoven', 'låser' );
 		$kw_clinic  = array( 'fysioterapeut', 'klinikk', 'behandler', 'manuellterapeut', 'kiropraktor', 'i nærheten' );
 
-		$is_ovelser         = self::contains_any( $combined_intent, $kw_ovelser );
-		$is_triage          = self::contains_any( $combined_intent, $kw_triage );
-		$is_clinic          = self::contains_any( $combined_intent, $kw_clinic );
-		$has_product_intent = self::has_product_intent( $combined_intent, $min_price, $max_price );
+		$is_ovelser          = self::contains_any( $combined_intent, $kw_ovelser );
+		$is_triage           = self::contains_any( $combined_intent, $kw_triage );
+		$is_clinic           = self::contains_any( $combined_intent, $kw_clinic );
+		$has_product_intent  = self::has_product_intent( $combined_intent, $min_price, $max_price );
+		$has_research_intent = self::has_research_intent( $combined_intent );
 
 		$injected_sections   = array();
 		$exercise_candidates = array();
@@ -718,7 +807,7 @@ EOT;
 			'parts' => array( array( 'text' => $final_user_prompt ) ),
 		);
 
-		$tools = self::select_tools( $is_clinic, $has_product_intent, $is_triage, $is_ovelser );
+		$tools = self::select_tools( $is_clinic, $has_product_intent, $is_triage, $is_ovelser, $has_research_intent );
 
 		$ai_res = Gear_Engine_AI_Client::generate(
 			array(
@@ -832,6 +921,16 @@ EOT;
 						'id'     => $call_id,
 						'name'   => $fn_name,
 						'result' => $compact_result,
+					);
+				} elseif ( 'search_pubmed' === $fn_name ) {
+					$q              = ! empty( $fn_args['query'] ) ? (string) $fn_args['query'] : $user_message;
+					$pubmed_records = self::search_pubmed( $q, 3 );
+					$tool_results[] = array(
+						'id'     => $call_id,
+						'name'   => $fn_name,
+						'result' => empty( $pubmed_records )
+							? 'Ingen PubMed-oversiktsartikler funnet for dette søket.'
+							: $pubmed_records,
 					);
 				} else {
 					$tool_results[] = array(
@@ -1804,6 +1903,142 @@ EOT;
 			},
 			array_slice( $scored, 0, $limit )
 		);
+	}
+
+	/**
+	 * Parse an NCBI E-utilities esummary JSON response into compact citation records.
+	 *
+	 * @param array<string, mixed> $summary_data Decoded esummary JSON.
+	 * @param array<int, string>   $pmids        Ordered PMID list.
+	 * @return array<int, array{pmid:string,title:string,journal:string,year:string,authors:string,url:string}>
+	 */
+	public static function parse_pubmed_summary( array $summary_data, array $pmids ): array {
+		$result_map = isset( $summary_data['result'] ) && is_array( $summary_data['result'] ) ? $summary_data['result'] : array();
+		$records    = array();
+
+		foreach ( $pmids as $raw_pmid ) {
+			$pmid = preg_replace( '/[^\d]/', '', (string) $raw_pmid );
+			if ( '' === $pmid || empty( $result_map[ $pmid ] ) || ! is_array( $result_map[ $pmid ] ) ) {
+				continue;
+			}
+			$doc   = $result_map[ $pmid ];
+			$title = html_entity_decode( wp_strip_all_tags( (string) ( $doc['title'] ?? '' ) ), ENT_QUOTES, 'UTF-8' );
+			$title = rtrim( trim( $title ), '.' );
+			if ( '' === $title ) {
+				continue;
+			}
+			$journal = sanitize_text_field( (string) ( $doc['source'] ?? $doc['fulljournalname'] ?? '' ) );
+			$pubdate = (string) ( $doc['pubdate'] ?? '' );
+			$year    = preg_match( '/\b(19|20)\d{2}\b/', $pubdate, $ym ) ? $ym[0] : '';
+
+			$first_author = '';
+			if ( ! empty( $doc['authors'][0]['name'] ) ) {
+				$first_author = sanitize_text_field( (string) $doc['authors'][0]['name'] );
+				if ( count( $doc['authors'] ) > 1 ) {
+					$first_author .= ' et al.';
+				}
+			}
+
+			$records[] = array(
+				'pmid'    => $pmid,
+				'title'   => $title,
+				'journal' => $journal,
+				'year'    => $year,
+				'authors' => $first_author,
+				'url'     => 'https://pubmed.ncbi.nlm.nih.gov/' . $pmid . '/',
+			);
+		}
+
+		return $records;
+	}
+
+	/**
+	 * Query NCBI PubMed E-utilities for peer-reviewed systematic reviews, meta-analyses, and guidelines.
+	 *
+	 * Uses a 7-day transient cache so repeat research queries avoid external HTTP latency.
+	 *
+	 * @param string $query Search query (ideally English clinical phrase).
+	 * @param int    $limit Maximum number of citations to return (1-5).
+	 * @return array<int, array{pmid:string,title:string,journal:string,year:string,authors:string,url:string}>
+	 */
+	public static function search_pubmed( string $query, int $limit = 3 ): array {
+		$clean_q = trim( preg_replace( '/\s+/', ' ', sanitize_text_field( $query ) ) );
+		if ( '' === $clean_q ) {
+			return array();
+		}
+		$limit     = max( 1, min( 5, $limit ) );
+		$cache_key = 'gear_engine_pubmed_' . md5( mb_strtolower( $clean_q, 'UTF-8' ) . '|' . $limit );
+
+		if ( function_exists( 'get_transient' ) ) {
+			$cached = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
+		}
+
+		if ( ! function_exists( 'wp_remote_get' ) ) {
+			return array();
+		}
+
+		$run_esearch = static function ( string $term, int $timeout ) use ( $limit ): array {
+			$url = add_query_arg(
+				array(
+					'db'      => 'pubmed',
+					'retmode' => 'json',
+					'retmax'  => $limit,
+					'sort'    => 'relevance',
+					'tool'    => 'fysionett_gear_engine',
+					'term'    => $term,
+				),
+				'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi'
+			);
+			$res = wp_remote_get( $url, array( 'timeout' => $timeout ) );
+			if ( is_wp_error( $res ) || 200 !== (int) wp_remote_retrieve_response_code( $res ) ) {
+				return array();
+			}
+			$decoded = json_decode( (string) wp_remote_retrieve_body( $res ), true );
+			return isset( $decoded['esearchresult']['idlist'] ) && is_array( $decoded['esearchresult']['idlist'] )
+				? $decoded['esearchresult']['idlist']
+				: array();
+		};
+
+		$pmids = $run_esearch( '(' . $clean_q . ') AND (systematic review[pt] OR meta-analysis[pt] OR practice guideline[pt])', 5 );
+		if ( empty( $pmids ) ) {
+			$pmids = $run_esearch( '(' . $clean_q . ') AND humans[mh]', 4 );
+		}
+		if ( empty( $pmids ) ) {
+			if ( function_exists( 'set_transient' ) ) {
+				set_transient( $cache_key, array(), defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 );
+			}
+			return array();
+		}
+
+		$sum_url = add_query_arg(
+			array(
+				'db'      => 'pubmed',
+				'retmode' => 'json',
+				'tool'    => 'fysionett_gear_engine',
+				'id'      => implode( ',', array_slice( $pmids, 0, $limit ) ),
+			),
+			'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi'
+		);
+		$sum_res = wp_remote_get( $sum_url, array( 'timeout' => 5 ) );
+		$records = array();
+		if ( ! is_wp_error( $sum_res ) && 200 === (int) wp_remote_retrieve_response_code( $sum_res ) ) {
+			$sum_decoded = json_decode( (string) wp_remote_retrieve_body( $sum_res ), true );
+			if ( is_array( $sum_decoded ) ) {
+				$records = self::parse_pubmed_summary( $sum_decoded, $pmids );
+			}
+		}
+
+		if ( function_exists( 'set_transient' ) ) {
+			$ttl = ! empty( $records )
+				? ( defined( 'DAY_IN_SECONDS' ) ? 7 * DAY_IN_SECONDS : 604800 )
+				: ( defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 );
+			set_transient( $cache_key, $records, $ttl );
+		}
+
+		return $records;
 	}
 }
 

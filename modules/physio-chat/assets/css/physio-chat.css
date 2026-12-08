@@ -261,6 +261,40 @@ button.fysio-mic-btn.is-listening {
 	width: 100% !important;
 }
 
+.fysio-msg-actions {
+	display: flex !important;
+	align-items: center !important;
+	gap: 6px !important;
+	margin-top: 6px !important;
+}
+
+button.fysio-copy-btn {
+	display: inline-flex !important;
+	align-items: center !important;
+	gap: 5px !important;
+	padding: 4px 10px !important;
+	border-radius: 9999px !important;
+	border: none !important;
+	background: transparent !important;
+	color: #667085 !important;
+	font-size: 12px !important;
+	font-weight: 500 !important;
+	line-height: 1.3 !important;
+	cursor: pointer !important;
+	transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+button.fysio-copy-btn:hover {
+	background-color: #EEF2F6 !important;
+	color: #0C2340 !important;
+}
+
+button.fysio-copy-btn.is-copied,
+button.fysio-copy-btn.is-copied:hover {
+	background-color: #DCF5E8 !important;
+	color: #005236 !important;
+}
+
 .fysio-app-container .fysio-md-h2,
 #fysio-modal-overlay .fysio-md-h2,
 #print-container .fysio-md-h2 {

@@ -18,6 +18,7 @@
     let isSending = false;
 
     window.modalDataStore = [];
+    let copyStore = [];
 
     function escHtml(s) {
         if (s === undefined || s === null) return '';
@@ -118,6 +119,49 @@
         return htmlParts.join('');
     }
 
+    function formatPlainCopyText(rawText) {
+        if (!rawText) return '';
+        return String(rawText)
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, '$1 ($2)')
+            .replace(/^#{1,4}\s+/gm, '')
+            .replace(/\*\*(.+?)\*\*/g, '$1')
+            .trim();
+    }
+
+    function markCopySuccess(btn) {
+        if (!btn) return;
+        btn.classList.add('is-copied');
+        btn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i><span>Kopiert</span>';
+        setTimeout(() => {
+            btn.classList.remove('is-copied');
+            btn.innerHTML = '<i class="fa-regular fa-copy" aria-hidden="true"></i><span>Kopier</span>';
+        }, 1800);
+    }
+
+    function fallbackCopyText(text, btn) {
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            markCopySuccess(btn);
+        } catch(e) {}
+    }
+
+    function copyToClipboard(text, btn) {
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(() => markCopySuccess(btn)).catch(() => fallbackCopyText(text, btn));
+        } else {
+            fallbackCopyText(text, btn);
+        }
+    }
+
     function saveSession() {
         try {
             localStorage.setItem('fysio_chat_session', JSON.stringify({
@@ -156,6 +200,7 @@
     window.fysioSoftReset = function() {
         clearSession();
         window.modalDataStore = [];
+        copyStore = [];
 
         const msgContainer = document.getElementById('fysio-message-container');
         if (msgContainer) msgContainer.innerHTML = '';
@@ -802,7 +847,13 @@
         }
 
         if (msgHtml) {
-            const html = `<div class="fysio-bot-msg-row message-enter print-hidden"><div class="fysio-bot-msg-bubble">${msgHtml}</div></div>`;
+            const copyText = formatPlainCopyText(data.message || '');
+            let copyAction = '';
+            if (copyText) {
+                const copyIdx = copyStore.push(copyText) - 1;
+                copyAction = `<div class="fysio-msg-actions print-hidden"><button type="button" class="fysio-copy-btn" data-copy-index="${copyIdx}" aria-label="Kopier svar"><i class="fa-regular fa-copy" aria-hidden="true"></i><span>Kopier</span></button></div>`;
+            }
+            const html = `<div class="fysio-bot-msg-row message-enter print-hidden"><div class="fysio-bot-msg-bubble">${msgHtml}</div>${copyAction}</div>`;
             messageContainer.insertAdjacentHTML('beforeend', html);
         }
         if (extraHTML || articlesHTML || choicesHTML) {
@@ -839,7 +890,9 @@
 
         const lower = String(text || '').toLowerCase();
         let step2 = 'Henter relevante råd og data...';
-        if (/fysioterapeut|klinikk|behandler/.test(lower)) {
+        if (/pubmed|forskning|studie|evidens|kilde/.test(lower)) {
+            step2 = 'Søker i fagkilder og forskning...';
+        } else if (/fysioterapeut|klinikk|behandler/.test(lower)) {
             step2 = 'Søker etter lokale klinikker...';
         } else if (/øvels|program|trening|rehab/.test(lower)) {
             step2 = 'Velger tilpassede øvelser...';
@@ -1163,6 +1216,15 @@
         }
 
         msgContainer.addEventListener('click', (e) => {
+            const copyBtn = e.target.closest('.fysio-copy-btn');
+            if (copyBtn) {
+                const idx = parseInt(copyBtn.dataset.copyIndex, 10);
+                if (!Number.isNaN(idx) && copyStore[idx]) {
+                    copyToClipboard(copyStore[idx], copyBtn);
+                }
+                return;
+            }
+
             const modalBtn = e.target.closest('.fysio-open-modal');
             if (modalBtn) {
                 const idx = parseInt(modalBtn.dataset.modalIndex, 10);
