@@ -352,7 +352,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 
 			<div class="bg-white rounded-[1.5rem] p-6 shadow-sm border border-gray-100 mb-4">
 				<h3 style="font-size: 17px !important; font-weight: 700 !important; color: #1A2A3A !important; margin-bottom: 10px !important;">Hva betyr dette?</h3>
-				<p style="font-size: 14px !important; color: #4b5563 !important; line-height: 1.6 !important; margin: 0 !important;">{FORKLARING}</p>
+				<div style="font-size: 14px !important; color: #4b5563 !important; line-height: 1.6 !important; margin: 0 !important;">{FORKLARING}</div>
 				{DIFFERENSIAL_HTML}
 			</div>
 
@@ -364,7 +364,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 					<div class="w-8 h-8 rounded-full text-white font-bold flex items-center justify-center text-[14px] flex-shrink-0 shadow-sm" style="background-color: #00A878 !important;">1</div>
 					<div class="pt-1">
 						<h4 style="font-size: 15px !important; font-weight: 700 !important; margin-bottom: 6px !important; color: #ffffff !important;">Dette bør du gjøre nå</h4>
-						<p style="font-size: 14px !important; color: #bfdbfe !important; margin: 0 !important;">{TILTAK_NA}</p>
+						<div style="font-size: 14px !important; color: #bfdbfe !important; margin: 0 !important;">{TILTAK_NA}</div>
 					</div>
 					<div class="absolute left-[15px] top-[38px] bottom-[-34px] w-[2px] bg-white/15"></div>
 				</div>
@@ -372,7 +372,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 					<div class="w-8 h-8 rounded-full bg-white text-[#1A2A3A] font-bold flex items-center justify-center text-[14px] flex-shrink-0 shadow-sm">2</div>
 					<div class="pt-1">
 						<h4 style="font-size: 15px !important; font-weight: 700 !important; margin-bottom: 6px !important; color: #ffffff !important;">Veien videre</h4>
-						<p style="font-size: 14px !important; color: #bfdbfe !important; margin: 0 !important;">{TILTAK_VIDERE}</p>
+						<div style="font-size: 14px !important; color: #bfdbfe !important; margin: 0 !important;">{TILTAK_VIDERE}</div>
 					</div>
 				</div>
 			</div>
@@ -411,7 +411,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 						</h4>
 						<div class="bg-{FLAG_BG} border border-{FLAG_BORDER} text-{FLAG_TEXT} p-4 rounded-xl text-[13px] flex items-start gap-3 shadow-sm">
 							<i class="fa-solid {FLAG_ICON} mt-0.5 text-lg opacity-80"></i>
-							<span class="font-medium leading-relaxed">{RODE_FLAGG}</span>
+							<div class="font-medium leading-relaxed flex-1 min-w-0">{RODE_FLAGG}</div>
 						</div>
 					</div>
 					<div>
@@ -419,7 +419,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 							<div class="w-2 h-2 rounded-full" style="background-color: #00A878 !important;"></div> 3. Klinisk Vurdering (Arbeidshypotese)
 						</h4>
 						<div class="bg-white border border-gray-200 p-5 rounded-xl shadow-sm">
-							<p style="font-size: 14px !important; font-weight: 700 !important; color: #1A2A3A !important; margin: 0 0 16px 0 !important;">{HYPOTESE}</p>
+							<div style="font-size: 14px !important; font-weight: 700 !important; color: #1A2A3A !important; margin: 0 0 16px 0 !important;">{HYPOTESE}</div>
 							<div class="flex flex-wrap gap-2.5">
 								<span class="border border-gray-200 text-gray-600 text-[11px] font-bold px-2.5 py-1 rounded bg-gray-50 flex items-center gap-1.5"><span class="text-gray-400 font-normal">ICPC-2</span> {ICPC2}</span>
 								<span class="border border-gray-200 text-gray-600 text-[11px] font-bold px-2.5 py-1 rounded bg-gray-50 flex items-center gap-1.5"><span class="text-gray-400 font-normal">ICD-10</span> {ICD10}</span>

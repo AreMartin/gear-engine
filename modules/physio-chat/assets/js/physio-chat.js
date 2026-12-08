@@ -35,8 +35,10 @@
         return /^https?:\/\//i.test(val) && !/["'<>`\s\\]/.test(val);
     }
 
-    function renderSafeMarkdown(rawText) {
+    function renderSafeMarkdown(rawText, options) {
         if (!rawText) return '';
+        const isDark = Boolean(options && options.dark);
+        const darkCls = isDark ? ' fysio-md--dark' : '';
         const linkTokens = [];
         const withTokens = String(rawText).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, function(_, label, url) {
             if (!isSafeUrl(url)) {
@@ -47,22 +49,73 @@
             return '%%FYSIO_LINK_' + idx + '%%';
         });
 
-        let safe = escHtml(withTokens);
-        safe = safe.replace(/\*\*(.*?)\*\*/gs, '<strong style="color: #1A2A3A !important; font-weight: 700 !important;">$1</strong>');
-        safe = safe.replace(/\*/g, '');
-        safe = safe.replace(/^-\s+(.*)$/gm, '<li style="margin-left: 20px; list-style-type: disc; margin-bottom: 6px;">$1</li>');
-        safe = safe.replace(/(<li.*?>.*?<\/li>\s*)+/gs, function(match) {
-            return '<ul style="margin-top: 10px; margin-bottom: 12px;">' + match.replace(/<\/li>\s*<li/g, '</li><li') + '</ul>';
-        });
-        safe = safe.replace(/<\/ul>\s*/g, '</ul>').replace(/\s*<ul>/g, '<ul>');
-        safe = safe.replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
+        function formatInline(escapedText) {
+            let out = escapedText
+                .replace(/\*\*(.+?)\*\*/g, '<strong style="color: ' + (isDark ? '#ffffff' : '#1A2A3A') + ' !important; font-weight: 700 !important;">$1</strong>')
+                .replace(/\*/g, '');
+            linkTokens.forEach(function(tok, idx) {
+                const linkColor = isDark ? '#7ee7c6' : '#0A2558';
+                const anchor = '<a href="' + escHtml(tok.url) + '" target="_blank" rel="noopener noreferrer" style="color: ' + linkColor + '; text-decoration: underline; font-weight: 600;">' + escHtml(tok.label) + '</a>';
+                out = out.split('%%FYSIO_LINK_' + idx + '%%').join(anchor);
+            });
+            return out;
+        }
 
-        linkTokens.forEach(function(tok, idx) {
-            const anchor = '<a href="' + escHtml(tok.url) + '" target="_blank" rel="noopener noreferrer" style="color: #0A2558; text-decoration: underline; font-weight: 600;">' + escHtml(tok.label) + '</a>';
-            safe = safe.split('%%FYSIO_LINK_' + idx + '%%').join(anchor);
+        const safeLines = escHtml(withTokens).replace(/\r\n?/g, '\n').split('\n');
+        const htmlParts = [];
+        let listType = '';
+        let listItems = [];
+        let paraLines = [];
+
+        function flushList() {
+            if (!listType || listItems.length === 0) return;
+            const cls = listType === 'ol' ? 'fysio-md-ol' : 'fysio-md-ul';
+            htmlParts.push('<' + listType + ' class="' + cls + darkCls + '">' + listItems.join('') + '</' + listType + '>');
+            listType = '';
+            listItems = [];
+        }
+
+        function flushPara() {
+            if (paraLines.length === 0) return;
+            htmlParts.push('<p class="fysio-md-p' + darkCls + '">' + paraLines.join('<br>') + '</p>');
+            paraLines = [];
+        }
+
+        safeLines.forEach(function(rawLine) {
+            const line = rawLine.trim();
+            if (line === '') {
+                flushList();
+                flushPara();
+                return;
+            }
+            let m;
+            if ((m = /^###\s+(.+)$/.exec(line))) {
+                flushList();
+                flushPara();
+                htmlParts.push('<h4 class="fysio-md-h3' + darkCls + '">' + formatInline(m[1]) + '</h4>');
+            } else if ((m = /^##\s+(.+)$/.exec(line))) {
+                flushList();
+                flushPara();
+                htmlParts.push('<h3 class="fysio-md-h2' + darkCls + '">' + formatInline(m[1]) + '</h3>');
+            } else if ((m = /^(?:[-•*]|\u2022)\s+(.+)$/.exec(line))) {
+                flushPara();
+                if (listType && listType !== 'ul') flushList();
+                listType = 'ul';
+                listItems.push('<li>' + formatInline(m[1]) + '</li>');
+            } else if ((m = /^\d+[.)]\s+(.+)$/.exec(line))) {
+                flushPara();
+                if (listType && listType !== 'ol') flushList();
+                listType = 'ol';
+                listItems.push('<li>' + formatInline(m[1]) + '</li>');
+            } else {
+                flushList();
+                paraLines.push(formatInline(line));
+            }
         });
 
-        return safe;
+        flushList();
+        flushPara();
+        return htmlParts.join('');
     }
 
     function saveSession() {
@@ -203,7 +256,7 @@
             programData.ovelser.forEach((ovelse, index) => {
                 let desc = ovelse.beskrivelse || ovelse.fokus || "";
                 let formatertBeskrivelse = renderNumberedSteps(desc) || escHtml(desc).replace(/\n/g, '<br>');
-                let rationaleHtml = ovelse.begrunnelse ? `<div style="margin-top:8px; font-size:13px; color:#0f766e;"><strong>Hvorfor denne øvelsen:</strong> ${escHtml(ovelse.begrunnelse)}</div>` : '';
+                let rationaleHtml = ovelse.begrunnelse ? `<div style="margin-top:8px; font-size:13px; color:#0f766e;"><strong>Hvorfor denne øvelsen:</strong> ${renderSafeMarkdown(String(ovelse.begrunnelse).trim())}</div>` : '';
                 let eqHtml = '';
                 if (Array.isArray(ovelse.equipment_details) && ovelse.equipment_details.length > 0) {
                     const eqLines = ovelse.equipment_details.map(eq => {
@@ -276,10 +329,10 @@
         const rationaleText = document.getElementById('modal-ex-rationale-text');
         if (rationaleContainer && rationaleText) {
             if (ovelse.begrunnelse && String(ovelse.begrunnelse).trim() !== '') {
-                rationaleText.innerText = String(ovelse.begrunnelse).trim();
+                rationaleText.innerHTML = renderSafeMarkdown(String(ovelse.begrunnelse).trim());
                 rationaleContainer.classList.remove('hidden');
             } else {
-                rationaleText.innerText = '';
+                rationaleText.innerHTML = '';
                 rationaleContainer.classList.add('hidden');
             }
         }
@@ -317,7 +370,7 @@
                 const pt = document.getElementById('modal-ex-phase-title');
                 if (pt) pt.innerHTML = `${ikon} ${tittelTekst}`;
                 const ptxt = document.getElementById('modal-ex-phase-text');
-                if (ptxt) ptxt.innerText = ekstraTekst;
+                if (ptxt) ptxt.innerHTML = renderSafeMarkdown(String(ekstraTekst).trim());
             } else {
                 phaseContainer.style.setProperty('display', 'none', 'important');
             }
@@ -712,17 +765,17 @@
                         tplTriage = safeReplace(tplTriage, '{SEV_BG}', sevBg);
                         tplTriage = safeReplace(tplTriage, '{SEV_TEXT}', sevText);
                         tplTriage = safeReplace(tplTriage, '{SEV_DOT}', sevDot);
-                        tplTriage = safeReplace(tplTriage, '{FORKLARING}', escHtml(c.forklaring || ''));
+                        tplTriage = safeReplace(tplTriage, '{FORKLARING}', renderSafeMarkdown(c.forklaring || ''));
                         tplTriage = safeReplace(tplTriage, '{DIFFERENSIAL_HTML}', diffHtml);
-                        tplTriage = safeReplace(tplTriage, '{TILTAK_NA}', escHtml(c.tiltak_na || ''));
-                        tplTriage = safeReplace(tplTriage, '{TILTAK_VIDERE}', escHtml(c.tiltak_videre || ''));
+                        tplTriage = safeReplace(tplTriage, '{TILTAK_NA}', renderSafeMarkdown(c.tiltak_na || '', { dark: true }));
+                        tplTriage = safeReplace(tplTriage, '{TILTAK_VIDERE}', renderSafeMarkdown(c.tiltak_videre || '', { dark: true }));
                         tplTriage = safeReplace(tplTriage, '{ANAMNESE_ROWS}', anamneseRows);
                         tplTriage = safeReplace(tplTriage, '{FLAG_BG}', flagBg);
                         tplTriage = safeReplace(tplTriage, '{FLAG_BORDER}', flagBorder);
                         tplTriage = safeReplace(tplTriage, '{FLAG_TEXT}', flagText);
                         tplTriage = safeReplace(tplTriage, '{FLAG_ICON}', flagIcon);
-                        tplTriage = safeReplace(tplTriage, '{RODE_FLAGG}', escHtml(c.notat_rode_flagg || 'Ingen varselsymptomer avdekket.'));
-                        tplTriage = safeReplace(tplTriage, '{HYPOTESE}', escHtml(c.notat_hypotese || 'Uspesifisert plage.'));
+                        tplTriage = safeReplace(tplTriage, '{RODE_FLAGG}', renderSafeMarkdown(c.notat_rode_flagg || 'Ingen varselsymptomer avdekket.'));
+                        tplTriage = safeReplace(tplTriage, '{HYPOTESE}', renderSafeMarkdown(c.notat_hypotese || 'Uspesifisert plage.'));
                         tplTriage = safeReplace(tplTriage, '{ICPC2}', escHtml(c.notat_icpc2 || 'Uspesifisert'));
                         tplTriage = safeReplace(tplTriage, '{ICD10}', escHtml(c.notat_icd10 || 'Uspesifisert'));
                         tplTriage = safeReplace(tplTriage, '{NOTE_ID}', noteId);
