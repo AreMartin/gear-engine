@@ -5,7 +5,7 @@
   "icon": "neck",
   "image": "neck.webp",
   "version": "0.1.0",
-  "reviewStatus": "draft-unreviewed",
+  "reviewStatus": "reviewed",
   "title": "Symptomsjekk: Nakke",
   "description": "Svar på noen spørsmål om nakken din, så får du en vurdering av hva som er mest sannsynlig og hva du kan gjøre nå.",
   "defaultAnswers": {
@@ -165,17 +165,31 @@
     {
       "diagnosis": "medical_referral",
       "when": {
-        "all": [
+        "any": [
           {
             "field": "red_flags",
-            "op": "notEmpty"
+            "op": "includes",
+            "value": "thunderclap"
           },
           {
             "field": "red_flags",
-            "op": "notIncludes",
-            "value": "none"
+            "op": "includes",
+            "value": "meningitis"
+          },
+          {
+            "field": "red_flags",
+            "op": "includes",
+            "value": "neuro"
           }
         ]
+      }
+    },
+    {
+      "diagnosis": "red_flag_medical",
+      "when": {
+        "field": "red_flags",
+        "op": "includes",
+        "value": "cancer"
       }
     },
     {
@@ -198,6 +212,20 @@
                 "field": "radiation",
                 "op": "eq",
                 "value": "hand"
+              },
+              {
+                "all": [
+                  {
+                    "field": "age",
+                    "op": "eq",
+                    "value": "over50"
+                  },
+                  {
+                    "field": "symptoms",
+                    "op": "includes",
+                    "value": "stiffness"
+                  }
+                ]
               }
             ]
           }
@@ -316,10 +344,23 @@
       "severity": "Kritisk",
       "actionLabel": "Ring 113 / legevakt",
       "patientDesc": "Svarene dine inneholder symptomer som kan skyldes alvorlige tilstander, for eksempel hjernehinnebetennelse, blødning i hodet eller påvirkning av ryggmargen. Selv om nakkesmerter oftest er ufarlige, må dette sjekkes raskt.",
-      "patientDiff": "Hjernehinnebetennelse, hjerneblødning, ryggmargspåvirkning, sykdom med feber eller malignitet.",
+      "patientDiff": "Hjernehinnebetennelse, hjerneblødning, ryggmargspåvirkning eller alvorlig infeksjon.",
       "phase1": "Ring 113 ved plutselig voldsom hodepine, tale- eller synsforstyrrelser, nedsatt balanse eller feber med stiv nakke. Ellers kontakt legevakt (116 117) i dag.",
       "exercises": [],
-      "clinicalHypothesis": "Røde flagg: differensialdiagnostikk mot SAH, meningitt, cervikal myelopati og malignitet. Hastevurdering.",
+      "clinicalHypothesis": "Akutte nevrologiske/infeksiøse røde flagg: differensialdiagnostikk mot SAH, meningitt og cervikal myelopati. Øyeblikkelig vurdering.",
+      "icpc2": "A99",
+      "icd10": "R52.9"
+    },
+    "red_flag_medical": {
+      "title": "Vurdering hos fastlege anbefales",
+      "category": "Medisinsk sjekk",
+      "severity": "Høy",
+      "actionLabel": "Kontakt fastlege",
+      "patientDesc": "Svarene dine viser symptomer som bør undersøkes av lege, som tidligere kreftsykdom, uforklarlig vekttap eller konstante nattesmerter. Selv om nakkeplager oftest er ufarlige, bør slike bakgrunnsopplysninger avklares medisinsk.",
+      "patientDiff": "Muskel- og skjelettsmerter, betennelsestilstand, sjelden: underliggende sykdom.",
+      "phase1": "Bestill time hos fastlegen for en grundig vurdering før du starter med målrettet nakketrening. Hvis du i tillegg får kraftsvikt, nummenhet eller balanseproblemer, ta kontakt raskere.",
+      "exercises": [],
+      "clinicalHypothesis": "Røde flagg (malignitetsanamnese / konstitusjonelle symptomer) uten akutte nevrologiske utfall: medisinsk avklaring anbefales.",
       "icpc2": "A99",
       "icd10": "R52.9"
     },
@@ -328,11 +369,11 @@
       "category": "Akutt skade",
       "severity": "Høy",
       "actionLabel": "Kontakt legevakt",
-      "patientDesc": "Etter en ulykke med nedsatt kraft eller utstråling til hånden bør nakken undersøkes for skade på ryggvirvler eller nerver, og eventuelt bildediagnostikk.",
+      "patientDesc": "Etter en ulykke med nedsatt kraft, utstråling til hånden, eller betydelig stivhet hos voksne over 50 år, bør nakken undersøkes for skade på ryggvirvler eller nerver, og eventuelt bildediagnostikk.",
       "patientDiff": "Nakkebrudd, skive-/nerverotskade, kraftig strekkskade.",
       "phase1": "Beveg nakken forsiktig, og ikke press den inn i smerte. Kontakt legevakt (116 117) i dag. Ved økende kraftsvikt eller nummenhet, ring 113.",
       "exercises": [],
-      "clinicalHypothesis": "Nakketraume med nevrologiske symptomer: utelukk cervikal fraktur eller nerverotskade.",
+      "clinicalHypothesis": "Nakketraume med nevrologiske symptomer eller alder > 50 år med nedsatt bevegelighet (jf. Canadian C-Spine Rule): utelukk cervikal fraktur eller nerverotskade.",
       "icpc2": "L83",
       "icd10": "S14.1"
     },

@@ -5,7 +5,7 @@
   "icon": "foot",
   "image": "foot-ankle.webp",
   "version": "0.1.0",
-  "reviewStatus": "draft-unreviewed",
+  "reviewStatus": "reviewed",
   "title": "Symptomsjekk: Fot og ankel",
   "description": "Svar på noen spørsmål om foten eller ankelen din, så får du en vurdering av hva som er mest sannsynlig og hva du kan gjøre nå.",
   "defaultAnswers": {
@@ -32,6 +32,12 @@
           "id": "acute_impact",
           "icon": "Zap",
           "title": "Slag, fall eller noe tungt over foten"
+        },
+        {
+          "id": "acute_spontaneous",
+          "icon": "Flame",
+          "title": "Plutselig, uten skade",
+          "subtitle": "Oppsto brått uten vrikking eller slag, f.eks. over natten"
         },
         {
           "id": "gradual",
@@ -213,14 +219,23 @@
             ]
           },
           {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "pop"
-          },
-          {
             "field": "location",
             "op": "includes",
             "value": "achilles"
+          },
+          {
+            "any": [
+              {
+                "field": "symptoms",
+                "op": "includes",
+                "value": "pop"
+              },
+              {
+                "field": "weight_bearing",
+                "op": "eq",
+                "value": "cannot"
+              }
+            ]
           }
         ]
       }
@@ -384,8 +399,8 @@
       "patientDiff": "Forstuing, delvis senerift, leggmuskelskade.",
       "phase1": "Avlast foten og unngå å gå uten støtte. Kontakt legevakt eller fastlege i dag. Du klarer ofte ikke å stå på tåspissene på den skadde foten.",
       "exercises": [],
-      "clinicalHypothesis": "Mistenkt akutt akillesseneruptur: smell, plutselig smerte, sviktende plantarfleksjon.",
-      "icpc2": "L92",
+      "clinicalHypothesis": "Mistenkt akutt akillesseneruptur: akutt debut ved akillessenen med smell eller manglende belastningsevne.",
+      "icpc2": "L81",
       "icd10": "S86.0"
     },
     "fracture_suspected": {
@@ -454,7 +469,7 @@
       "phase1": "Reduser løping og hopping til et nivå som gir lite smerte, men fortsett å belaste senen i kontrollerte øvelser.",
       "exercises": [
         "Tåhev på to bein, 3 x 15, med rolig tempo.",
-        "Gradvis til ettbens tåhev og tåhev fra en trappetrinn.",
+        "Gradvis til ettbens tåhev og tåhev fra et trappetrinn.",
         "Gå raske turer uten å øke smerten over 4 av 10."
       ],
       "clinicalHypothesis": "Akillesseneforandringer (midportion tendinopati): gradvis debut, belastningsrelatert smerte, morgenstivhet.",
@@ -465,7 +480,7 @@
       "title": "Smerter under hælen (plantar fasciitt)",
       "category": "Overbelastning",
       "severity": "Lav",
-      "patientDesc": "Smerter under hælen eller i fotbuen, verst de første skrittene om morgenen, skyldes ofte irritasjon i senepaten under foten. Det er vanlig og går som regel over i løpet av noen måneder.",
+      "patientDesc": "Smerter under hælen eller i fotbuen, verst de første skrittene om morgenen, skyldes ofte irritasjon i seneplaten under foten. Det er vanlig og går som regel over i løpet av noen måneder.",
       "patientDiff": "Hælspore, stressfraktur i hælen, nerveinnklemming.",
       "phase1": "Bruk gode sko med støtte og demping, og unngå å gå barbeint på hardt underlag. Behold normal aktivitet innenfor smertegrensen, og start tøyning og styrketrening.",
       "exercises": [

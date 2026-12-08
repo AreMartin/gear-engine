@@ -5,7 +5,7 @@
   "order": 25,
   "icon": "elbow",
   "version": "0.1.0",
-  "reviewStatus": "draft-unreviewed",
+  "reviewStatus": "reviewed",
   "title": "Symptomsjekk: Albue og underarm",
   "description": "Svar på noen korte spørsmål om albuen og underarmen din for en målrettet vurdering av hva som er mest sannsynlig og hva du bør gjøre nå.",
   "defaultAnswers": {

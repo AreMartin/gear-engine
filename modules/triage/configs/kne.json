@@ -5,7 +5,7 @@
   "icon": "knee",
   "image": "knee.webp",
   "version": "0.1.0",
-  "reviewStatus": "draft-unreviewed",
+  "reviewStatus": "reviewed",
   "title": "Symptomsjekk: Kne",
   "description": "Svar på noen spørsmål om kneet ditt, så får du en vurdering av hva som er mest sannsynlig og hva du kan gjøre nå.",
   "defaultAnswers": {
@@ -248,21 +248,43 @@
             "value": "acute_twist"
           },
           {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "swelling_fast"
-          },
-          {
             "any": [
               {
-                "field": "symptoms",
-                "op": "includes",
-                "value": "pop"
+                "all": [
+                  {
+                    "field": "symptoms",
+                    "op": "includes",
+                    "value": "swelling_fast"
+                  },
+                  {
+                    "any": [
+                      {
+                        "field": "symptoms",
+                        "op": "includes",
+                        "value": "pop"
+                      },
+                      {
+                        "field": "symptoms",
+                        "op": "includes",
+                        "value": "giving_way"
+                      }
+                    ]
+                  }
+                ]
               },
               {
-                "field": "symptoms",
-                "op": "includes",
-                "value": "giving_way"
+                "all": [
+                  {
+                    "field": "symptoms",
+                    "op": "includes",
+                    "value": "pop"
+                  },
+                  {
+                    "field": "symptoms",
+                    "op": "includes",
+                    "value": "giving_way"
+                  }
+                ]
               }
             ]
           }
@@ -311,6 +333,28 @@
       }
     },
     {
+      "diagnosis": "apophysitis",
+      "when": {
+        "all": [
+          {
+            "field": "age",
+            "op": "eq",
+            "value": "under25"
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "jumping"
+          }
+        ]
+      }
+    },
+    {
       "diagnosis": "patellar_tendinopathy",
       "when": {
         "all": [
@@ -345,6 +389,54 @@
             "field": "location",
             "op": "notIncludes",
             "value": "front"
+          }
+        ]
+      }
+    },
+    {
+      "diagnosis": "bakers_cyst",
+      "when": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "back"
+          }
+        ]
+      }
+    },
+    {
+      "diagnosis": "osteoarthritis",
+      "when": {
+        "all": [
+          {
+            "field": "age",
+            "op": "eq",
+            "value": "over50"
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "any": [
+              {
+                "field": "symptoms",
+                "op": "includes",
+                "value": "stairs"
+              },
+              {
+                "field": "location",
+                "op": "includes",
+                "value": "front"
+              }
+            ]
           }
         ]
       }
@@ -467,6 +559,38 @@
       "clinicalHypothesis": "Gonartrose: alder over 50, gradvis debut, morgenstivhet under 30 min, belastningsrelatert smerte.",
       "icpc2": "L90",
       "icd10": "M17.9"
+    },
+    "apophysitis": {
+      "title": "Belastningsplage i vekstsonen (Osgood-Schlatter / Sinding-Larsen)",
+      "category": "Overbelastning",
+      "severity": "Lav",
+      "patientDesc": "Smerte rett under kneskålen eller på kulen øverst på leggbeinet ved hopping, løping og spark hos unge skyldes ofte irritasjon i senefestet/vekstsonen. Det er ufarlig og går over, men krever at du styrer belastningen.",
+      "patientDiff": "Hoppekne (patellar tendinopati), fremre knesmerte (PFPS).",
+      "phase1": "Reduser hopping, sprint og brå retningsforandringer i en periode til smerten roer seg (hold ubehaget lavt, maks 2–3 av 10). Unngå dype, tunge knebøy som provoserer selve kulen under kneskålen.",
+      "exercises": [
+        "Isometrisk lårmuskelstramming med strakt bein, 5 x 20–30 sekunder.",
+        "Styrk hofte og sete med sideliggende benløft og bekkenløft.",
+        "Lett sykling eller svømming så lenge det er smertefritt."
+      ],
+      "clinicalHypothesis": "Traksjonsapofysitt i kne (Osgood-Schlatter / Sinding-Larsen): alder < 25 år, gradvis debut, smerte ved hopp/løp.",
+      "icpc2": "L94",
+      "icd10": "M92.5"
+    },
+    "bakers_cyst": {
+      "title": "Hevelse eller spreng i knehasen (Bakercyste)",
+      "category": "Ledd og slimpose",
+      "severity": "Lav",
+      "patientDesc": "En sprengende følelse, stivhet eller kul bak i knehasen som kommer gradvis, skyldes ofte en Bakercyste (væskeansamling fra kneleddet). Den er som regel ufarlig, men henger ofte sammen med annen irritasjon i kneet.",
+      "patientDiff": "Slitasjegikt i kneet, meniskirritasjon, muskelsmerte i leggen.",
+      "phase1": "Unngå dype knebøy på huk som klemmer bak i knehasen, og hold kneet i lett bevegelse. Viktig: Hvis leggen plutselig blir hoven, rød, varm og vond, må du kontakte lege samme dag for å utelukke blodpropp eller sprukket cyste.",
+      "exercises": [
+        "Gå rolig på flatt underlag innenfor smertegrensen.",
+        "Bøy og strekk kneet forsiktig mens du sitter eller ligger.",
+        "Tåhev og lette lårøvelser som ikke gir spreng bak i kneet."
+      ],
+      "clinicalHypothesis": "Mistenkt Bakercyste / posterior kneplage uten akutte vaskulære eller mekaniske røde flagg.",
+      "icpc2": "L87",
+      "icd10": "M71.2"
     },
     "patellar_tendinopathy": {
       "title": "Seneplager under kneskålen (hoppekne)",

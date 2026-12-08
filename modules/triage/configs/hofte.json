@@ -5,7 +5,7 @@
   "icon": "hip",
   "image": "hip.webp",
   "version": "0.1.0",
-  "reviewStatus": "draft-unreviewed",
+  "reviewStatus": "reviewed",
   "title": "Symptomsjekk: Hofte",
   "description": "Svar på noen spørsmål om hoften din, så får du en vurdering av hva som er mest sannsynlig og hva du kan gjøre nå.",
   "defaultAnswers": {
@@ -219,6 +219,37 @@
       }
     },
     {
+      "diagnosis": "hip_fall_elderly_referral",
+      "when": {
+        "all": [
+          {
+            "field": "age",
+            "op": "eq",
+            "value": "over60"
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute_fall"
+          },
+          {
+            "any": [
+              {
+                "field": "location",
+                "op": "includes",
+                "value": "groin"
+              },
+              {
+                "field": "weight_bearing",
+                "op": "eq",
+                "value": "limp"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "diagnosis": "muscle_strain",
       "when": {
         "field": "onset",
@@ -239,14 +270,6 @@
       "when": {
         "all": [
           {
-            "field": "age",
-            "op": "in",
-            "value": [
-              "40-60",
-              "over60"
-            ]
-          },
-          {
             "field": "onset",
             "op": "eq",
             "value": "gradual"
@@ -257,9 +280,39 @@
             "value": "groin"
           },
           {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "stiff"
+            "any": [
+              {
+                "all": [
+                  {
+                    "field": "age",
+                    "op": "in",
+                    "value": [
+                      "40-60",
+                      "over60"
+                    ]
+                  },
+                  {
+                    "field": "symptoms",
+                    "op": "includes",
+                    "value": "stiff"
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "field": "age",
+                    "op": "eq",
+                    "value": "over60"
+                  },
+                  {
+                    "field": "symptoms",
+                    "op": "includes",
+                    "value": "stairs_walk"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -321,6 +374,31 @@
       }
     },
     {
+      "diagnosis": "groin_tendinopathy",
+      "when": {
+        "all": [
+          {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "under40",
+              "40-60"
+            ]
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "groin"
+          }
+        ]
+      }
+    },
+    {
       "diagnosis": "buttock_referred",
       "when": {
         "all": [
@@ -363,6 +441,19 @@
       "phase1": "Ikke prøv å belaste beinet. Ring 113 hvis du ligger på gulvet eller har sterke smerter. Ellers kontakt legevakt umiddelbart.",
       "exercises": [],
       "clinicalHypothesis": "Mulig hoftenært brudd (lårhals/bekken) etter traume: manglende evne til å belaste. Hastevurdering.",
+      "icpc2": "L75",
+      "icd10": "S72.0"
+    },
+    "hip_fall_elderly_referral": {
+      "title": "Bør vurderes av lege etter fall",
+      "category": "Akutt skade",
+      "severity": "Høy",
+      "actionLabel": "Kontakt lege / legevakt i dag",
+      "patientDesc": "Hos voksne over 60 år kan et fall mot hoften gi et innkilt brudd i lårhalsen eller bekkenet selv om du fortsatt klarer å gå eller halte. Smerte i lysken eller tydelig halting etter fall bør alltid undersøkes av lege med bildeundersøkelse.",
+      "patientDiff": "Innkilt lårhalsbrudd, bekkenbrudd, kraftig forslåing.",
+      "phase1": "Avlast beinet mest mulig og ikke start med øvelser før lege har vurdert deg. Kontakt fastlege eller legevakt (116 117) i dag. Hvis smertene øker brått eller du mister evnen til å belaste beinet, ta kontakt umiddelbart.",
+      "exercises": [],
+      "clinicalHypothesis": "Fall mot hofte hos pasient > 60 år med lyskesmerte eller halting: utelukk innkilt hofte-/lårhalsfraktur før mobilisering/trening.",
       "icpc2": "L75",
       "icd10": "S72.0"
     },
@@ -429,6 +520,22 @@
       "clinicalHypothesis": "Mistenkt femoroacetabulært impingement (FAI) / labrumaffeksjon: lyskesmerte, mekaniske symptomer ved fleksjon.",
       "icpc2": "L13",
       "icd10": "M24.85"
+    },
+    "groin_tendinopathy": {
+      "title": "Senesmerter i lysken (adduktor / hoftebøyer)",
+      "category": "Overbelastning",
+      "severity": "Lav",
+      "patientDesc": "Gradvis smerte i lysken eller foran i hoften uten mekanisk hakking skyldes ofte overbelastning av sener i innside lår (adduktorer) eller hoftebøyer (iliopsoas), typisk ved løping, retningsendringer eller økt treningsmengde.",
+      "patientDiff": "Innklemming i hofteleddet (FAI), begynnende slitasje i hoften, lyskebrokk.",
+      "phase1": "Reduser sprint, spark og brå retningsforandringer i noen uker, men hold deg i gang med smertefri bevegelse og gradvis styrketrening for lyske og hofte.",
+      "exercises": [
+        "Isometrisk adduktorklem: klem en pute eller ball mellom knærne, 5 x 20–30 sekunder.",
+        "Sidelengs benløft innover eller lett København-øvelse med bøyd kne på benk.",
+        "Bekkenløft liggende og rolig sykling uten skarp smerte i lysken."
+      ],
+      "clinicalHypothesis": "Langvarig lyskerelatert senesmerte (adduktor- eller iliopsoastendinopati): gradvis debut, lyskesmerte uten mekanisk klikking eller artrosestivhet.",
+      "icpc2": "L87",
+      "icd10": "M76.8"
     },
     "gtps": {
       "title": "Smerte på utsiden av hoften (GTPS)",
