@@ -422,9 +422,13 @@
 			var ranked = Scoring.rank( config, items, filters );
 			var count = ranked.items ? ranked.items.length : 0;
 			var total = items.length || 1;
+			var allOverBudget = count > 0 && filters.b != null && ranked.items.every( function ( it ) {
+				return Number( it.price ) > Number( filters.b );
+			} );
 			return {
 				count: count,
 				isFallback: !! ranked.isFallback,
+				allOverBudget: allOverBudget,
 				pct: Math.round( ( count / total ) * 100 )
 			};
 		}
@@ -522,8 +526,10 @@
 			}
 			if ( live.isFallback ) {
 				var curStep = steps[ state.step - 1 ];
-				if ( curStep && curStep.id === 'b' && filters.b != null ) {
-					return 'Ingen trygge alternativer under ' + esc( money( filters.b ) ) + ' – <b id="ge-live-lbl">viser rimeligste</b>';
+				if ( curStep && curStep.id === 'b' && filters.b != null && live.allOverBudget ) {
+					var isSupportPicker = config.id === 'knestotte' || config.id === 'ankelstotte';
+					var budgetPrefix = isSupportPicker ? 'Ingen trygge alternativer under ' : 'Ingen modeller under ';
+					return budgetPrefix + esc( money( filters.b ) ) + ' – <b id="ge-live-lbl">viser rimeligste</b>';
 				}
 				return 'Ingen eksakt match – <b id="ge-live-lbl">viser nærmeste alternativ</b>';
 			}

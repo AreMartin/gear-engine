@@ -428,17 +428,6 @@
 					"field": "price",
 					"op": "lte",
 					"ref": "b"
-				},
-				{
-					"field": "price",
-					"op": "gte",
-					"ref": "b",
-					"mul": 0.3,
-					"if": {
-						"step": "b",
-						"op": "gt",
-						"value": 10000
-					}
 				}
 			]
 		}

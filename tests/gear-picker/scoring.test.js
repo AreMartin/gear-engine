@@ -25,10 +25,11 @@ test( 'defaults come from slider steps', () => {
 	assert.deepStrictEqual( Scoring.defaults( config ), { w: 90, b: 35000 } );
 } );
 
-test( 'budget: price cap, and a lower bound of 30% above 15000', () => {
+test( 'budget: price cap limits max price without excluding cheaper models', () => {
 	assert.deepStrictEqual( ids( Scoring.rank( config, items, answers( { b: 10000 } ) ) ).sort(), [ 1, 4, 5 ] );
-	const r = Scoring.rank( config, items, answers( { b: 35000 } ) );
-	assert.ok( ! ids( r ).includes( 4 ) && ! ids( r ).includes( 5 ) );
+	const r = Scoring.rank( Object.assign( {}, config, { limit: 10 } ), items, answers( { b: 35000 } ) );
+	assert.strictEqual( r.isFallback, false );
+	assert.deepStrictEqual( ids( r ).sort(), [ 1, 2, 3, 4, 5 ] );
 } );
 
 test( 'weight must cover user weight, with extra buffer for frequent use', () => {
@@ -46,7 +47,7 @@ test( 'goal sets minimum speed', () => {
 
 test( 'cushion, space, incline and tech requirements', () => {
 	assert.deepStrictEqual( ids( Scoring.rank( config, items, answers( { cushion: 'soft' } ) ) ).sort(), [ 2, 3 ] );
-	assert.deepStrictEqual( ids( Scoring.rank( config, items, answers( { cushion: 'rehab' } ) ) ).sort(), [ 2, 3 ] );
+	assert.deepStrictEqual( ids( Scoring.rank( config, items, answers( { cushion: 'rehab' } ) ) ).sort(), [ 1, 2, 3 ] );
 	assert.deepStrictEqual( ids( Scoring.rank( config, items, answers( { space: 'foldable', b: 20000 } ) ) ), [ 1 ] );
 	assert.deepStrictEqual( ids( Scoring.rank( config, items, answers( { incline: 'yes', b: 20000 } ) ) ), [ 2 ] );
 	assert.deepStrictEqual( ids( Scoring.rank( config, items, answers( { tech: 'screen' } ) ) ), [ 3 ] );
