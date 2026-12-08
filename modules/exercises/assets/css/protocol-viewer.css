@@ -462,6 +462,23 @@
 	box-shadow: var(--gep-shadow-1);
 }
 
+.gear-engine-program__media-gif {
+	margin-top: 12px;
+	width: 100%;
+	border-radius: 12px;
+	overflow: hidden;
+	background: var(--ge-slate-50, #F8FAFC);
+	border: 1px solid var(--gep-border);
+}
+
+.gear-engine-program__media-img {
+	width: 100%;
+	max-height: 360px;
+	object-fit: contain;
+	border-radius: 12px;
+	display: block;
+}
+
 .gear-engine-program__play {
 	display: inline-flex;
 	align-items: center;

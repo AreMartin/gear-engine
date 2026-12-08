@@ -49,13 +49,14 @@ class Gear_Engine_Protocol_Autofill {
 	}
 
 	/**
-	 * Score one exercise against condition text via "good for" tags and title.
+	 * Score one exercise against condition text via "good for" tags, title, and optional area-guarded description match.
 	 *
-	 * @param array<string, mixed> $exercise Exercise data from the query service.
-	 * @param string               $text     Condition name plus summary, lowercase.
+	 * @param array<string, mixed> $exercise      Exercise data from the query service.
+	 * @param string               $text          Condition name plus summary, lowercase.
+	 * @param string               $protocol_area Canonical protocol area slug (empty skips secondary match).
 	 * @return int
 	 */
-	public static function score_exercise( array $exercise, string $text ): int {
+	public static function score_exercise( array $exercise, string $text, string $protocol_area = '' ): int {
 		$text   = mb_strtolower( $text, 'UTF-8' );
 		$score  = 0;
 		$title  = mb_strtolower( (string) ( $exercise['title'] ?? '' ), 'UTF-8' );
@@ -68,6 +69,29 @@ class Gear_Engine_Protocol_Autofill {
 		if ( '' !== $title && '' !== $text && false !== mb_strpos( $text, $title ) ) {
 			$score += 3;
 		}
+		if ( 0 === $score && '' !== $protocol_area && 'annet' !== $protocol_area ) {
+			$areas      = array_map( 'sanitize_title', (array) ( $exercise['area'] ?? array() ) );
+			$same_area  = in_array( sanitize_title( $protocol_area ), $areas, true );
+			$haystack   = $title . ' ' . mb_strtolower( (string) ( $exercise['description'] ?? '' ), 'UTF-8' ) . ' ' . mb_strtolower( (string) ( $exercise['good_for'] ?? '' ), 'UTF-8' );
+			$stopwords  = class_exists( 'Gear_Engine_Rehab_Setup' ) ? Gear_Engine_Rehab_Setup::get_stopwords() : array();
+			$extra_hits = 0;
+			if ( $same_area ) {
+				foreach ( preg_split( '/[\s,;:.\/()]+/u', $text ) as $word ) {
+					$word = trim( $word );
+					if ( mb_strlen( $word, 'UTF-8' ) < 5 || in_array( $word, $stopwords, true ) ) {
+						continue;
+					}
+					$stem = mb_strlen( $word, 'UTF-8' ) >= 8 ? mb_substr( $word, 0, 6, 'UTF-8' ) : $word;
+					if ( false !== mb_strpos( $haystack, $word ) || false !== mb_strpos( $haystack, $stem ) ) {
+						++$extra_hits;
+						break;
+					}
+				}
+			}
+			if ( $extra_hits > 0 ) {
+				$score += 1;
+			}
+		}
 		return $score;
 	}
 
@@ -79,14 +103,15 @@ class Gear_Engine_Protocol_Autofill {
 	 * role (phase 3 puts moderate risk first inside a band), excluding any
 	 * exercise already curated anywhere in the protocol.
 	 *
-	 * @param array<int, array<string, mixed>> $pool       Candidate exercise data.
-	 * @param string                           $text       Condition name plus summary to match against.
-	 * @param array<int, int>                  $excluded   Exercise IDs already tagged in the protocol tree.
-	 * @param int                              $needed     Slots left to fill.
-	 * @param int                              $phase      Phase number 1-3 (other values allow low+moderate).
+	 * @param array<int, array<string, mixed>> $pool          Candidate exercise data.
+	 * @param string                           $text          Condition name plus summary to match against.
+	 * @param array<int, int>                  $excluded      Exercise IDs already tagged in the protocol tree.
+	 * @param int                              $needed        Slots left to fill.
+	 * @param int                              $phase         Phase number 1-3 (other values allow low+moderate).
+	 * @param string                           $protocol_area Canonical protocol area slug.
 	 * @return array<int, array{exercise: array<string, mixed>, score: int}> Selected exercises with scores.
 	 */
-	public static function pick_candidates( array $pool, string $text, array $excluded, int $needed, int $phase ): array {
+	public static function pick_candidates( array $pool, string $text, array $excluded, int $needed, int $phase, string $protocol_area = '' ): array {
 		if ( $needed < 1 ) {
 			return array();
 		}
@@ -100,15 +125,15 @@ class Gear_Engine_Protocol_Autofill {
 			if ( ! in_array( (string) ( $exercise['risk'] ?? '' ), $allowed, true ) ) {
 				continue;
 			}
-			$score = self::score_exercise( $exercise, $text );
+			$score = self::score_exercise( $exercise, $text, $protocol_area );
 			if ( $score < 1 ) {
 				continue;
 			}
 			$scored[] = array(
-				'band'    => Gear_Engine_Exercises_CPT::role_order( (string) ( $exercise['role'] ?? '' ) ),
-				'heavier' => ( 3 === $phase && 'moderate' === (string) ( $exercise['risk'] ?? '' ) ) ? 0 : 1,
-				'score'   => $score,
-				'index'   => $index,
+				'band'     => Gear_Engine_Exercises_CPT::role_order( (string) ( $exercise['role'] ?? '' ) ),
+				'heavier'  => ( 3 === $phase && 'moderate' === (string) ( $exercise['risk'] ?? '' ) ) ? 0 : 1,
+				'score'    => $score,
+				'index'    => $index,
 				'exercise' => $exercise,
 			);
 		}
@@ -175,11 +200,12 @@ class Gear_Engine_Protocol_Autofill {
 	 * Fill every under-sized phase of one protocol condition.
 	 *
 	 * @param int $condition_term_id Top-level protocol term ID.
-	 * @return array{protocol: string, phases: array<int, array{name: string, added: int, existing: int, gap: int, ids: array<int, int>>}>
+	 * @param int $target            Target exercises per phase.
+	 * @return array{protocol: string, phases: array<int, array{name: string, added: int, existing: int, gap: int, ids: array<int, int>}>}
 	 */
-	public static function fill_protocol( int $condition_term_id ): array {
+	public static function fill_protocol( int $condition_term_id, int $target = self::TARGET_PER_PHASE ): array {
 		$condition = get_term( $condition_term_id, Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY );
-		if ( ! $condition instanceof \WP_Term || 0 !== (int) $condition->parent ) {
+		if ( ! is_object( $condition ) || is_wp_error( $condition ) || 0 !== (int) ( $condition->parent ?? 0 ) ) {
 			return array( 'protocol' => '', 'phases' => array() );
 		}
 
@@ -196,8 +222,13 @@ class Gear_Engine_Protocol_Autofill {
 			$children = array( $condition );
 		}
 
-		$tree_ids = self::get_tree_exercise_ids( $condition_term_id );
-		$text     = (string) $condition->name . ' ' . (string) get_term_meta( $condition_term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_SUMMARY, true );
+		$tree_ids      = self::get_tree_exercise_ids( $condition_term_id );
+		$text          = (string) $condition->name . ' ' . (string) get_term_meta( $condition_term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_SUMMARY, true );
+		$proto_data    = Gear_Engine_Protocols::get_protocol_data( $condition );
+		$resolved_area = class_exists( 'Gear_Engine_Protocol_Viewer' )
+			? (string) ( Gear_Engine_Protocol_Viewer::resolve_protocol_area( $proto_data, array() )['slug'] ?? '' )
+			: '';
+		$protocol_area = 'annet' !== $resolved_area ? $resolved_area : '';
 
 		$report = array( 'protocol' => (string) $condition->name, 'phases' => array() );
 		foreach ( $children as $phase_term ) {
@@ -207,7 +238,7 @@ class Gear_Engine_Protocol_Autofill {
 			$existing = Gear_Engine_Exercise_Service::search_exercises(
 				array(
 					'protocol' => (string) $phase_term->slug,
-					'limit'    => 50,
+					'limit'    => 250,
 				)
 			);
 			$existing_ids = array_map(
@@ -217,17 +248,34 @@ class Gear_Engine_Protocol_Autofill {
 				$existing
 			);
 
-			$gap = max( 0, self::TARGET_PER_PHASE - count( $existing_ids ) );
+			$gap = max( 0, $target - count( $existing_ids ) );
 			$added = array();
 
 			if ( $gap > 0 ) {
-				$pool = Gear_Engine_Exercise_Service::search_exercises(
-					array(
-						'max_risk' => $ceiling,
-						'limit'    => 50,
-					)
+				$pool_args = array(
+					'max_risk' => $ceiling,
 				);
-				$picks = self::pick_candidates( $pool, $text, array_unique( array_merge( $tree_ids, $existing_ids ) ), $gap, $phase_number );
+				if ( '' !== $protocol_area ) {
+					$pool_args['area'] = $protocol_area;
+				}
+				$pool = Gear_Engine_Exercise_Service::search_all_exercises( $pool_args, 250 );
+				if ( '' !== $protocol_area && count( $pool ) < 10 ) {
+					$broad_pool = Gear_Engine_Exercise_Service::search_all_exercises(
+						array(
+							'max_risk' => $ceiling,
+						),
+						250
+					);
+					$by_id = array();
+					foreach ( array_merge( $pool, $broad_pool ) as $candidate ) {
+						$cid = (int) ( $candidate['id'] ?? 0 );
+						if ( $cid > 0 && ! isset( $by_id[ $cid ] ) ) {
+							$by_id[ $cid ] = $candidate;
+						}
+					}
+					$pool = array_values( $by_id );
+				}
+				$picks = self::pick_candidates( $pool, $text, array_unique( array_merge( $tree_ids, $existing_ids ) ), $gap, $phase_number, $protocol_area );
 				foreach ( $picks as $pick ) {
 					$post_id = (int) $pick['exercise']['id'];
 					wp_set_object_terms( $post_id, array( (int) $phase_term->term_id ), Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY, true );
@@ -251,6 +299,124 @@ class Gear_Engine_Protocol_Autofill {
 		}
 
 		return $report;
+	}
+
+	/**
+	 * Find (or create) the child phase term (Fase 1-3) for a top-level protocol term.
+	 *
+	 * @param int $protocol_id  Top-level protocol term ID.
+	 * @param int $phase_number Phase number 1, 2 or 3.
+	 * @return int Child phase term ID, or 0 if unavailable.
+	 */
+	public static function get_or_create_phase_term_id( int $protocol_id, int $phase_number ): int {
+		if ( $protocol_id < 1 || $phase_number < 1 || $phase_number > 3 ) {
+			return 0;
+		}
+		$children = get_terms(
+			array(
+				'taxonomy'   => Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY,
+				'parent'     => $protocol_id,
+				'hide_empty' => false,
+			)
+		);
+		if ( ! is_wp_error( $children ) && is_array( $children ) ) {
+			foreach ( $children as $child ) {
+				if ( self::phase_number_for( $child ) === $phase_number ) {
+					return (int) $child->term_id;
+				}
+			}
+		}
+		if ( ! current_user_can( 'edit_terms' ) ) {
+			return 0;
+		}
+		$parent = get_term( $protocol_id, Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY );
+		$slug   = is_object( $parent ) && ! is_wp_error( $parent ) && ! empty( $parent->slug )
+			? sanitize_title( (string) $parent->slug ) . '-fase-' . $phase_number
+			: 'protokoll-' . $protocol_id . '-fase-' . $phase_number;
+		$inserted = wp_insert_term(
+			'Fase ' . $phase_number,
+			Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY,
+			array(
+				'slug'   => $slug,
+				'parent' => $protocol_id,
+			)
+		);
+		return ( ! is_wp_error( $inserted ) && ! empty( $inserted['term_id'] ) ) ? (int) $inserted['term_id'] : 0;
+	}
+
+	/**
+	 * Auto-distribute imported exercises across matching protocol phases.
+	 *
+	 * Never removes manual assignments and respects phase risk limits via fill_protocol().
+	 *
+	 * @param array<int, int> $post_ids              Imported/updated exercise IDs.
+	 * @param array<int, int> $explicit_protocol_ids Protocol IDs explicitly touched during import.
+	 * @return array{protocols_updated: int, exercises_placed: int}
+	 */
+	public static function auto_distribute_exercises( array $post_ids, array $explicit_protocol_ids = array() ): array {
+		$result = array( 'protocols_updated' => 0, 'exercises_placed' => 0 );
+		if ( ! Gear_Engine_Protocols::is_enabled() ) {
+			return $result;
+		}
+		$imported_areas = array();
+		$has_good_for   = false;
+		foreach ( array_unique( array_map( 'absint', $post_ids ) ) as $post_id ) {
+			if ( $post_id < 1 ) {
+				continue;
+			}
+			$ex = Gear_Engine_Exercise_Service::get_exercise_data( $post_id );
+			if ( ! $ex ) {
+				continue;
+			}
+			foreach ( (array) ( $ex['area'] ?? array() ) as $area_label ) {
+				$slug = sanitize_title( (string) $area_label );
+				if ( '' !== $slug ) {
+					$imported_areas[ $slug ] = true;
+				}
+			}
+			if ( '' !== trim( (string) ( $ex['good_for'] ?? '' ) ) ) {
+				$has_good_for = true;
+			}
+		}
+
+		$candidate_ids = array_values( array_unique( array_filter( array_map( 'absint', $explicit_protocol_ids ) ) ) );
+		if ( $imported_areas || $has_good_for ) {
+			$all_protocols = get_terms(
+				array(
+					'taxonomy'   => Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY,
+					'parent'     => 0,
+					'hide_empty' => false,
+				)
+			);
+			if ( is_array( $all_protocols ) ) {
+				foreach ( $all_protocols as $proto ) {
+					if ( ! is_object( $proto ) || empty( $proto->term_id ) ) {
+						continue;
+					}
+					$proto_data = Gear_Engine_Protocols::get_protocol_data( $proto );
+					$area_slug  = class_exists( 'Gear_Engine_Protocol_Viewer' )
+						? (string) ( Gear_Engine_Protocol_Viewer::resolve_protocol_area( $proto_data, array() )['slug'] ?? 'annet' )
+						: 'annet';
+					if ( 'annet' === $area_slug || isset( $imported_areas[ $area_slug ] ) || empty( $imported_areas ) ) {
+						$candidate_ids[] = (int) $proto->term_id;
+					}
+				}
+			}
+		}
+
+		foreach ( array_values( array_unique( $candidate_ids ) ) as $protocol_id ) {
+			$report = self::fill_protocol( $protocol_id );
+			$placed = 0;
+			foreach ( (array) ( $report['phases'] ?? array() ) as $phase ) {
+				$placed += (int) ( $phase['added'] ?? 0 );
+			}
+			if ( $placed > 0 ) {
+				++$result['protocols_updated'];
+				$result['exercises_placed'] += $placed;
+			}
+		}
+
+		return $result;
 	}
 
 	/**

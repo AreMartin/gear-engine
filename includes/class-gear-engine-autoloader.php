@@ -28,6 +28,7 @@ function gear_engine_class_map(): array {
 		'Gear_Engine_Product_Upscaler'   => 'includes/class-gear-engine-product-upscaler.php',
 		'Gear_Engine_Gutenberg_Block'    => 'includes/class-gear-engine-gutenberg-block.php',
 		'Gear_Engine_AI_API'             => 'includes/class-gear-engine-ai-api.php',
+		'Gear_Engine_AI_Client'          => 'includes/class-gear-engine-ai-client.php',
 		'Gear_Engine_Product_Service'    => 'includes/class-gear-engine-product-service.php',
 		'Gear_Engine_Config_Loader'      => 'includes/class-gear-engine-config-loader.php',
 		'Gear_Engine_Physio_Chat'        => 'modules/physio-chat/class-gear-engine-physio-chat.php',

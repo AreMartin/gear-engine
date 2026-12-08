@@ -9,13 +9,61 @@
     const restUrl = (window.gaePhysioData && window.gaePhysioData.restUrl) || window.fysioRestUrl || '/wp-json/gae/v1/physio/chat';
     let chatHistory = [];
     let messageCount = 0;
-    
+
     let currentProgram = null;
     let activeTabIndex = 0;
     let cardIdCounter = 0;
     let hintTimeoutId = null;
+    let typingTimers = [];
+    let isSending = false;
 
     window.modalDataStore = [];
+
+    function escHtml(s) {
+        if (s === undefined || s === null) return '';
+        return String(s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function isSafeUrl(url) {
+        if (!url) return false;
+        const val = String(url).trim();
+        return /^https?:\/\//i.test(val) && !/["'<>`\s\\]/.test(val);
+    }
+
+    function renderSafeMarkdown(rawText) {
+        if (!rawText) return '';
+        const linkTokens = [];
+        const withTokens = String(rawText).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, function(_, label, url) {
+            if (!isSafeUrl(url)) {
+                return label;
+            }
+            const idx = linkTokens.length;
+            linkTokens.push({ label: label, url: url.trim() });
+            return '%%FYSIO_LINK_' + idx + '%%';
+        });
+
+        let safe = escHtml(withTokens);
+        safe = safe.replace(/\*\*(.*?)\*\*/gs, '<strong style="color: #1A2A3A !important; font-weight: 700 !important;">$1</strong>');
+        safe = safe.replace(/\*/g, '');
+        safe = safe.replace(/^-\s+(.*)$/gm, '<li style="margin-left: 20px; list-style-type: disc; margin-bottom: 6px;">$1</li>');
+        safe = safe.replace(/(<li.*?>.*?<\/li>\s*)+/gs, function(match) {
+            return '<ul style="margin-top: 10px; margin-bottom: 12px;">' + match.replace(/<\/li>\s*<li/g, '</li><li') + '</ul>';
+        });
+        safe = safe.replace(/<\/ul>\s*/g, '</ul>').replace(/\s*<ul>/g, '<ul>');
+        safe = safe.replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
+
+        linkTokens.forEach(function(tok, idx) {
+            const anchor = '<a href="' + escHtml(tok.url) + '" target="_blank" rel="noopener noreferrer" style="color: #0A2558; text-decoration: underline; font-weight: 600;">' + escHtml(tok.label) + '</a>';
+            safe = safe.split('%%FYSIO_LINK_' + idx + '%%').join(anchor);
+        });
+
+        return safe;
+    }
 
     function saveSession() {
         try {
@@ -54,46 +102,44 @@
 
     window.fysioSoftReset = function() {
         clearSession();
-    window.modalDataStore = [];
+        window.modalDataStore = [];
 
-    function escHtml(s) {
-        if (s === undefined || s === null) return '';
-        return String(s)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    function isSafeUrl(url) {
-        if (!url) return false;
-        const val = String(url).trim();
-        return /^https?:\/\//i.test(val) && !/["'<>`\s\\]/.test(val);
-    }
         const msgContainer = document.getElementById('fysio-message-container');
         if (msgContainer) msgContainer.innerHTML = '';
-        
+
         const greeting = document.getElementById('default-greeting');
         if (greeting) greeting.style.setProperty('display', 'flex', 'important');
-        
+
         const qr = document.getElementById('quick-replies');
         if (qr) qr.style.setProperty('display', 'flex', 'important');
-        
+
         const scroller = document.getElementById('fysio-chat-scroll');
         if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    function formatDescriptionAsList(desc) {
-        if (!desc) return '';
-        const lines = desc.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-        let html = '<ul style="list-style-type: disc !important; padding-left: 1.5rem !important; margin-top: 0.5rem !important; margin-bottom: 0.75rem !important;">';
-        lines.forEach(line => {
-            let formattedLine = escHtml(line).replace(/\*\*(.*?)\*\*/g, '<strong style="color: #1A2A3A !important; font-weight: 700 !important;">$1</strong>');
-            formattedLine = formattedLine.replace(/^[-*•]\s*/, '');
-            html += `<li style="display: list-item !important; margin-bottom: 0.5rem !important; color: #4b5563 !important;">${formattedLine}</li>`;
+    function parseInstructionSteps(desc) {
+        if (!desc) return [];
+        let lines = String(desc).split(/\r\n|\r|\n/).map(l => l.trim()).filter(l => l.length > 0);
+        if (lines.length === 1 && lines[0].length > 45) {
+            const sentences = lines[0].split(/(?<=[.!?])\s+(?=[A-ZÆØÅ0-9])/u).map(s => s.trim()).filter(s => s.length > 0);
+            if (sentences.length > 1) {
+                lines = sentences;
+            }
+        }
+        return lines
+            .map(line => line.replace(/^[-*•\d\.]+\s*/u, '').trim())
+            .filter(line => line.length > 0);
+    }
+
+    function renderNumberedSteps(desc) {
+        const steps = parseInstructionSteps(desc);
+        if (steps.length === 0) return '';
+        let html = '<ol class="fysio-m3-steps">';
+        steps.forEach((stepText, idx) => {
+            const formatted = escHtml(stepText).replace(/\*\*(.*?)\*\*/g, '<strong style="color: #0C2340 !important; font-weight: 700 !important;">$1</strong>');
+            html += `<li class="fysio-m3-step"><span class="fysio-m3-step-num">${idx + 1}</span><span class="fysio-m3-step-text">${formatted}</span></li>`;
         });
-        html += '</ul>';
+        html += '</ol>';
         return html;
     }
 
@@ -105,19 +151,19 @@
 
         currentProgram = programData;
         activeTabIndex = 0;
-        
+
         const hovedTittel = document.getElementById('modal-hoved-tittel');
         if (hovedTittel) hovedTittel.innerText = programData.hovedtittel || "Klinisk protokoll";
-        
+
         const underTittel = document.getElementById('modal-undertittel');
         if (underTittel) underTittel.innerText = programData.tittel || programData.fase_navn || "Treningsprogram";
-        
+
         if (programData.ovelser && Array.isArray(programData.ovelser)) {
             programData.ovelser = programData.ovelser.map(o => typeof o === 'string' ? { navn: o, beskrivelse: '' } : o);
         } else {
             programData.ovelser = [];
         }
-        
+
         const tabsContainer = document.getElementById('modal-tabs-container');
         if (tabsContainer) {
             if (programData.ovelser.length <= 1) {
@@ -127,10 +173,10 @@
                 renderTabs();
             }
         }
-        
+
         if (programData.ovelser.length > 0) renderActiveExercise();
         generatePrintView(programData);
-        
+
         const overlay = document.getElementById('fysio-modal-overlay');
         if (overlay) overlay.classList.remove('hidden');
     };
@@ -138,26 +184,38 @@
     window.closeModal = function() {
         const player = document.getElementById('modal-video-player');
         if (player) player.innerHTML = '';
-        
+
         const overlay = document.getElementById('fysio-modal-overlay');
         if (overlay) overlay.classList.add('hidden');
-        
+
         if (hintTimeoutId) clearTimeout(hintTimeoutId);
     };
 
     function generatePrintView(programData) {
         const container = document.getElementById('print-container');
         if (!container) return;
-        
+
         let title = programData.tittel || programData.fase_navn || "Treningsprogram";
         let subtitle = programData.hovedtittel || 'Klinisk protokoll';
         let html = `<div class="print-header"><div><div class="print-meta-title">${escHtml(subtitle)}</div><h1 class="print-main-title">${escHtml(title)}</h1></div><div class="print-logo"><span style="color:#00A878 !important;">fysio</span>nett</div></div>`;
-        
+
         if (programData.ovelser) {
             programData.ovelser.forEach((ovelse, index) => {
                 let desc = ovelse.beskrivelse || ovelse.fokus || "";
-                let formatertBeskrivelse = escHtml(desc).replace(/\n\n/g, '<br><br>').replace(/\*\*(.*?)\*\*\n?/g, '<strong>$1</strong><br>').replace(/\n/g, '<br>');
-                html += `<div class="print-exercise"><div class="print-ex-header"><h3 class="print-ex-title">${index + 1}. ${escHtml(ovelse.navn)}</h3>${ovelse.reps ? `<span class="print-ex-reps">${escHtml(ovelse.reps)}</span>` : ''}</div><div class="print-ex-desc">${formatertBeskrivelse}</div></div>`;
+                let formatertBeskrivelse = renderNumberedSteps(desc) || escHtml(desc).replace(/\n/g, '<br>');
+                let rationaleHtml = ovelse.begrunnelse ? `<div style="margin-top:8px; font-size:13px; color:#0f766e;"><strong>Hvorfor denne øvelsen:</strong> ${escHtml(ovelse.begrunnelse)}</div>` : '';
+                let eqHtml = '';
+                if (Array.isArray(ovelse.equipment_details) && ovelse.equipment_details.length > 0) {
+                    const eqLines = ovelse.equipment_details.map(eq => {
+                        const t = escHtml(eq.title || '');
+                        const alt = eq.free_alt ? ' (Gratis alternativ hjemme: ' + escHtml(eq.free_alt) + ')' : '';
+                        return t + alt;
+                    }).filter(Boolean);
+                    if (eqLines.length > 0) {
+                        eqHtml = `<div style="margin-top:6px; font-size:12px; color:#475569;"><strong>Utstyr:</strong> ${eqLines.join(' • ')}</div>`;
+                    }
+                }
+                html += `<div class="print-exercise"><div class="print-ex-header"><h3 class="print-ex-title">${index + 1}. ${escHtml(ovelse.navn)}</h3>${ovelse.reps ? `<span class="print-ex-reps">${escHtml(ovelse.reps)}</span>` : ''}</div><div class="print-ex-desc">${formatertBeskrivelse}${rationaleHtml}${eqHtml}</div></div>`;
             });
         }
         html += `<div class="print-footer">Generert av Digital Fysio • Gear Engine</div>`;
@@ -169,7 +227,7 @@
         if (!noteEl) return;
         const printContainer = document.getElementById('print-container');
         if (!printContainer) return;
-        
+
         let html = `<div class="print-header"><div><div class="print-meta-title">Klinisk Notat</div><h1 class="print-main-title">Triage & Vurdering</h1></div><div class="print-logo"><span style="color:#00A878 !important;">fysio</span>nett</div></div><div style="font-family: 'Poppins', sans-serif; color: #1f2937; max-width: 800px; margin: 0 auto;">${noteEl.innerHTML}</div><div class="print-footer">Autogenerert utskrift fra Digital Fysio • Gear Engine</div>`;
         printContainer.innerHTML = html;
         printContainer.querySelectorAll('.hidden').forEach(el => el.classList.remove('hidden'));
@@ -202,8 +260,49 @@
         const stepEl = document.getElementById('modal-step-indicator');
         if (stepEl) stepEl.innerText = `${activeTabIndex + 1}/${currentProgram.ovelser.length}`;
 
+        const progressFill = document.getElementById('modal-progress-fill');
+        if (progressFill && currentProgram.ovelser.length > 0) {
+            const pct = Math.round(((activeTabIndex + 1) / currentProgram.ovelser.length) * 100);
+            progressFill.style.width = pct + '%';
+        }
+
+        const contentArea = document.getElementById('modal-content-area');
+        if (contentArea) contentArea.scrollTop = 0;
+
         const descEl = document.getElementById('modal-ex-desc');
-        if (descEl) descEl.innerHTML = formatDescriptionAsList(ovelse.beskrivelse);
+        if (descEl) descEl.innerHTML = renderNumberedSteps(ovelse.beskrivelse);
+
+        const rationaleContainer = document.getElementById('modal-ex-rationale-container');
+        const rationaleText = document.getElementById('modal-ex-rationale-text');
+        if (rationaleContainer && rationaleText) {
+            if (ovelse.begrunnelse && String(ovelse.begrunnelse).trim() !== '') {
+                rationaleText.innerText = String(ovelse.begrunnelse).trim();
+                rationaleContainer.classList.remove('hidden');
+            } else {
+                rationaleText.innerText = '';
+                rationaleContainer.classList.add('hidden');
+            }
+        }
+
+        const eqContainer = document.getElementById('modal-ex-equipment-container');
+        const eqList = document.getElementById('modal-ex-equipment-list');
+        if (eqContainer && eqList) {
+            const details = Array.isArray(ovelse.equipment_details) ? ovelse.equipment_details : [];
+            if (details.length > 0) {
+                eqList.innerHTML = details.map(eq => {
+                    const eqTitle = escHtml(eq.title || '');
+                    const freeAlt = eq.free_alt ? `<div class="fysio-eq-free">Gratis hjemmealternativ: ${escHtml(eq.free_alt)}</div>` : '';
+                    const pickerLink = (eq.picker_url && isSafeUrl(eq.picker_url) && eq.picker_label)
+                        ? `<a class="fysio-eq-link" href="${escHtml(eq.picker_url)}" target="_blank" rel="noopener">${escHtml(eq.picker_label)} →</a>`
+                        : '';
+                    return `<div class="fysio-eq-item"><div class="fysio-eq-title">${eqTitle}</div>${freeAlt}${pickerLink}</div>`;
+                }).join('');
+                eqContainer.classList.remove('hidden');
+            } else {
+                eqList.innerHTML = '';
+                eqContainer.classList.add('hidden');
+            }
+        }
 
         const phaseContainer = document.getElementById('modal-ex-phase-container');
         const ekstraTekst = ovelse.kriterier || ovelse.kriterie || ovelse.maal || ovelse.mål || ovelse.fokus || null;
@@ -214,7 +313,7 @@
                 const isKriterie = ovelse.kriterier || ovelse.kriterie;
                 const ikon = isKriterie ? '<i class="fa-solid fa-check-double text-[#00A878]"></i>' : '<i class="fa-solid fa-bullseye text-[#00A878]"></i>';
                 const tittelTekst = isKriterie ? "Kriterier for neste fase" : (ovelse.maal || ovelse.mål ? "Mål for øvelsen" : "Fokusområde");
-                
+
                 const pt = document.getElementById('modal-ex-phase-title');
                 if (pt) pt.innerHTML = `${ikon} ${tittelTekst}`;
                 const ptxt = document.getElementById('modal-ex-phase-text');
@@ -225,14 +324,33 @@
         }
 
         const repsContainer = document.getElementById('modal-ex-reps-container');
-        if (repsContainer) {
-            if (ovelse.reps) {
-                const repEl = document.getElementById('modal-ex-reps');
-                if (repEl) repEl.innerHTML = `<i class="fa-solid fa-repeat opacity-50"></i> ${ovelse.reps}`;
-                repsContainer.style.display = 'block';
+        const repEl = document.getElementById('modal-ex-reps');
+        const metaPillsEl = document.getElementById('modal-ex-meta-pills');
+        const hasReps = Boolean(ovelse.reps && String(ovelse.reps).trim() !== '');
+        const hasRole = Boolean(ovelse.role_label && String(ovelse.role_label).trim() !== '');
+        const equipList = Array.isArray(ovelse.equipment) ? ovelse.equipment.filter(item => item && String(item).trim() !== '') : [];
+
+        if (repEl) {
+            if (hasReps) {
+                repEl.innerHTML = `<i class="fa-solid fa-repeat opacity-60"></i> ${escHtml(ovelse.reps)}`;
+                repEl.style.display = 'inline-flex';
             } else {
-                repsContainer.style.display = 'none';
+                repEl.innerHTML = '';
+                repEl.style.display = 'none';
             }
+        }
+        if (metaPillsEl) {
+            let metaHtml = '';
+            if (hasRole) {
+                metaHtml += `<span class="fysio-pill fysio-pill--role">${escHtml(ovelse.role_label)}</span>`;
+            }
+            equipList.forEach(item => {
+                metaHtml += `<span class="fysio-pill fysio-pill--equip">${escHtml(item)}</span>`;
+            });
+            metaPillsEl.innerHTML = metaHtml;
+        }
+        if (repsContainer) {
+            repsContainer.style.display = (hasReps || hasRole || equipList.length > 0) ? 'flex' : 'none';
         }
 
         const videoContainer = document.getElementById('modal-video-container');
@@ -258,10 +376,11 @@
         if (videoContainer) {
             if ((ovelse.bilde_url && ovelse.bilde_url.trim() !== '') || (ovelse.video_url && ovelse.video_url.trim() !== '') || hasExorLiveVideo) {
                 videoContainer.style.setProperty('display', 'flex', 'important');
-                
+
                 let vidUrl = ovelse.video_url || '';
                 const youtubeMatch = /^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/.exec(vidUrl);
                 const vimeoMatch = /^https:\/\/player\.vimeo\.com\/video\/([0-9]+)(?:\?h=([A-Za-z0-9]+))?$/.exec(vidUrl);
+                const isAnimatedImage = /^https:\/\/[^\s?#]+\.(?:gif|webp)(?:\?[^\s#]*)?$/i.test(vidUrl);
                 let isYouTube = !!youtubeMatch;
                 let isExorLive = hasExorLiveVideo;
 
@@ -278,6 +397,12 @@
                         hintTimeoutId = setTimeout(() => { hintOverlay.style.opacity = '0'; }, 4000);
                     }
                     videoPlayer.innerHTML = `<iframe src="${exorliveUrl}&autoplay=false&repeat=true&hd=true" class="w-full h-full absolute top-0 left-0 border-0 scale-[1.32]" style="transform-origin: center center;" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+                } else if (isAnimatedImage && videoPlayer) {
+                    if (videoThumb) videoThumb.style.display = 'none';
+                    if (playOverlay) playOverlay.style.setProperty('display', 'none', 'important');
+                    if (hintOverlay) hintOverlay.classList.add('hidden');
+                    videoPlayer.classList.remove('hidden');
+                    videoPlayer.innerHTML = `<img src="${escHtml(vidUrl)}" alt="${escHtml(ovelse.navn || '')}" class="w-full h-full object-contain absolute top-0 left-0 bg-slate-50" loading="lazy" decoding="async" />`;
                 } else if (isYouTube && videoPlayer) {
                     if (videoThumb) videoThumb.style.display = 'none';
                     if (playOverlay) playOverlay.style.setProperty('display', 'none', 'important');
@@ -307,7 +432,7 @@
                             playOverlay.style.setProperty('display', 'none', 'important');
                             if (videoThumb) videoThumb.style.display = 'none';
                             videoPlayer.classList.remove('hidden');
-                            videoPlayer.innerHTML = `<video src="${vidUrl}" class="w-full h-full object-cover" controls autoplay playsinline></video>`;
+                            videoPlayer.innerHTML = `<video src="${escHtml(vidUrl)}" class="w-full h-full object-cover" controls autoplay playsinline></video>`;
                         };
                     } else if (playOverlay) {
                         playOverlay.style.setProperty('display', 'none', 'important');
@@ -325,9 +450,9 @@
         const prevBtn = document.getElementById('btn-prev');
         const nextBtn = document.getElementById('btn-next');
         const finishBtn = document.getElementById('btn-finish');
-        
+
         if (prevBtn) prevBtn.disabled = activeTabIndex === 0;
-        
+
         if (currentProgram && currentProgram.ovelser && activeTabIndex === currentProgram.ovelser.length - 1) {
             if (nextBtn) nextBtn.style.display = 'none';
             if (finishBtn) {
@@ -387,9 +512,19 @@
         scrollToSmart();
     }
 
-    function lagPrisInfo(prisStr, forprisStr, isLite = false) {
-        let prisNum = parseFloat((prisStr || '').replace(/[^0-9,.]/g, '').replace(',', '.'));
-        let forprisNum = parseFloat((forprisStr || '').replace(/[^0-9,.]/g, '').replace(',', '.'));
+    function parseNorwegianPrice(str) {
+        if (!str) return NaN;
+        const normalized = String(str)
+            .replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2')
+            .replace(/\s+/g, '')
+            .replace(/[^0-9,.]/g, '')
+            .replace(',', '.');
+        return parseFloat(normalized);
+    }
+
+    function lagPrisInfo(prisStr, forprisStr, rawPrice, rawRegular) {
+        let prisNum = (typeof rawPrice === 'number' && isFinite(rawPrice) && rawPrice > 0) ? rawPrice : parseNorwegianPrice(prisStr);
+        let forprisNum = (typeof rawRegular === 'number' && isFinite(rawRegular) && rawRegular > 0) ? rawRegular : parseNorwegianPrice(forprisStr);
         let rabattPill = '';
         let forprisHtml = '';
         let sparHtml = '<span></span>';
@@ -436,7 +571,7 @@
             triageResult: (document.getElementById('tpl-triage-result') || {}).innerHTML || ''
         };
 
-        let msgHtml = data.message ? escHtml(data.message).replace(/\*(.*?)\*/g, '<strong style="color: #1A2A3A !important; font-weight: 700 !important;">$1</strong>') : '';
+        let msgHtml = data.message ? renderSafeMarkdown(data.message) : '';
         let extraHTML = '';
         let choicesHTML = '';
         const isMulti = data.multiselect === true;
@@ -454,8 +589,10 @@
 
         if (data.card && data.card.type && data.card.type !== 'none' && data.card.data) {
             const c = data.card.data;
+            const statusStr = String(c.status || '');
+            const isCompactHistory = statusStr === 'Kort vist i UI for å spare tokens.' || statusStr.indexOf('compact_') === 0;
 
-            if (c.status !== 'Kort vist i UI for å spare tokens.') {
+            if (!isCompactHistory) {
                 switch ((data.card.type || '').toLowerCase()) {
                     case 'exorlive':
                         let dataIndex = window.modalDataStore.push(c) - 1;
@@ -469,7 +606,7 @@
                         let itemsHTML = '';
                         if (c.items) {
                             c.items.forEach(i => {
-                                let prisData = lagPrisInfo(i.pris, i.forpris);
+                                let prisData = lagPrisInfo(i.pris, i.forpris, i.raw_price, i.raw_regular_price);
                                 let tpl = templates.gridItem;
                                 tpl = safeReplace(tpl, '{TITTEL}', escHtml(i.tittel || ''));
                                 tpl = safeReplace(tpl, '{BUTIKK}', escHtml(i.butikk || ''));
@@ -477,8 +614,8 @@
                                 tpl = safeReplace(tpl, '{FORPRIS_HTML}', prisData.forprisHtml);
                                 tpl = safeReplace(tpl, '{RABATT_PILL}', prisData.rabattPill);
                                 tpl = safeReplace(tpl, '{SPAR_HTML}', prisData.sparHtml);
-                                tpl = safeReplace(tpl, '{URL}', cleanFakeUrl(i.url, false));
-                                tpl = safeReplace(tpl, '{BILDE_URL}', cleanFakeUrl(i.bilde_url, true));
+                                tpl = safeReplace(tpl, '{URL}', escHtml(cleanFakeUrl(i.url, false)));
+                                tpl = safeReplace(tpl, '{BILDE_URL}', escHtml(cleanFakeUrl(i.bilde_url, true)));
                                 itemsHTML += tpl;
                             });
                         }
@@ -495,14 +632,14 @@
                                 const telRaw = String(i.telefon || '').trim();
                                 const telDigits = /^[+0-9 ().-]+$/.test(telRaw) ? telRaw.replace(/[^\d+]/g, '') : '';
                                 let phoneBtn = telDigits ? `<a href="tel:${escHtml(telDigits)}" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-colors shadow-sm" style="background-color: #f9fafb !important; border: 1px solid #f3f4f6 !important; color: #1A2A3A !important; text-decoration: none !important; display: flex !important;" title="Ring"><i class="fa-solid fa-phone text-sm" style="color: #1A2A3A !important;"></i></a>` : '';
-                                
+
                                 let tpl = templates.klinikkListe;
                                 tpl = safeReplace(tpl, '{TITTEL}', escHtml(i.tittel || 'Klinikk'));
                                 tpl = safeReplace(tpl, '{RATING}', escHtml(String(i.rating || 'Ny')));
                                 tpl = safeReplace(tpl, '{ADRESSE}', escHtml(i.adresse || 'Adresse ikke oppgitt'));
                                 tpl = safeReplace(tpl, '{PHONE_BTN}', phoneBtn);
-                                tpl = safeReplace(tpl, '{URL}', cleanFakeUrl(i.url, false));
-                                tpl = safeReplace(tpl, '{BILDE_URL}', bildeUrl);
+                                tpl = safeReplace(tpl, '{URL}', escHtml(cleanFakeUrl(i.url, false)));
+                                tpl = safeReplace(tpl, '{BILDE_URL}', escHtml(bildeUrl));
                                 listeHTML += tpl;
                             });
                         }
@@ -510,7 +647,7 @@
                         break;
 
                     case 'lite_kort':
-                        let prisDataLite = lagPrisInfo(c.pris, c.forpris, true);
+                        let prisDataLite = lagPrisInfo(c.pris, c.forpris, c.raw_price, c.raw_regular_price);
                         let tplLite = templates.liteKort;
                         tplLite = safeReplace(tplLite, '{TITTEL}', escHtml(c.tittel || ''));
                         tplLite = safeReplace(tplLite, '{BUTIKK}', escHtml(c.butikk || ''));
@@ -519,13 +656,13 @@
                         tplLite = safeReplace(tplLite, '{FORPRIS_HTML}', prisDataLite.forprisHtml);
                         tplLite = safeReplace(tplLite, '{RABATT_PILL_LITE}', prisDataLite.rabattPill);
                         tplLite = safeReplace(tplLite, '{SPAR_HTML}', prisDataLite.sparHtml);
-                        tplLite = safeReplace(tplLite, '{URL}', cleanFakeUrl(c.url, false));
-                        tplLite = safeReplace(tplLite, '{BILDE_URL}', cleanFakeUrl(c.bilde_url, true));
+                        tplLite = safeReplace(tplLite, '{URL}', escHtml(cleanFakeUrl(c.url, false)));
+                        tplLite = safeReplace(tplLite, '{BILDE_URL}', escHtml(cleanFakeUrl(c.bilde_url, true)));
                         extraHTML = tplLite;
                         break;
 
                     case 'stort_kort':
-                        let prisDataStort = lagPrisInfo(c.pris, c.forpris);
+                        let prisDataStort = lagPrisInfo(c.pris, c.forpris, c.raw_price, c.raw_regular_price);
                         let tplStort = templates.stortKort;
                         tplStort = safeReplace(tplStort, '{TITTEL}', escHtml(c.tittel || ''));
                         tplStort = safeReplace(tplStort, '{BUTIKK}', escHtml(c.butikk || ''));
@@ -534,19 +671,19 @@
                         tplStort = safeReplace(tplStort, '{FORPRIS_HTML}', prisDataStort.forprisHtml);
                         tplStort = safeReplace(tplStort, '{RABATT_PILL}', prisDataStort.rabattPill);
                         tplStort = safeReplace(tplStort, '{SPAR_HTML}', prisDataStort.sparHtml);
-                        tplStort = safeReplace(tplStort, '{URL}', cleanFakeUrl(c.url, false));
-                        tplStort = safeReplace(tplStort, '{BILDE_URL}', cleanFakeUrl(c.bilde_url, true));
+                        tplStort = safeReplace(tplStort, '{URL}', escHtml(cleanFakeUrl(c.url, false)));
+                        tplStort = safeReplace(tplStort, '{BILDE_URL}', escHtml(cleanFakeUrl(c.bilde_url, true)));
                         extraHTML = tplStort;
                         break;
 
                     case 'triage_resultat':
                         cardIdCounter++;
-                        let sevBg = 'green-50', sevText = 'green-600';
-                        if (c.alvorlighetsgrad === 'Høy') { sevBg = 'red-50'; sevText = 'red-600'; }
-                        else if (c.alvorlighetsgrad === 'Moderat') { sevBg = 'orange-50'; sevText = 'orange-600'; }
-                        
+                        let sevBg = 'green-50', sevText = 'green-600', sevDot = 'green-600';
+                        if (c.alvorlighetsgrad === 'Høy') { sevBg = 'red-50'; sevText = 'red-600'; sevDot = 'red-600'; }
+                        else if (c.alvorlighetsgrad === 'Moderat') { sevBg = 'orange-50'; sevText = 'orange-600'; sevDot = 'orange-600'; }
+
                         let diffHtml = c.differensial ? `<div class="mt-4 pt-4 border-t border-gray-100 text-[13px]"><span style="font-weight: 700 !important; color: #1A2A3A !important;">Kan forveksles med:</span> <span style="color: #4b5563 !important;">${escHtml(c.differensial)}</span></div>` : '';
-                        
+
                         let anamneseRows = '';
                         if (typeof c.notat_anamnese === 'string') {
                             anamneseRows = `<div class="flex flex-col sm:grid sm:grid-cols-2 gap-1 sm:gap-4 p-3 sm:p-4 print-force-bg"><div style="color: #6b7280 !important; font-weight: 500 !important;">Sammendrag</div><div style="font-weight: 700 !important; color: #1A2A3A !important;">${escHtml(c.notat_anamnese)}</div></div>`;
@@ -557,12 +694,13 @@
                             });
                         }
 
-                        let isSafe = (c.notat_rode_flagg || '').toLowerCase().includes('ingen');
+                        const rawFlags = (c.notat_rode_flagg || '').trim();
+                        const isSafe = rawFlags === '' || /^(ingen|nei|ikke|ikke noe|none|no\b)/i.test(rawFlags);
                         let flagBg = isSafe ? 'green-50' : 'red-50', flagBorder = isSafe ? 'green-200' : 'red-200', flagText = isSafe ? 'green-700' : 'red-700', flagIcon = isSafe ? 'fa-check text-[#00A878]' : 'fa-triangle-exclamation text-red-600';
-                        
+
                         let dateStr = new Date().toLocaleDateString('no-NB');
                         let noteId = 'FN-' + Math.floor(10000 + Math.random() * 90000);
-                        
+
                         let tplTriage = templates.triageResult;
                         tplTriage = safeReplace(tplTriage, '{ID}', cardIdCounter);
                         tplTriage = safeReplace(tplTriage, '{TITTEL}', escHtml(c.tittel || 'Oppsummering'));
@@ -570,6 +708,7 @@
                         tplTriage = safeReplace(tplTriage, '{ALVORLIGHET}', escHtml(c.alvorlighetsgrad || 'Lav'));
                         tplTriage = safeReplace(tplTriage, '{SEV_BG}', sevBg);
                         tplTriage = safeReplace(tplTriage, '{SEV_TEXT}', sevText);
+                        tplTriage = safeReplace(tplTriage, '{SEV_DOT}', sevDot);
                         tplTriage = safeReplace(tplTriage, '{FORKLARING}', escHtml(c.forklaring || ''));
                         tplTriage = safeReplace(tplTriage, '{DIFFERENSIAL_HTML}', diffHtml);
                         tplTriage = safeReplace(tplTriage, '{TILTAK_NA}', escHtml(c.tiltak_na || ''));
@@ -602,6 +741,7 @@
     }
 
     function setInputLocked(locked) {
+        isSending = locked;
         const input = document.getElementById('fysio-input');
         const sendBtn = document.getElementById('fysio-send-btn');
         const micBtn = document.getElementById('fysio-mic-btn');
@@ -620,53 +760,134 @@
         }
     }
 
+    function startTypingStatus(text) {
+        const typing = document.getElementById('fysio-typing');
+        const label = document.getElementById('fysio-typing-label');
+        clearTypingStatus();
+        if (!typing) return;
+
+        const lower = String(text || '').toLowerCase();
+        let step2 = 'Henter relevante råd og data...';
+        if (/fysioterapeut|klinikk|behandler/.test(lower)) {
+            step2 = 'Søker etter lokale klinikker...';
+        } else if (/øvels|program|trening|rehab/.test(lower)) {
+            step2 = 'Velger tilpassede øvelser...';
+        } else if (/utstyr|kjøpe|tredemølle|romaskin|sykkel|strikk|matte|støtte|pris/.test(lower)) {
+            step2 = 'Sammenligner relevant utstyr...';
+        }
+
+        if (label) label.textContent = 'Analyserer meldingen din...';
+        typing.classList.remove('hidden');
+        typing.style.setProperty('display', 'flex', 'important');
+        scrollToSmart();
+
+        typingTimers.push(setTimeout(function() {
+            if (label) label.textContent = step2;
+        }, 1400));
+        typingTimers.push(setTimeout(function() {
+            if (label) label.textContent = 'Ferdigstiller anbefaling...';
+        }, 4200));
+    }
+
+    function clearTypingStatus() {
+        typingTimers.forEach(function(id) { clearTimeout(id); });
+        typingTimers = [];
+        const typing = document.getElementById('fysio-typing');
+        const label = document.getElementById('fysio-typing-label');
+        if (label) label.textContent = '';
+        if (typing) {
+            typing.classList.add('hidden');
+            typing.style.setProperty('display', 'none', 'important');
+        }
+    }
+
+    function buildCompactHistoryData(botData) {
+        const clone = JSON.parse(JSON.stringify(botData));
+        if (!clone.card || !clone.card.data) {
+            return clone;
+        }
+        const type = String(clone.card.type || '').toLowerCase();
+        const d = clone.card.data;
+
+        if (type === 'triage_resultat') {
+            clone.card.data = {
+                status: 'compact_triage',
+                tittel: d.tittel || '',
+                kategori: d.kategori || '',
+                alvorlighetsgrad: d.alvorlighetsgrad || '',
+                notat_rode_flagg: d.notat_rode_flagg || '',
+                notat_icpc2: d.notat_icpc2 || '',
+                notat_icd10: d.notat_icd10 || ''
+            };
+        } else if (type === 'grid' || type === 'lite_kort' || type === 'stort_kort') {
+            const urls = [];
+            const ids = [];
+            if (Array.isArray(d.items)) {
+                d.items.forEach(function(item) {
+                    if (item && item.url && item.url !== '#') urls.push(item.url);
+                    if (item && item.id) ids.push(item.id);
+                });
+            }
+            if (d.url && d.url !== '#') urls.push(d.url);
+            if (d.id) ids.push(d.id);
+            clone.card.data = {
+                status: 'compact_products',
+                shown_urls: urls,
+                shown_ids: ids
+            };
+        } else {
+            clone.card.data = { status: 'compact_card' };
+        }
+        return clone;
+    }
+
     function handleSend() {
+        if (isSending) return;
         const input = document.getElementById('fysio-input');
         if (!input) return;
         const text = input.value.trim();
         if (text) {
             input.value = '';
             input.style.height = '48px';
-            
+
             const defGreeting = document.getElementById('default-greeting');
             if (defGreeting) defGreeting.style.setProperty('display', 'none', 'important');
-            
+
             const qr = document.getElementById('quick-replies');
             if (qr) qr.style.setProperty('display', 'none', 'important');
-            
+
             input.blur();
-            setInputLocked(true);
             processSend(text);
         }
     }
 
     async function processSend(text) {
+        if (isSending) return;
+        setInputLocked(true);
         messageCount++;
         addUserMessage(text);
-        
-        const typing = document.getElementById('fysio-typing');
-        if (typing) {
-            typing.classList.remove('hidden');
-            typing.style.setProperty('display', 'flex', 'important');
-            scrollToSmart();
-        }
-        
+        startTypingStatus(text);
+
         const historyToSend = chatHistory.slice(-10);
         const payload = {
             message: text,
             msg_count: messageCount,
             history_b64: btoa(encodeURIComponent(JSON.stringify(historyToSend)))
         };
-        
+
         chatHistory.push({ role: 'user', parts: [{ text: text }] });
-        
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(function() { controller.abort(); }, 35000);
+
         try {
             const response = await fetch(restUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify(payload),
+                signal: controller.signal
             });
-            
+
             let botData = {};
             const rawText = await response.text();
             try {
@@ -674,34 +895,29 @@
             } catch(parseErr) {
                 throw new Error("Serveren svarte med ugyldig data. Prøv igjen.");
             }
-            
+
             if (!response.ok) {
                 throw new Error(botData.message || ("Serverfeil: " + response.status));
             }
-            
-            if (typing) {
-                typing.classList.add('hidden');
-                typing.style.setProperty('display', 'none', 'important');
-            }
-            
+
+            clearTypingStatus();
+
             if (botData.message || botData.card) {
                 addBotMessage(botData);
-                let historyBotData = JSON.parse(JSON.stringify(botData));
-                if (historyBotData.card && historyBotData.card.data) {
-                    historyBotData.card.data = { status: "Kort vist i UI for å spare tokens." };
-                }
+                const historyBotData = buildCompactHistoryData(botData);
                 chatHistory.push({ role: 'model', parts: [{ text: JSON.stringify(historyBotData) }] });
                 saveSession();
             }
         } catch (error) {
             chatHistory.pop();
-            if (typing) {
-                typing.classList.add('hidden');
-                typing.style.setProperty('display', 'none', 'important');
-            }
+            clearTypingStatus();
             console.error("Fysio Chat Error:", error);
-            addUserMessage("⚠️ " + error.message, false);
+            const msg = error.name === 'AbortError'
+                ? 'Tilkoblingen tok for lang tid. Vennligst prøv igjen.'
+                : (error.message || 'Noe gikk galt. Vennligst prøv igjen.');
+            addUserMessage("⚠️ " + msg, false);
         } finally {
+            clearTimeout(timeoutId);
             setInputLocked(false);
         }
     }
@@ -714,7 +930,7 @@
         const defGreeting = document.getElementById('default-greeting');
         const qrContainer = document.getElementById('quick-replies');
         const fysioForm = document.getElementById('fysio-form');
-        
+
         if (!input || !msgContainer) return;
 
         // Web Speech API (Speech-to-Text for Digital Fysio input bar)
@@ -835,7 +1051,7 @@
                 } else {
                     try {
                         const parsed = JSON.parse(msg.parts[0].text);
-                        if (parsed.card && parsed.card.data && parsed.card.data.status === "Kort vist i UI for å spare tokens.") {
+                        if (parsed.card && parsed.card.data && (parsed.card.data.status === "Kort vist i UI for å spare tokens." || String(parsed.card.data.status || '').indexOf('compact_') === 0)) {
                             parsed.card.type = 'none';
                         }
                         addBotMessage(parsed);
@@ -846,11 +1062,11 @@
             });
             setTimeout(scrollToSmart, 200);
         }
-        
+
         input.addEventListener('input', function() {
             this.style.height = '48px';
             this.style.height = Math.min(this.scrollHeight, 120) + 'px';
-            if (this.value.trim().length > 0) {
+            if (this.value.trim().length > 0 && !isSending) {
                 sendBtn.classList.remove('fysio-send-disabled');
                 sendBtn.classList.add('fysio-send-active');
                 sendBtn.setAttribute('aria-disabled', 'false');
@@ -860,21 +1076,21 @@
                 sendBtn.setAttribute('aria-disabled', 'true');
             }
         });
-        
+
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 handleSend();
             }
         });
-        
+
         if (fysioForm) {
             fysioForm.addEventListener('submit', (e) => {
                 e.preventDefault();
                 handleSend();
             });
         }
-        
+
         msgContainer.addEventListener('click', (e) => {
             const modalBtn = e.target.closest('.fysio-open-modal');
             if (modalBtn) {
@@ -882,6 +1098,8 @@
                 window.openSmartModal(window.modalDataStore[idx]);
                 return;
             }
+
+            if (isSending) return;
 
             const btn = e.target.closest('.fysio-dyn-btn');
             if (btn) {
@@ -910,6 +1128,7 @@
                     }
                 } else {
                     const val = btn.dataset.text;
+                    container.querySelectorAll('button').forEach(b => { b.disabled = true; });
                     btn.style.setProperty('background-color', '#00A878', 'important');
                     btn.style.setProperty('color', 'white', 'important');
                     btn.innerHTML = `<i class="fa-solid fa-check" style="margin-right: 6px;"></i> ${escHtml(val)}`;
@@ -917,7 +1136,7 @@
                     setTimeout(() => {
                         container.remove();
                         processSend(val);
-                    }, 500);
+                    }, 80);
                 }
             }
 
@@ -925,6 +1144,7 @@
             if (multiBtn) {
                 const container = multiBtn.closest('.fysio-choices-container');
                 const selected = Array.from(container.querySelectorAll('.fysio-dyn-btn.selected')).map(b => b.dataset.text);
+                container.querySelectorAll('button').forEach(b => { b.disabled = true; });
                 multiBtn.classList.add('fysio-pop-anim');
                 multiBtn.style.setProperty('background-color', '#00A878', 'important');
                 multiBtn.style.setProperty('color', 'white', 'important');
@@ -940,18 +1160,33 @@
                     } else {
                         processSend('Ingen av disse');
                     }
-                }, 650);
+                }, 80);
             }
         });
-        
+
         if (qrContainer) {
             qrContainer.addEventListener('click', (e) => {
-                if (e.target.tagName === 'BUTTON') {
+                if (isSending) return;
+                const qBtn = e.target.closest('button');
+                if (qBtn) {
                     if (defGreeting) defGreeting.style.setProperty('display', 'none', 'important');
                     qrContainer.style.setProperty('display', 'none', 'important');
-                    processSend(e.target.innerText);
+                    processSend(qBtn.innerText);
                 }
             });
         }
+        const modalOverlay = document.getElementById('fysio-modal-overlay');
+        if (modalOverlay) {
+            modalOverlay.addEventListener('click', (e) => {
+                if (e.target === modalOverlay) {
+                    window.closeModal();
+                }
+            });
+        }
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modalOverlay && !modalOverlay.classList.contains('hidden')) {
+                window.closeModal();
+            }
+        });
     });
 })();

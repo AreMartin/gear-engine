@@ -9,9 +9,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Exit if accessed directly.
 }
 ?>
+<?php
+$gear_engine_chat_height = isset( $atts['height'] ) && is_string( $atts['height'] ) ? trim( $atts['height'] ) : '100dvh';
+if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_chat_height ) ) {
+	$gear_engine_chat_height = '100dvh';
+}
+?>
 <div id="print-container" class="hidden"></div>
 
-<div class="fysio-app-container w-full h-[100dvh] relative overflow-hidden bg-[#F8FAFC]">
+<div class="fysio-app-container w-full h-[100dvh] relative overflow-hidden bg-[#F8FAFC]" style="height: <?php echo esc_attr( $gear_engine_chat_height ); ?>;">
 	
 	<!-- Top Navigation Header -->
 	<header class="absolute top-4 sm:top-6 left-1/2 -translate-x-1/2 z-40 print-hidden w-[calc(100%-2rem)] max-w-[860px]">
@@ -69,6 +75,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<div class="typing-dot" style="width: 7px !important; height: 7px !important; min-width: 7px !important; min-height: 7px !important; background-color: #9ca3af !important; border-radius: 50% !important; display: inline-block !important;"></div>
 					<div class="typing-dot" style="width: 7px !important; height: 7px !important; min-width: 7px !important; min-height: 7px !important; background-color: #9ca3af !important; border-radius: 50% !important; display: inline-block !important;"></div>
 					<div class="typing-dot" style="width: 7px !important; height: 7px !important; min-width: 7px !important; min-height: 7px !important; background-color: #9ca3af !important; border-radius: 50% !important; display: inline-block !important;"></div>
+					<span id="fysio-typing-label" class="fysio-typing-label"></span>
 				</div>
 			</div>
 			
@@ -116,6 +123,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<p style="font-size: 10px !important; text-transform: uppercase !important; letter-spacing: 0.1em !important; color: #00A878 !important; font-weight: 700 !important; margin: 0 0 4px 0 !important;" id="modal-hoved-tittel">Klinisk protokoll</p>
 				<h2 id="modal-undertittel" style="font-size: 18px !important; font-weight: 700 !important; color: #1A2A3A !important; margin: 0 !important; padding-right: 6rem !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Treningsprogram</h2>
 			</div>
+			<div class="fysio-modal-progress-track" aria-hidden="true">
+				<div id="modal-progress-fill" class="fysio-modal-progress-fill" style="width: 100%;"></div>
+			</div>
 			
 			<div id="modal-tabs-container" class="bg-white px-4 py-3 border-b border-gray-200 shrink-0">
 				<div id="modal-tabs" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
@@ -141,13 +151,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<a id="modal-video-attribution" class="hidden -mt-3 mb-5 text-xs text-gray-500 underline" href="https://www.exorlive.com/no/ovelser-i-exorlive" target="_blank" rel="noopener noreferrer">Øvelse og video levert av ExorLive</a>
 				
 				<h3 id="modal-ex-title" style="font-size: 20px !important; font-weight: 700 !important; color: #1A2A3A !important; margin-bottom: 12px !important; line-height: 1.2 !important;">Navn</h3>
-				<div id="modal-ex-reps-container" class="mb-4">
-					<span id="modal-ex-reps" class="inline-flex items-center gap-1.5 bg-[#e6f7f1] text-[#00A878] text-[13px] font-bold px-3 py-1.5 rounded-lg border border-blue-100"></span>
+				<div id="modal-ex-reps-container" class="fysio-modal-pills mb-4">
+					<span id="modal-ex-reps" class="fysio-pill fysio-pill--reps"></span>
+					<span id="modal-ex-meta-pills" class="fysio-modal-meta-pills"></span>
 				</div>
 				
-				<div class="bg-white px-5 pt-4 pb-5 rounded-2xl border border-gray-100 shadow-sm shrink-0">
-					<h4 style="font-size: 11px !important; font-weight: 700 !important; color: #6b7280 !important; text-transform: uppercase !important; letter-spacing: 0.1em !important; margin-bottom: 12px !important;">Slik gjør du:</h4>
-					<div id="modal-ex-desc" class="text-[14px] text-gray-700 leading-relaxed m-0"></div>
+				<div class="fysio-modal-instructions-card shrink-0">
+					<h4 class="fysio-modal-instructions-title">Slik gjør du</h4>
+					<div id="modal-ex-desc" class="m-0"></div>
+				</div>
+
+				<div id="modal-ex-rationale-container" class="hidden mt-4 fysio-modal-rationale">
+					<div class="fysio-modal-rationale__title"><i class="fa-solid fa-stethoscope" style="color: #00A878;"></i> Hvorfor denne øvelsen</div>
+					<p id="modal-ex-rationale-text" class="fysio-modal-rationale__text"></p>
+				</div>
+
+				<div id="modal-ex-equipment-container" class="hidden mt-4 fysio-modal-equipment">
+					<div class="fysio-modal-equipment__title"><i class="fa-solid fa-dumbbell" style="color: #00A878;"></i> Utstyr & hjemmealternativ</div>
+					<div id="modal-ex-equipment-list" class="fysio-modal-equipment__list"></div>
 				</div>
 
 				<div id="modal-ex-phase-container" class="hidden mt-4 bg-[#f8fafc] border border-gray-200 border-l-4 border-l-[#1A2A3A] px-4 pt-3 pb-4 rounded-xl shadow-sm shrink-0">

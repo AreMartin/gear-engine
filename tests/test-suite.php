@@ -385,6 +385,7 @@ require_once ABSPATH . 'includes/class-gear-engine-sync-rules.php';
 require_once ABSPATH . 'includes/class-gear-engine-product-upscaler.php';
 require_once ABSPATH . 'includes/class-gear-engine-gutenberg-block.php';
 require_once ABSPATH . 'includes/class-gear-engine-ai-api.php';
+require_once ABSPATH . 'includes/class-gear-engine-ai-client.php';
 require_once ABSPATH . 'includes/class-gear-engine-product-service.php';
 require_once ABSPATH . 'modules/exercises/class-gear-engine-exercises-cpt.php';
 require_once ABSPATH . 'modules/exercises/class-gear-engine-protocols.php';
@@ -1923,6 +1924,113 @@ assert_test( 0 === (int) $ean_202_stock && 1 === (int) $ean_302_stock, 'stale_oo
 @unlink( $suite18_feed_a );
 @unlink( $suite18_feed_b );
 
+// Suite 20: Smart external-AI importer, GIF/WebP media & autofill upgrades.
+echo "\nRunning Suite 20: Smart importer, GIF/WebP & autofill upgrades...\n";
+if ( ! function_exists( 'add_query_arg' ) ) {
+	function add_query_arg( $args, $url = '' ) {
+		return is_array( $args ) ? $url . '?' . http_build_query( $args ) : $url;
+	}
+}
+require_once ABSPATH . 'modules/exercises/class-gear-engine-protocol-viewer.php';
+require_once ABSPATH . 'modules/exercises/class-gear-engine-equipment-registry.php';
+$gif_url  = 'https://fysionett.no/wp-content/uploads/2026/12/skulder.gif';
+$webp_url = 'https://fysionett.no/wp-content/uploads/2026/12/kne.webp?v=2';
+assert_test( $gif_url === Gear_Engine_Exercises_CPT::sanitize_video_url_static( $gif_url ), 'media_gif: Accepts valid HTTPS .gif URL' );
+assert_test( $webp_url === Gear_Engine_Exercises_CPT::sanitize_video_url_static( $webp_url ), 'media_gif: Accepts valid HTTPS .webp URL' );
+assert_test( '' === Gear_Engine_Exercises_CPT::sanitize_video_url_static( 'http://fysionett.no/test.gif' ) && '' === Gear_Engine_Exercises_CPT::sanitize_video_url_static( 'https://example.com/video' ), 'media_gif: Rejects HTTP GIF and untrusted non-image video URLs' );
+assert_test( $gif_url === Gear_Engine_Protocol_Viewer::get_image_media_url( array( 'video_url' => $gif_url ) ) && '' === Gear_Engine_Protocol_Viewer::get_embed_url( array( 'video_url' => $gif_url ) ), 'media_gif: Viewer routes GIF to image helper and keeps embed whitelist strict' );
+
+$ai_prompt = Gear_Engine_Exercise_Importer::build_external_ai_prompt();
+assert_test( false !== strpos( $ai_prompt, 'kne, rygg, skulder' ) && false !== strpos( $ai_prompt, 'ALDRI dikte opp' ) && false !== strpos( $ai_prompt, 'meniscus' ) && false !== strpos( $ai_prompt, 'strikk' ), 'importer_prompt: Prompt includes dynamic areas, protocols, equipment and no-hallucination rule' );
+
+$fenced_json = "```json\n[\n  {\n    \"navn\": \"Sideliggende knebøy med strikk\",\n    \"beskrivelse\": \"1. Fest en lett treningsstrikk over knærne.\\n2. Gjør rolige knebøy med kontroll på menisk og kne.\",\n    \"video\": \"{$gif_url}\",\n    \"protokoll\": \"Meniscus\",\n    \"fase\": \"1\",\n    \"ekstra_kolonne\": \"ignoreres\"\n  }\n]\n```";
+$json_rows = Gear_Engine_Exercise_Importer::parse_pasted_payload( $fenced_json );
+assert_test( is_array( $json_rows ) && 1 === count( $json_rows ) && empty( $json_rows[0]['errors'] ), 'importer_json: Parses fenced JSON with Norwegian aliases and extra fields' );
+assert_test( '' !== $json_rows[0]['data']['external_key'] && in_array( 'external_key', $json_rows[0]['auto_filled'], true ), 'importer_autofill: Auto-generates external_key when ExorLive ID and key are omitted' );
+assert_test( array( 'kne' ) === $json_rows[0]['data']['area'], 'importer_autofill: Auto-fills area from Norwegian text (' . implode( ',', (array) $json_rows[0]['data']['area'] ) . ')' );
+assert_test( in_array( 'strikk', $json_rows[0]['data']['equipment'], true ), 'importer_autofill: Auto-fills equipment via Gear_Engine_Equipment_Registry (' . implode( ',', (array) $json_rows[0]['data']['equipment'] ) . ')' );
+assert_test( 'strength' === $json_rows[0]['data']['role'], 'importer_autofill: Auto-fills role (' . $json_rows[0]['data']['role'] . ')' );
+assert_test( '' !== $json_rows[0]['data']['summary'] && array( 1 ) === $json_rows[0]['data']['phase'], 'importer_autofill: Auto-fills summary and parses phase' );
+
+$aliased_csv = "tittel;instruksjon;utstyr;risiko;protokoll;ekstra\n\"Balansetrening på pute etter overtråkk\";\"1. Stå på ett ben på en balansepute ved ankelskade.\";\"balansepute\";\"low\";\"Ny Akutt Ankelprotokoll\";\"ok\"";
+$csv_alias_rows = Gear_Engine_Exercise_Importer::parse_pasted_payload( $aliased_csv );
+assert_test( is_array( $csv_alias_rows ) && 1 === count( $csv_alias_rows ) && empty( $csv_alias_rows[0]['errors'] ) && 'stability' === $csv_alias_rows[0]['data']['role'] && array( 'fot-ankel' ) === $csv_alias_rows[0]['data']['area'], 'importer_csv: Parses semicolon Norwegian CSV, ignores extra columns and infers area + role' );
+
+update_option( 'gear_engine_enable_protocols', true );
+$smart_summary = Gear_Engine_Exercise_Importer::import_rows(
+	array_merge( $json_rows, $csv_alias_rows ),
+	true,
+	array(
+		'create_missing_protocols' => true,
+		'auto_distribute'          => true,
+		'overrides'                => array(
+			0 => array( 'risk' => 'low', 'phase' => '1' ),
+		),
+	)
+);
+assert_test( 2 === $smart_summary['imported'] && 0 === $smart_summary['failed'] && empty( $smart_summary['errors'] ), 'importer_smart: Imports JSON+CSV, creates missing protocol as draft and attaches phases' );
+$ensured_proto_id = Gear_Engine_Rehab_Setup::ensure_protocol_from_name( 'Ny Akutt Ankelprotokoll' );
+assert_test( is_int( $ensured_proto_id ) && $ensured_proto_id > 0 && Gear_Engine_Protocols::GEAR_ENGINE_STATUS_DRAFT === get_term_meta( $ensured_proto_id, Gear_Engine_Protocols::GEAR_ENGINE_META_STATUS, true ), 'importer_smart: Newly auto-created protocol stays Draft until clinician approves' );
+
+$secondary_score = Gear_Engine_Protocol_Autofill::score_exercise(
+	array( 'id' => 9901, 'title' => 'Tåhev ved akillesplage', 'description' => 'Styrker akillessene.', 'good_for' => '', 'area' => array( 'fot-ankel' ) ),
+	'Akillestendinopati senebetennelse',
+	'fot-ankel'
+);
+assert_test( 1 === $secondary_score, 'autofill_area: Area-guarded secondary matching finds un-tagged same-area exercises' );
+assert_test( 0 === Gear_Engine_Protocol_Autofill::score_exercise( array( 'id' => 9902, 'title' => 'Skulder akilles', 'description' => '', 'good_for' => '', 'area' => array( 'skulder' ) ), 'Akillestendinopati', 'fot-ankel' ), 'autofill_area: Secondary matching ignores exercises from different body areas' );
+
+$too_many_exercises = Gear_Engine_Exercise_Service::search_exercises( array( 'limit' => 500 ) );
+assert_test( 50 === $GLOBALS['last_wp_query_args']['posts_per_page'] && count( $too_many_exercises ) <= 50, 'exercise_service_recheck: General search still enforces 50-result cap' );
+$paged_all = Gear_Engine_Exercise_Service::search_all_exercises( array(), 250 );
+assert_test( is_array( $paged_all ) && count( $paged_all ) > 0, 'exercise_service: Paginated admin helper search_all_exercises returns exercises' );
+
+// Site scanner tests (extract media directly from posts/pages without external AI).
+$sample_html = '<img src="https://fysionett.no/wp-content/uploads/2026/hero.webp" alt="Static photo">'
+	. '<h3>1. Knebøy med treningsstrikk</h3>'
+	. '<iframe src="https://exorlive.com/video/?culture=nb-NO&ex=9876"></iframe>'
+	. '<ul><li>Fest strikken over knærne.</li><li>Senk rolig ned.</li></ul>'
+	. '<h3>Tåhev for akilles</h3>'
+	. '<p>Stå på et trappetrinn for å styrke akillessene og legg.</p>'
+	. '<p>https://youtu.be/dQw4w9WgXcQ</p>'
+	. '<h3>Skulderrotasjon</h3>'
+	. '<img src="https://fysionett.no/wp-content/uploads/2026/rotasjon.gif" alt="GIF">';
+$extracted_media = Gear_Engine_Exercise_Importer::extract_media_from_post_content( $sample_html, 'Knesmerter og trening', 'https://fysionett.no/knesmerter/' );
+assert_test( 3 === count( $extracted_media ), 'scanner: Extracts ExorLive, YouTube and GIF while ignoring static .webp blog photos' );
+assert_test( 'Knebøy med treningsstrikk' === $extracted_media[0]['data']['title'] && '9876' === $extracted_media[0]['data']['exorlive_id'] && false !== strpos( $extracted_media[0]['data']['description'], '1. Fest strikken' ), 'scanner: Derives heading title, ExorLive ID and numbered list instructions' );
+assert_test( 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' === $extracted_media[1]['data']['video_url'] && array( 'fot-ankel' ) === $extracted_media[1]['data']['area'], 'scanner: Canonicalizes YouTube URL and auto-infers body area from surrounding text' );
+assert_test( 'https://fysionett.no/wp-content/uploads/2026/rotasjon.gif' === $extracted_media[2]['data']['video_url'] && in_array( 'description', $extracted_media[2]['auto_filled'], true ), 'scanner: Extracts GIF exercise and uses safe fallback description when post section has no text' );
+
+$scan_post = new WP_Post();
+$scan_post->ID = 8801;
+$scan_post->post_type = 'post';
+$scan_post->post_status = 'publish';
+$scan_post->post_title = 'Artikkel om skulder';
+$scan_post->post_content = $sample_html;
+$GLOBALS['wp_posts'][8801] = $scan_post;
+$scanned_site = Gear_Engine_Exercise_Importer::scan_site_posts_for_exercises( array( 'skip_existing' => true ) );
+assert_test( count( $scanned_site ) >= 3, 'scanner: Scans published posts and returns ready preview rows' );
+
+$selective_res = Gear_Engine_Exercise_Importer::import_rows(
+	$scanned_site,
+	true,
+	array(
+		'selected_indices' => array( 0, 2 ),
+		'overrides'        => array(
+			0 => array( 'title' => 'Tilpasset Knebøy', 'risk' => 'low' ),
+		),
+	)
+);
+assert_test( 2 === $selective_res['imported'] && 1 === $selective_res['skipped'] && 0 === $selective_res['failed'], 'scanner_import: Selective import saves only checked rows and skips unchecked rows' );
+$found_custom_title = false;
+foreach ( $GLOBALS['wp_posts'] as $wp_p ) {
+	if ( 'Tilpasset Knebøy' === $wp_p->post_title ) {
+		$found_custom_title = true;
+		break;
+	}
+}
+assert_test( $found_custom_title, 'scanner_import: Inline preview title override is saved on import' );
+
 echo "========================================================\n";
-echo "ALL TESTS PASSED SUCCESSFULLY! (19/19 suites passed)\n";
+echo "ALL TESTS PASSED SUCCESSFULLY! (20/20 suites passed)\n";
 echo "========================================================\n";

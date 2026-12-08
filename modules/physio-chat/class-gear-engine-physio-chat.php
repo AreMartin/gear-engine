@@ -94,12 +94,18 @@ class Gear_Engine_Physio_Chat {
 			null
 		);
 
+		$plugin_path = plugin_dir_path( GEAR_ENGINE_FILE );
+		$css_path    = $plugin_path . 'modules/physio-chat/assets/css/physio-chat.css';
+		$js_path     = $plugin_path . 'modules/physio-chat/assets/js/physio-chat.js';
+		$css_ver     = file_exists( $css_path ) ? (string) filemtime( $css_path ) : GEAR_ENGINE_VERSION;
+		$js_ver      = file_exists( $js_path ) ? (string) filemtime( $js_path ) : GEAR_ENGINE_VERSION;
+
 		// Module Scoped Stylesheet (Production Standalone CSS - zero CDN dependency).
 		wp_register_style(
 			'gae-physio-chat-css',
 			$plugin_url . 'modules/physio-chat/assets/css/physio-chat.css',
 			array( 'gear-engine-tokens', 'gear-engine-google-sans', 'gae-fontawesome', 'gae-poppins-font' ),
-			GEAR_ENGINE_VERSION
+			$css_ver
 		);
 
 		// Module Client JavaScript.
@@ -107,7 +113,7 @@ class Gear_Engine_Physio_Chat {
 			'gae-physio-chat-js',
 			$plugin_url . 'modules/physio-chat/assets/js/physio-chat.js',
 			array(),
-			GEAR_ENGINE_VERSION,
+			$js_ver,
 			true
 		);
 

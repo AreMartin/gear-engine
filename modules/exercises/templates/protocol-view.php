@@ -125,7 +125,10 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 					<!-- Step Cards (One Active at a Time) -->
 					<div class="gear-engine-program__step-cards-container">
 						<?php foreach ( $group['exercises'] as $ex_idx => $exercise ) : ?>
-							<?php $embed = Gear_Engine_Protocol_Viewer::get_embed_url( $exercise ); ?>
+							<?php
+							$embed     = Gear_Engine_Protocol_Viewer::get_embed_url( $exercise );
+							$media_img = '' === $embed ? Gear_Engine_Protocol_Viewer::get_image_media_url( $exercise ) : '';
+							?>
 							<div class="gear-engine-program__step-card <?php echo 0 === $ex_idx ? 'gear-engine-program__step-card--active' : ''; ?>" data-step-card="<?php echo esc_attr( (string) $ex_idx ); ?>" <?php echo 0 !== $ex_idx ? 'style="display:none;"' : ''; ?>>
 								
 								<!-- Video / Media Player Container -->
@@ -139,6 +142,10 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 													</span>
 													<span class="gear-engine-program__play-label"><?php esc_html_e( 'Se øvelsesvideo', 'gear-engine' ); ?></span>
 												</button>
+											</div>
+										<?php elseif ( '' !== $media_img ) : ?>
+											<div class="gear-engine-program__media-gif">
+												<img class="gear-engine-program__media-img" src="<?php echo esc_url( $media_img ); ?>" alt="<?php echo esc_attr( $exercise['title'] ); ?>" loading="lazy" decoding="async" />
 											</div>
 										<?php else : ?>
 											<div class="gear-engine-program__video-placeholder">
@@ -277,7 +284,10 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 
 				<ol class="gear-engine-program__list">
 					<?php foreach ( $group['exercises'] as $exercise_idx => $exercise ) : ?>
-						<?php $embed = Gear_Engine_Protocol_Viewer::get_embed_url( $exercise ); ?>
+						<?php
+						$embed     = Gear_Engine_Protocol_Viewer::get_embed_url( $exercise );
+						$media_img = '' === $embed ? Gear_Engine_Protocol_Viewer::get_image_media_url( $exercise ) : '';
+						?>
 						<li class="gear-engine-program__exercise">
 							<div class="gear-engine-program__exercise-header">
 								<div class="gear-engine-program__exercise-num"><?php echo esc_html( (string) ( $exercise_idx + 1 ) ); ?></div>
@@ -335,6 +345,10 @@ $hub_url = ( function_exists( 'home_url' ) && function_exists( 'trailingslashit'
 										</a>
 									</p>
 								<?php endif; ?>
+							<?php elseif ( '' !== $media_img ) : ?>
+								<div class="gear-engine-program__media-gif">
+									<img class="gear-engine-program__media-img" src="<?php echo esc_url( $media_img ); ?>" alt="<?php echo esc_attr( $exercise['title'] ); ?>" loading="lazy" decoding="async" />
+								</div>
 							<?php endif; ?>
 						</li>
 					<?php endforeach; ?>

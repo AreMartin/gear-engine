@@ -28,13 +28,15 @@ class Gear_Engine_Exercise_Selection {
 	 * @var array<string, string>
 	 */
 	private const AREA_ALIASES = array(
-		'kne'     => 'kne',
-		'skulder' => 'skulder',
-		'rygg'    => 'rygg',
-		'fot'     => 'fot-ankel',
-		'ankel'   => 'fot-ankel',
-		'hofte'   => 'hofte',
-		'albue'   => 'albue',
+		'kne'       => 'kne',
+		'skulder'   => 'skulder',
+		'rygg'      => 'rygg',
+		'fot'       => 'fot-ankel',
+		'ankel'     => 'fot-ankel',
+		'fot-ankel' => 'fot-ankel',
+		'hofte'     => 'hofte',
+		'nakke'     => 'nakke',
+		'albue'     => 'albue',
 	);
 
 	/**
@@ -290,19 +292,22 @@ class Gear_Engine_Exercise_Selection {
 		$compact = array_map(
 			static function ( array $exercise ): array {
 				return array(
-					'library_id' => $exercise['id'],
-					'title'      => $exercise['title'],
-					'summary'    => wp_trim_words( $exercise['summary'] ?: $exercise['description'], 24 ),
-					'area'       => $exercise['area'],
-					'equipment'  => $exercise['equipment'],
-					'dosage'     => $exercise['dosage'],
+					'library_id'      => $exercise['id'],
+					'title'           => $exercise['title'],
+					'summary'         => wp_trim_words( $exercise['summary'] ?: $exercise['description'], 24 ),
+					'area'            => $exercise['area'],
+					'equipment'       => $exercise['equipment'],
+					'dosage'          => $exercise['dosage'],
 					'god_for'         => $exercise['good_for'] ?? '',
-					'utstyr_detaljer' => ! empty( $exercise['equipment_details'] ) ? array_map( static function( $eq ) {
-						return array(
-							'navn'       => $eq['title'] ?? '',
-							'gratis_alt' => $eq['free_alt'] ?? '',
-						);
-					}, $exercise['equipment_details'] ) : array(),
+					'utstyr_detaljer' => ! empty( $exercise['equipment_details'] ) ? array_map(
+						static function ( $eq ) {
+							return array(
+								'navn'       => $eq['title'] ?? '',
+								'gratis_alt' => $eq['free_alt'] ?? '',
+							);
+						},
+						$exercise['equipment_details']
+					) : array(),
 				);
 			},
 			$selection['candidates']
@@ -372,8 +377,8 @@ class Gear_Engine_Exercise_Selection {
 	/**
 	 * Enforce the selection mode on the normalized response, label it and log it.
 	 *
-	 * @param array<string, mixed> $bot_data   Normalized response.
-	 * @param array<string, mixed> $selection  Result of select().
+	 * @param array<string, mixed>  $bot_data   Normalized response.
+	 * @param array<string, mixed>  $selection  Result of select().
 	 * @param array<string, string> $rationales Rationale per library ID.
 	 * @return array<string, mixed>
 	 */
@@ -390,6 +395,9 @@ class Gear_Engine_Exercise_Selection {
 		}
 
 		if ( ! $is_exercises || ! in_array( $mode, array( 'protocol', 'general' ), true ) ) {
+			if ( $is_exercises && 'none' === $mode && get_option( 'gear_engine_disable_general_exercises', false ) ) {
+				$bot_data['card'] = array( 'type' => 'none', 'data' => array() );
+			}
 			return $bot_data;
 		}
 
@@ -420,15 +428,15 @@ class Gear_Engine_Exercise_Selection {
 		$triage = isset( $selection['triage'] ) && is_array( $selection['triage'] ) ? $selection['triage'] : array();
 		$mode   = (string) ( $selection['mode'] ?? 'none' );
 		$record = array(
-			'mode'        => $mode,
-			'block'       => (string) ( $selection['reason'] ?? '' ),
-			'protocol'    => isset( $selection['protocol']['slug'] ) ? (string) $selection['protocol']['slug'] : '',
-			'area'        => (string) ( $selection['area'] ?? '' ),
-			'codes'       => $triage['codes'] ?? array(),
-			'severity'    => (string) ( $triage['severity'] ?? '' ),
-			'candidates'  => array_map( 'absint', array_column( (array) ( $selection['candidates'] ?? array() ), 'id' ) ),
-			'selected'    => array_map( 'absint', $selected ),
-			'rationales'  => $rationales,
+			'mode'       => $mode,
+			'block'      => (string) ( $selection['reason'] ?? '' ),
+			'protocol'   => isset( $selection['protocol']['slug'] ) ? (string) $selection['protocol']['slug'] : '',
+			'area'       => (string) ( $selection['area'] ?? '' ),
+			'codes'      => $triage['codes'] ?? array(),
+			'severity'   => (string) ( $triage['severity'] ?? '' ),
+			'candidates' => array_map( 'absint', array_column( (array) ( $selection['candidates'] ?? array() ), 'id' ) ),
+			'selected'   => array_map( 'absint', $selected ),
+			'rationales' => $rationales,
 		);
 
 		$post_id = wp_insert_post(
@@ -444,19 +452,24 @@ class Gear_Engine_Exercise_Selection {
 			return 0;
 		}
 
-		$query = new WP_Query(
-			array(
-				'post_type'      => self::GEAR_ENGINE_LOG_POST_TYPE,
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'orderby'        => 'date',
-				'order'          => 'DESC',
-				'no_found_rows'  => true,
-			)
-		);
-		foreach ( array_slice( array_map( 'absint', $query->posts ), self::GEAR_ENGINE_LOG_LIMIT ) as $old_id ) {
-			wp_delete_post( $old_id, true );
+		$should_prune = defined( 'WPINC' ) && function_exists( 'wp_rand' ) ? ( 1 === wp_rand( 1, 20 ) ) : true;
+		if ( $should_prune ) {
+			$query = new WP_Query(
+				array(
+					'post_type'      => self::GEAR_ENGINE_LOG_POST_TYPE,
+					'post_status'    => 'any',
+					'posts_per_page' => self::GEAR_ENGINE_LOG_LIMIT + 25,
+					'fields'         => 'ids',
+					'orderby'        => 'date',
+					'order'          => 'DESC',
+					'no_found_rows'  => true,
+				)
+			);
+			if ( function_exists( 'wp_delete_post' ) ) {
+				foreach ( array_slice( array_map( 'absint', $query->posts ), self::GEAR_ENGINE_LOG_LIMIT ) as $old_id ) {
+					wp_delete_post( $old_id, true );
+				}
+			}
 		}
 
 		return (int) $post_id;

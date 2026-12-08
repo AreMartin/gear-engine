@@ -1,0 +1,451 @@
+<?php
+/**
+ * Physio Chat, Multi-Provider AI Client & Product Search Tests.
+ *
+ * Run: php tests/physio-chat.test.php
+ *
+ * @package GearEngine
+ */
+
+declare(strict_types=1);
+
+define( 'ABSPATH', __DIR__ . '/../' );
+define( 'MINUTE_IN_SECONDS', 60 );
+define( 'HOUR_IN_SECONDS', 3600 );
+define( 'DAY_IN_SECONDS', 86400 );
+define( 'WEEK_IN_SECONDS', 604800 );
+define( 'GEAR_ENGINE_VERSION', '1.0.0' );
+define( 'GEAR_ENGINE_FILE', ABSPATH . 'gear-engine.php' );
+define( 'GEAR_ENGINE_PATH', ABSPATH );
+define( 'GEAR_ENGINE_URL', 'http://example.com/wp-content/plugins/gear-engine/' );
+
+$GLOBALS['wp_options']    = array();
+$GLOBALS['wp_transients'] = array();
+$GLOBALS['wp_posts']      = array();
+$GLOBALS['wp_postmeta']   = array();
+
+class WP_Post {
+	public int $ID = 0;
+	public string $post_type = 'post';
+	public string $post_status = 'publish';
+	public string $post_title = '';
+	public string $post_content = '';
+	public string $post_excerpt = '';
+}
+
+class WP_Query {
+	public array $posts = array();
+	public function __construct( $args = array() ) {
+		$posts = array_values( $GLOBALS['wp_posts'] );
+		if ( ! empty( $args['post_type'] ) ) {
+			$posts = array_values( array_filter( $posts, static function ( $p ) use ( $args ) {
+				return $p->post_type === $args['post_type'];
+			} ) );
+		}
+		if ( ! empty( $args['post_status'] ) && 'any' !== $args['post_status'] ) {
+			$posts = array_values( array_filter( $posts, static function ( $p ) use ( $args ) {
+				return $p->post_status === $args['post_status'];
+			} ) );
+		}
+		if ( isset( $args['posts_per_page'] ) && (int) $args['posts_per_page'] > 0 ) {
+			$posts = array_slice( $posts, 0, (int) $args['posts_per_page'] );
+		}
+		$this->posts = $posts;
+	}
+	public function have_posts(): bool {
+		return ! empty( $this->posts );
+	}
+}
+
+class WP_REST_Request {
+	private array $params;
+	public function __construct( array $params = array() ) { $this->params = $params; }
+	public function get_json_params(): array { return $this->params; }
+	public function get_param( $key ) { return $this->params[ $key ] ?? null; }
+}
+
+class WP_REST_Response {
+	public $data;
+	public int $status;
+	public function __construct( $data = null, int $status = 200 ) {
+		$this->data   = $data;
+		$this->status = $status;
+	}
+}
+
+function add_action( $h, $c, $p = 10, $a = 1 ) {}
+function add_filter( $h, $c, $p = 10, $a = 1 ) {}
+function add_shortcode( $t, $c ) {}
+function register_post_type( $pt, $args = array() ) {}
+function register_taxonomy( $t, $o, $args = array() ) {}
+function register_post_meta( $pt, $k, $args = array() ) {}
+function register_rest_route( $ns, $r, $args = array() ) {}
+function get_option( $k, $default = false ) { return $GLOBALS['wp_options'][ $k ] ?? $default; }
+function update_option( $k, $v, $a = null ) { $GLOBALS['wp_options'][ $k ] = $v; return true; }
+function delete_option( $k ) { unset( $GLOBALS['wp_options'][ $k ] ); return true; }
+function get_transient( $k ) { return $GLOBALS['wp_transients'][ $k ] ?? false; }
+function set_transient( $k, $v, $e = 0 ) { $GLOBALS['wp_transients'][ $k ] = $v; return true; }
+function get_post( $id ) { return $GLOBALS['wp_posts'][ (int) $id ] ?? null; }
+function get_post_meta( $id, $k, $single = false ) { return $GLOBALS['wp_postmeta'][ (int) $id ][ $k ] ?? ''; }
+function has_post_thumbnail( $id ) { return false; }
+function get_the_title( $p ) { return is_object( $p ) ? (string) $p->post_title : ''; }
+function get_permalink( $id ) { return 'http://example.com/gear/' . (int) $id . '/'; }
+function apply_filters( $tag, $value ) { return $value; }
+function sanitize_text_field( $s ) { return is_scalar( $s ) ? trim( strip_tags( (string) $s ) ) : ''; }
+function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
+function sanitize_title( $t ) { return trim( preg_replace( '/[^a-z0-9-]+/i', '-', strtolower( (string) $t ) ), '-' ); }
+function esc_url_raw( $u ) { return is_scalar( $u ) ? trim( (string) $u ) : ''; }
+function wp_strip_all_tags( $s ) { return strip_tags( (string) $s ); }
+function wp_trim_words( $text, $num_words = 55 ) {
+	$words = preg_split( '/\s+/', trim( (string) $text ) );
+	return count( $words ) > $num_words ? implode( ' ', array_slice( $words, 0, $num_words ) ) . '...' : (string) $text;
+}
+function wp_json_encode( $data, $flags = 0 ) { return json_encode( $data, $flags ); }
+function wp_parse_url( $url, $component = -1 ) { return parse_url( (string) $url, $component ); }
+function __( $t, $d = 'default' ) { return $t; }
+function _x( $t, $c, $d = 'default' ) { return $t; }
+function home_url( $p = '' ) { return 'http://example.com/' . ltrim( (string) $p, '/' ); }
+function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
+function absint( $v ) { return abs( (int) $v ); }
+
+require_once ABSPATH . 'includes/class-gear-engine-cpt.php';
+require_once ABSPATH . 'includes/class-gear-engine-ai-api.php';
+require_once ABSPATH . 'includes/class-gear-engine-ai-client.php';
+require_once ABSPATH . 'includes/class-gear-engine-product-service.php';
+require_once ABSPATH . 'modules/exercises/class-gear-engine-exercises-cpt.php';
+require_once ABSPATH . 'modules/exercises/class-gear-engine-protocols.php';
+require_once ABSPATH . 'modules/exercises/class-gear-engine-exercise-service.php';
+require_once ABSPATH . 'modules/exercises/class-gear-engine-equipment-registry.php';
+require_once ABSPATH . 'modules/physio-chat/class-gear-engine-exercise-selection.php';
+require_once ABSPATH . 'modules/physio-chat/class-gear-engine-chat-agent.php';
+
+$failures = 0;
+function assert_pc( $cond, string $name ): void {
+	global $failures;
+	echo ( $cond ? ' [PASS] ' : ' [FAIL] ' ) . $name . "\n";
+	if ( ! $cond ) {
+		++$failures;
+	}
+}
+
+echo "Running Physio Chat & AI Client Unit Tests...\n";
+
+// 1. Gear_Engine_AI_Client — Gemini 3.8 Flash payload & thinkingLevel clamping.
+$gemini_payload = Gear_Engine_AI_Client::build_gemini_payload(
+	array(
+		'system'         => 'System prompt',
+		'messages'       => array( array( 'role' => 'user', 'text' => 'Hei' ) ),
+		'thinking_level' => 'MINIMAL', // Must be clamped to LOW for gemini-3.8-flash.
+		'expect_json'    => true,
+		'response_schema' => Gear_Engine_Chat_Agent::get_response_schema(),
+	),
+	'gemini-3.8-flash'
+);
+assert_pc(
+	'LOW' === ( $gemini_payload['generationConfig']['thinkingConfig']['thinkingLevel'] ?? '' ),
+	'ai_client: Clamps MINIMAL thinkingLevel to LOW for gemini-3.8-flash'
+);
+assert_pc(
+	'application/json' === ( $gemini_payload['generationConfig']['responseMimeType'] ?? '' )
+	&& ! empty( $gemini_payload['generationConfig']['responseSchema']['properties']['card']['properties']['data']['properties']['product_ids'] ),
+	'ai_client: Sets Gemini responseMimeType and structured card.data responseSchema'
+);
+
+// 2. Gear_Engine_AI_Client — Gemini response parsing skips thought parts & keeps thoughtSignature.
+$gemini_parsed = Gear_Engine_AI_Client::parse_gemini_response(
+	array(
+		'candidates' => array(
+			array(
+				'content' => array(
+					'role'  => 'model',
+					'parts' => array(
+						array( 'thought' => true, 'text' => 'Internal reasoning...' ),
+						array(
+							'functionCall'     => array( 'name' => 'search_products', 'args' => array( 'query' => 'tredemølle' ) ),
+							'thoughtSignature' => 'sig_abc123',
+						),
+					),
+				),
+			),
+		),
+	)
+);
+assert_pc(
+	$gemini_parsed['ok']
+	&& 'search_products' === ( $gemini_parsed['tool_calls'][0]['name'] ?? '' )
+	&& 'sig_abc123' === ( $gemini_parsed['raw_turn']['parts'][1]['thoughtSignature'] ?? '' ),
+	'ai_client: Parses Gemini functionCall past thought part and preserves thoughtSignature'
+);
+
+// 3. Gear_Engine_AI_Client — Claude Haiku 5.5 payload & response parsing.
+$claude_payload_tools = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'system'   => 'System prompt',
+		'messages' => array( array( 'role' => 'user', 'text' => 'Finn utstyr' ) ),
+		'tools'    => array(
+			array(
+				'name'        => 'search_products',
+				'description' => 'Search',
+				'parameters'  => array(
+					'type'       => 'OBJECT',
+					'properties' => array( 'query' => array( 'type' => 'STRING' ) ),
+					'required'   => array( 'query' ),
+				),
+			),
+		),
+	),
+	'claude-haiku-5-5'
+);
+assert_pc(
+	'ephemeral' === ( $claude_payload_tools['system'][0]['cache_control']['type'] ?? '' )
+	&& 'object' === ( $claude_payload_tools['tools'][0]['input_schema']['type'] ?? '' )
+	&& 'ephemeral' === ( $claude_payload_tools['tools'][0]['cache_control']['type'] ?? '' ),
+	'ai_client: Claude payload applies prompt cache_control and lowercase input_schema'
+);
+
+$claude_payload_json = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'system'          => 'System prompt',
+		'messages'        => array( array( 'role' => 'user', 'text' => 'Hei' ) ),
+		'expect_json'     => true,
+		'response_schema' => Gear_Engine_Chat_Agent::get_response_schema(),
+	),
+	'claude-haiku-5-5'
+);
+assert_pc(
+	'json_schema' === ( $claude_payload_json['output_config']['format']['type'] ?? '' )
+	&& ! empty( $claude_payload_json['output_config']['format']['schema']['properties']['card']['properties']['data']['properties'] ),
+	'ai_client: Claude payload sets native output_config json_schema with populated card.data properties'
+);
+
+$claude_parsed = Gear_Engine_AI_Client::parse_claude_response(
+	array(
+		'content' => array(
+			array( 'type' => 'thinking', 'thinking' => 'hidden...' ),
+			array( 'type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'find_physiotherapist', 'input' => array( 'location' => 'Oslo' ) ),
+		),
+	)
+);
+assert_pc(
+	$claude_parsed['ok']
+	&& 'toolu_1' === ( $claude_parsed['tool_calls'][0]['id'] ?? '' )
+	&& 'Oslo' === ( $claude_parsed['tool_calls'][0]['args']['location'] ?? '' ),
+	'ai_client: Claude parser skips thinking blocks and extracts tool_use'
+);
+assert_pc(
+	isset( Gear_Engine_AI_Client::get_default_claude_models()['claude-haiku-5-5'] ),
+	'ai_client: Default Claude models list includes claude-haiku-5-5'
+);
+
+// 3b. Claude message alternation, tool_exchange continuation & array-schema guard.
+$claude_alt = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages' => array(
+			array( 'role' => 'model', 'text' => 'Leading assistant should drop' ),
+			array( 'role' => 'user', 'text' => 'First user' ),
+			array( 'role' => 'user', 'text' => 'Second user' ),
+		),
+	),
+	'claude-haiku-5-5'
+);
+assert_pc(
+	1 === count( $claude_alt['messages'] )
+	&& 'user' === ( $claude_alt['messages'][0]['role'] ?? '' )
+	&& false !== strpos( $claude_alt['messages'][0]['content'] ?? '', "First user\n\nSecond user" ),
+	'ai_client: Claude payload drops leading assistant turns and merges consecutive user turns'
+);
+
+$claude_followup = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages'              => array( array( 'role' => 'user', 'text' => 'Finn mølle' ) ),
+		'tools'                 => $claude_payload_tools_list = array(
+			array(
+				'name'        => 'search_products',
+				'description' => 'Search',
+				'parameters'  => array(
+					'type'       => 'OBJECT',
+					'properties' => array( 'query' => array( 'type' => 'STRING' ) ),
+				),
+			),
+		),
+		'disable_further_tools' => true,
+		'expect_json'           => true,
+		'response_schema'       => Gear_Engine_Chat_Agent::get_response_schema(),
+		'tool_exchange'         => array(
+			'raw_turn'     => array( array( 'type' => 'tool_use', 'id' => 'toolu_9', 'name' => 'search_products', 'input' => array( 'query' => 'mølle' ) ) ),
+			'tool_results' => array( array( 'id' => 'toolu_9', 'name' => 'search_products', 'result' => array() ) ),
+		),
+	),
+	'claude-haiku-5-5'
+);
+assert_pc(
+	! empty( $claude_followup['tools'] )
+	&& 'none' === ( $claude_followup['tool_choice']['type'] ?? '' )
+	&& 'json_schema' === ( $claude_followup['output_config']['format']['type'] ?? '' ),
+	'ai_client: Claude tool_exchange continuation keeps tools with tool_choice=none and output_config'
+);
+
+$claude_array_schema = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages'        => array( array( 'role' => 'user', 'text' => 'Pitch' ) ),
+		'expect_json'     => true,
+		'response_schema' => array( 'type' => 'array', 'items' => array( 'type' => 'string' ) ),
+	),
+	'claude-haiku-5-5'
+);
+assert_pc(
+	! isset( $claude_array_schema['output_config'] ),
+	'ai_client: Claude skips output_config when root schema type is array'
+);
+
+$gemini_followup = Gear_Engine_AI_Client::build_gemini_payload(
+	array(
+		'messages'              => array( array( 'role' => 'user', 'text' => 'Finn mølle' ) ),
+		'tools'                 => $claude_payload_tools_list,
+		'disable_further_tools' => true,
+		'expect_json'           => true,
+		'response_schema'       => Gear_Engine_Chat_Agent::get_response_schema(),
+	),
+	'gemini-3.8-flash'
+);
+assert_pc(
+	empty( $gemini_followup['tools'] )
+	&& 'application/json' === ( $gemini_followup['generationConfig']['responseMimeType'] ?? '' ),
+	'ai_client: Gemini disables tools and enables JSON mode when disable_further_tools is set'
+);
+
+// 4. Price extraction bugfixes.
+assert_pc(
+	array( 0.0, 5000.0 ) === Gear_Engine_Chat_Agent::extract_price_bounds( 'Tredemølle maks 5000' ),
+	'chat_agent: extract_price_bounds parses "maks 5000" as 5000 NOK (not 5000000)'
+);
+assert_pc(
+	array( 5000.0, 10000.0 ) === Gear_Engine_Chat_Agent::extract_price_bounds( 'mellom 5k og 10k' ),
+	'chat_agent: extract_price_bounds parses "mellom 5k og 10k" as [5000, 10000]'
+);
+assert_pc(
+	array( 0.0, 0.0 ) === Gear_Engine_Chat_Agent::extract_price_bounds( 'Trenger hjelp til 3 øvelser under 2 uker' ),
+	'chat_agent: extract_price_bounds ignores "til 3 øvelser" and "under 2 uker"'
+);
+
+// 5. All 7 body regions & clinical triage guidance.
+assert_pc( 'hofte' === Gear_Engine_Chat_Agent::detect_body_area( 'Jeg har vondt i hoften' ), 'chat_agent: Detects hofte' );
+assert_pc( 'nakke' === Gear_Engine_Chat_Agent::detect_body_area( 'Stiv nakke og kink' ), 'chat_agent: Detects nakke' );
+assert_pc( 'albue' === Gear_Engine_Chat_Agent::detect_body_area( 'Jeg har fått tennisalbue' ), 'chat_agent: Detects albue' );
+assert_pc( 'rygg' === Gear_Engine_Chat_Agent::detect_body_area( 'Akutt korsrygg / lumbago' ), 'chat_agent: Detects korsrygg -> rygg' );
+assert_pc( 'fot-ankel' === Gear_Engine_Chat_Agent::detect_body_area( 'Vondt i akilles etter løping' ), 'chat_agent: Detects akilles -> fot-ankel' );
+assert_pc( 'kne' === Gear_Engine_Chat_Agent::detect_body_area( 'Smerter med løperkne' ), 'chat_agent: Detects løperkne -> kne' );
+
+$kne_guidance = Gear_Engine_Chat_Agent::build_triage_guidance( 'kne' );
+assert_pc(
+	false !== strpos( $kne_guidance, 'KLINISK TRIAGE-VEILEDNING' )
+	&& false !== strpos( $kne_guidance, 'ICPC-2' )
+	&& false !== strpos( $kne_guidance, 'Slitasjegikt' ),
+	'chat_agent: build_triage_guidance loads multi-diagnosis clinical guidance from modules/triage/configs/'
+);
+
+// 6. Product search zero-match rejection & product_ids hydration.
+$p1 = new WP_Post();
+$p1->ID = 501;
+$p1->post_type = Gear_Engine_CPT::POST_TYPE;
+$p1->post_status = 'publish';
+$p1->post_title = 'Masterfit TP150 Tredemølle';
+$p1->post_excerpt = 'Stillegående tredemølle for hjemmebruk.';
+$GLOBALS['wp_posts'][501] = $p1;
+$GLOBALS['wp_postmeta'][501] = array(
+	Gear_Engine_CPT::META_PRICE         => 11990,
+	Gear_Engine_CPT::META_REGULAR_PRICE => 14990,
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/tp150',
+	Gear_Engine_CPT::META_MERCHANT      => 'Treningspartner',
+	Gear_Engine_CPT::META_IMAGE_URL     => 'https://example.com/tp150.jpg',
+);
+
+$zero_match = Gear_Engine_Product_Service::search_products( array( 'keywords' => array( 'xyzqwerty123' ) ) );
+assert_pc( empty( $zero_match ), 'product_service: Returns empty array when 0 keywords match' );
+
+$real_match = Gear_Engine_Product_Service::search_products( array( 'keywords' => array( 'tredemølle' ) ) );
+assert_pc(
+	1 === count( $real_match ) && 11990.0 === (float) ( $real_match[0]['raw_price'] ?? 0 ),
+	'product_service: Matches CPT product and includes numeric raw_price'
+);
+
+$norm = new ReflectionMethod( Gear_Engine_Chat_Agent::class, 'normalize_bot_response' );
+$hydrated_grid = $norm->invoke(
+	null,
+	array(
+		'message' => '**Her er et tips** <script>alert(1)</script>',
+		'choices' => array( 'Se mer' ),
+		'card'    => array(
+			'type' => 'grid',
+			'data' => array(
+				'tittel'      => 'Utvalgte møller',
+				'product_ids' => array( 501 ),
+			),
+		),
+	),
+	array(),
+	array( 501 => $real_match[0] )
+);
+assert_pc(
+	'grid' === ( $hydrated_grid['card']['type'] ?? '' )
+	&& 'https://example.com/tp150' === ( $hydrated_grid['card']['data']['items'][0]['url'] ?? '' )
+	&& '**Her er et tips** alert(1)' === ( $hydrated_grid['message'] ?? '' ),
+	'chat_agent: Hydrates product_ids into full product cards and keeps clean Markdown without HTML tags'
+);
+
+$flat_lite = $norm->invoke(
+	null,
+	array(
+		'message' => 'Anbefaling',
+		'card'    => array(
+			'type' => 'lite_kort',
+			'data' => array( 'product_id' => 501 ),
+		),
+	),
+	array(),
+	array( 501 => $real_match[0] )
+);
+assert_pc(
+	'lite_kort' === ( $flat_lite['card']['type'] ?? '' )
+	&& 'Masterfit TP150 Tredemølle' === ( $flat_lite['card']['data']['tittel'] ?? '' ),
+	'chat_agent: Preserves flat lite_kort and hydrates via product_id'
+);
+
+// 7. Compact triage history extraction.
+$compact_history = array(
+	array(
+		'role'  => 'model',
+		'parts' => array(
+			array(
+				'text' => wp_json_encode(
+					array(
+						'message' => 'Vurdering klar',
+						'card'    => array(
+							'type' => 'triage_resultat',
+							'data' => array(
+								'status'           => 'compact_triage',
+								'tittel'           => 'Løperkne',
+								'kategori'         => 'Kne',
+								'alvorlighetsgrad' => 'Høy',
+								'notat_rode_flagg' => 'Nummenhet i foten',
+								'notat_icpc2'      => 'L96',
+								'notat_icd10'      => 'M22.2',
+							),
+						),
+					)
+				),
+			),
+		),
+	),
+);
+$extracted = Gear_Engine_Exercise_Selection::extract_triage( $compact_history );
+assert_pc(
+	'Høy' === ( $extracted['severity'] ?? '' )
+	&& in_array( 'M22.2', $extracted['codes'] ?? array(), true )
+	&& 'Nummenhet i foten' === ( $extracted['red_flags'] ?? '' ),
+	'selection: Extracts codes, severity, and red flags from compact_triage history'
+);
+
+echo "\n" . ( 0 === $failures ? 'PHYSIO CHAT TESTS OK' : 'PHYSIO CHAT TEST FAILURES: ' . $failures ) . "\n";
+exit( 0 === $failures ? 0 : 1 );

@@ -53,6 +53,8 @@ class Gear_Engine_CPT {
 		add_action( 'init', array( $this, 'register_meta_fields' ) );
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_boxes' ) );
 		add_action( 'save_post_' . self::POST_TYPE, array( $this, 'save_meta_boxes' ), 10, 2 );
+		add_action( 'save_post_' . self::POST_TYPE, array( 'Gear_Engine_Product_Service', 'flush_search_cache' ) );
+		add_action( 'deleted_post', array( 'Gear_Engine_Product_Service', 'flush_search_cache' ) );
 		// Sample seeding is manual/test-only on live installs.
 
 		// Admin columns.
@@ -878,7 +880,7 @@ class Gear_Engine_CPT {
 	 * @param int|string|WP_Post $post Post ID or WP_Post instance.
 	 * @return array<string, mixed>|null
 	 */
-	public static function get_product_data( $post ): ?array {
+	public static function get_product_data( $post, bool $include_content = true ): ?array {
 		$original_input = $post;
 
 		if ( is_numeric( $post ) ) {
@@ -930,7 +932,7 @@ class Gear_Engine_CPT {
 		return array(
 			'id'                => $post_id,
 			'title'             => get_the_title( $post ),
-			'content'           => apply_filters( 'the_content', $post->post_content ),
+			'content'           => $include_content ? apply_filters( 'the_content', $post->post_content ) : '',
 			'excerpt'           => wp_strip_all_tags( $post->post_excerpt ?: wp_trim_words( $post->post_content, 35 ) ),
 			'ean'               => $ean,
 			'price'             => $price,

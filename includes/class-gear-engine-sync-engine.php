@@ -80,6 +80,9 @@ class Gear_Engine_Sync_Engine {
 		if ( class_exists( 'Gear_Engine_Price_Comparison' ) ) {
 			Gear_Engine_Price_Comparison::flush_cache();
 		}
+		if ( class_exists( 'Gear_Engine_Product_Service' ) ) {
+			Gear_Engine_Product_Service::flush_search_cache();
+		}
 	}
 
 	/**
@@ -362,9 +365,14 @@ class Gear_Engine_Sync_Engine {
 		// Save report for admin dashboard.
 		update_option( 'gae_last_sync_report', $report, false );
 
-		// Periodically refresh available AI models list if transient expired (only during background cron, not blocking user AJAX).
-		if ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() && class_exists( 'Gear_Engine_AI_API' ) ) {
-			Gear_Engine_AI_API::get_available_models();
+		// Periodically refresh available AI models lists if transients expired (only during background cron, not blocking user AJAX).
+		if ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) {
+			if ( class_exists( 'Gear_Engine_AI_API' ) ) {
+				Gear_Engine_AI_API::get_available_models();
+			}
+			if ( class_exists( 'Gear_Engine_AI_Client' ) && '' !== Gear_Engine_AI_Client::get_api_key( Gear_Engine_AI_Client::PROVIDER_CLAUDE ) ) {
+				Gear_Engine_AI_Client::get_available_claude_models();
+			}
 		}
 
 		// Release lock.

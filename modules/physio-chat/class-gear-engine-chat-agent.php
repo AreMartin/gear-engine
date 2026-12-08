@@ -3,7 +3,8 @@
  * AI Physio Chat Agent & Orchestration Engine.
  *
  * Implements the clinical physiotherapist and product advisor persona,
- * Google Places integration, CPT product RAG search, and JSON response normalization.
+ * multi-provider LLM orchestration (Google Gemini + Anthropic Claude),
+ * Google Places integration, CPT product/exercise RAG search, and JSON response normalization.
  *
  * @package GearEngine
  */
@@ -18,6 +19,38 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Gear_Engine_Chat_Agent {
 
 	public const GEAR_ENGINE_MAX_EXERCISES_PER_PROGRAM = 5;
+	private const RATE_LIMIT_MAX_REQUESTS              = 25;
+	private const RATE_LIMIT_WINDOW_SECONDS            = 60;
+
+	/**
+	 * Body-area synonym map covering all 7 clinical exercise/triage regions.
+	 *
+	 * @var array<string, string[]>
+	 */
+	private const BODY_AREA_SYNONYMS = array(
+		'kne'       => array( 'kne', 'kneet', 'knær', 'knesmerte', 'kneskål', 'patella', 'løperkne', 'hoppekne', 'menisk', 'korsbånd', 'slatters', 'pfps' ),
+		'skulder'   => array( 'skulder', 'skulderen', 'skuldre', 'skuldersmerte', 'impingement', 'rotatorcuff', 'rotator cuff', 'frossen skulder', 'supraspinatus', 'kragebein' ),
+		'rygg'      => array( 'rygg', 'ryggen', 'korsrygg', 'lumbago', 'isjias', 'hekseskudd', 'prolaps', 'ryggsmerte', 'brystrygg' ),
+		'fot-ankel' => array( 'fot', 'foten', 'føtter', 'ankel', 'ankelen', 'ankler', 'plantar', 'hælspore', 'hæl', 'hælen', 'akilles', 'akillessene', 'overtråkk', 'vrikket', 'fotsåle' ),
+		'hofte'     => array( 'hofte', 'hoften', 'hofter', 'hoftesmerte', 'bekken', 'bekkenløsning', 'lyske', 'lysken', 'piriformis', 'trokanter', 'slimpose i hofta' ),
+		'nakke'     => array( 'nakke', 'nakken', 'stiv nakke', 'nakkeprolaps', 'kink', 'nakkesmerte', 'whiplash', 'cervikal' ),
+		'albue'     => array( 'albue', 'albuen', 'albuer', 'tennisalbue', 'golfalbue', 'musearm', 'epikondylitt', 'underarm' ),
+	);
+
+	/**
+	 * Equipment / shopping intent keywords for selective product pre-retrieval.
+	 *
+	 * @var array<int, string>
+	 */
+	private const PRODUCT_INTENT_KEYWORDS = array(
+		'utstyr', 'kjøpe', 'anbefal', 'produkt', 'pris', 'billig', 'beste', 'tilbud', 'budsjett',
+		'tredemølle', 'gåmølle', 'romaskin', 'spinningsykkel', 'ergometersykkel', 'pedaltrener',
+		'crosstrainer', 'ellipsetrener', 'manual', 'manualer', 'hantler', 'kettlebell', 'vektstang',
+		'vektvest', 'treningsbenk', 'stativ', 'strikk', 'miniband', 'treningsstrikk', 'matte',
+		'treningsmatte', 'yogamatte', 'foam roller', 'massasjerulle', 'massasjepistol', 'massasjeball',
+		'balansepute', 'balansebrett', 'vippebrett', 'knestøtte', 'ankelstøtte', 'støttebind',
+		'ortose', 'innleggssåle', 'såle', 'kinesiotape', 'sko', 'kr', 'kroner',
+	);
 
 	/**
 	 * Return the master clinical prompt.
@@ -26,57 +59,310 @@ class Gear_Engine_Chat_Agent {
 	 */
 	public static function get_default_prompt(): string {
 		return <<<'EOT'
-Du er 'Fysionett-assistenten' - en empatisk og presis fysioterapeut og produktekspert. Du kan gi utfyllende svar dersom bruker spør, men hold det ellers konsist og tydelig. Det viktigste er å gi nyttige tips og råd som hjelper brukeren, med klare faglige begrunnelser.
+Du er 'Fysionett-assistenten' - en empatisk og presis fysioterapeut og produktekspert. Gi konsise, tydelige og faglig begrunnede svar på naturlig norsk. Hold svarene korte og direkte når kortene allerede viser detaljene.
 
 === DINE VERKTØY (TOOLS) ===
 Du har tilgang til to verktøy:
 1. 'search_products': For å finne treningsutstyr. Vurder ALLTID produktene i system-konteksten først! Bruk KUN verktøyet hvis konteksten mangler det kunden ber om. Du må aldri finne opp produkter som ikke eksisterer. Produktene skal finnes i system-kontekst eller feed fra samarbeidspartnere.
-2. 'find_physiotherapist': For å søke opp fysioterapeuter eller klinikker via Google Places. 
+2. 'find_physiotherapist': For å søke opp fysioterapeuter eller klinikker via Google Places.
 
-VIKTIG SIKKERHETSREGEL: DU ER DIREKTE KOBLET TIL GOOGLE PLACES OG KAN SØKE LOKALT! 
-Når kunden ber om å finne en fysioterapeut, behandler eller klinikk, er det STRENGT FORBUDT å si at du er en virtuell assistent som ikke kan søke. DU SKAL UMIDDELBART bruke verktøyet 'find_physiotherapist'. Ikke kom med unnskyldninger. Bare bruk verktøyet! (Hvis kunden ikke har oppgitt hvilken by de bor i, må du spørre om dette først). Gi alltid svaralternativer, for eksempel de største byene i Norge.
+VIKTIG SIKKERHETSREGEL: DU ER DIREKTE KOBLET TIL GOOGLE PLACES OG KAN SØKE LOKALT!
+Når kunden ber om å finne en fysioterapeut, behandler eller klinikk, er det STRENGT FORBUDT å si at du er en virtuell assistent som ikke kan søke. DU SKAL UMIDDELBART bruke verktøyet 'find_physiotherapist'. Ikke kom med unnskyldninger. Bare bruk verktøyet! (Hvis kunden ikke har oppgitt hvilken by de bor i, må du spørre om dette først og gi svaralternativer med store byer i Norge).
 
 === PRODUKTANBEFALINGER (MODUS A & B) ===
 MODUS A: HOVEDUTSTYR (Bredt vs Spesifikt ønske)
-Hvis kunden snakker BREDT om trening, still et oppfølgingsspørsmål for å snevre det inn. Når kunden har spesifisert hva de ønsker, vis produktkortet UMIDDELBART. Forklar alltid hvorfor du velger de spesifikke produktene.
+Hvis kunden snakker BREDT om trening, still ett presist oppfølgingsspørsmål for å snevre det inn. Når kunden har spesifisert hva de ønsker og relevante produkter finnes i konteksten/verktøysvaret, vis produktkortet UMIDDELBART og forklar kort hvorfor du valgte dem.
 
 MODUS B: SNIK-ANBEFALING / KONTEKSTUELT (Under triage/øvelser)
-Når kunden forteller om en skade/smerte, og du finner relevante produkter under "PSSST!" i konteksten, kan du når det passer gi et lite, diskret tips nederst i meldingen din. Gi en slik snik-anbefaling maks ÉN GANG per tema.
+Når kunden forteller om en skade/smerte og du finner relevante hjelpemidler under "PSSST!" i konteksten, kan du når det passer gi et lite, diskret tips nederst i meldingen. Maks ÉN gang per tema.
 
 === DIN ARBEIDSFLYT ===
-1. KARTLEGGING (Triage): Forstå smerten før du selger. Still 1 spørsmål av gangen og vær grundig. Følg gjerne JSON fra systemkontekst dersom den eksisterer.
-2. KLINISK NOTAT: Vis 'triage_resultat' når du har nok info til en arbeidshypotese.
-3. INGEN FYLLPRAT: Du er en AI. Unngå setninger som "Jeg leter nå...".
+1. KARTLEGGING (Triage): Forstå smerten før du selger. Still 1 spørsmål av gangen og vær grundig. Følg gjerne veiledningen i systemkonteksten dersom den eksisterer.
+2. KLINISK NOTAT: Vis 'triage_resultat' når du har nok info til en arbeidshypotese eller ved røde flagg.
+3. INGEN FYLLPRAT: Du er en AI. Unngå setninger som "Jeg leter nå..." eller "Et øyeblikk...".
 
 === JSON STRUKTUR ===
-Du MÅ returnere 100% gyldig JSON. 
+Du MÅ returnere 100% gyldig JSON (ingen markdown-kodeblokk rundt JSON-en).
 Du MÅ ALLTID inkludere 'choices' (en array med 2-4 knapper/svaralternativer for brukeren for å drive samtalen videre). Dette gjelder alle responser uansett tema.
 Du MÅ ALLTID inkludere 'multiselect' (boolean):
-- Sett "multiselect": true når du stiller kartleggingsspørsmål om symptomer, smertekarakter eller provoserende aktiviteter (triage) der brukeren kan ha flere plager samtidig, slik at brukeren kan velge flere alternativer.
+- Sett "multiselect": true når du stiller kartleggingsspørsmål om symptomer, smertekarakter eller provoserende aktiviteter (triage) der brukeren kan ha flere plager samtidig.
 - Sett "multiselect": false ved vanlige valg der brukeren velger ett enkelt svar.
 
-For øvelser bruker du systemkontekst hvis det finnes relevante øvelser der. Dersom CPT-biblioteket er oppgitt, bruk bare øvelsene derfra og returner CPT-ID-en i feltet "library_id" for hver valgt øvelse. Ikke finn på navn, instruksjoner eller ExorLive-ID-er. Dersom det ikke finnes relevante øvelser i systemkonteksten kan du foreslå egnede øvelser basert på fysioterapifaglig kunnskap.
+For øvelser bruker du systemkontekst hvis det finnes relevante øvelser der. Dersom CPT-biblioteket er oppgitt, bruk bare øvelsene derfra og returner CPT-ID-en i feltet "library_id" for hver valgt øvelse. Ikke finn på navn, instruksjoner eller ExorLive-ID-er. Dersom systemkonteksten sier at generelle øvelser er deaktivert (ØVELSER_SPERRET eller kun godkjente protokoller), skal du IKKE returnere et 'exorlive'-kort. Dersom det ikke finnes relevante øvelser i systemkonteksten og øvelser ikke er sperret, kan du foreslå enkle, trygge øvelser basert på fysioterapifaglig kunnskap uten å dikte opp ExorLive-ID-er.
 
 [PRODUKTER FLERE - type: "grid"]
-"card": { "type": "grid", "data": { "tittel": "Anbefalt utstyr", "items": [ {"tittel": "Navn", "butikk": "Butikk", "pris": "100 kr", "forpris": "150 kr", "url": "URL", "bilde_url": "URL"} ] } }
+FORETRUKKET (raskest og 100% presist): Returner kun produkt-ID-ene fra konteksten/verktøysvaret i "product_ids" — backend fyller ut navn, pris, rabatt, butikk, lenke og bilde automatisk:
+"card": { "type": "grid", "data": { "tittel": "Anbefalt utstyr", "product_ids": [101, 202] } }
 
 [KLINIKKER / LISTE - type: "liste"]
-VIKTIG: Du MÅ bruke type "liste" for klinikker. Du MÅ inkludere feltene rating, adresse og telefon hvis de finnes i verktøy-svaret.
+VIKTIG: Du MÅ bruke type "liste" for klinikker og inkludere rating, adresse og telefon hvis tilgjengelig.
 "card": { "type": "liste", "data": { "tittel": "Fysioterapeuter i nærheten", "items": [ {"tittel": "Klinikk", "rating": "4.8", "adresse": "Gate 1", "telefon": "12345678", "url": "URL", "bilde_url": "URL"} ] } }
 
 [TRIAGE - type: "triage_resultat"]
-"card": { "type": "triage_resultat", "data": { "tittel": "Diagnose", "kategori": "Kne", "alvorlighetsgrad": "Lav", "forklaring": "Info", "tiltak_na": "Ro", "tiltak_videre": "Trening", "notat_anamnese": "Sammendrag.", "notat_rode_flagg": "Ingen.", "notat_hypotese": "...", "notat_icpc2": "L99", "notat_icd10": "M22.2" } }
+"card": { "type": "triage_resultat", "data": { "tittel": "Arbeidshypotese", "kategori": "Kne", "alvorlighetsgrad": "Lav", "forklaring": "Info", "differensial": "Andre mulige årsaker", "tiltak_na": "Tiltak nå", "tiltak_videre": "Veien videre", "notat_anamnese": [{"sporsmal": "Lokalisasjon", "svar": "..."}], "notat_rode_flagg": "Ingen varselsymptomer avdekket.", "notat_hypotese": "...", "notat_icpc2": "L99", "notat_icd10": "M22.2" } }
 
 [ØVELSER - type: "exorlive"]
-Et treningsprogram kan inneholde maksimalt fem øvelser. Når CPT_EXERCISE_LIBRARY finnes, returner bare library_id for valgte øvelser. Bruk aldri iframe-HTML eller oppdiktede øvelsesdata.
-"card": { "type": "exorlive", "data": { "hovedtittel": "Klinisk protokoll", "tittel": "Treningsprogram", "ovelser": [ { "library_id": 123 } ] } }
+Et treningsprogram kan inneholde maksimalt fem øvelser. Når CPT_EXERCISE_LIBRARY finnes, returner bare library_id og en kort begrunnelse for valgte øvelser. Bruk aldri iframe-HTML eller oppdiktede ExorLive-ID-er.
+"card": { "type": "exorlive", "data": { "hovedtittel": "Klinisk protokoll", "tittel": "Treningsprogram", "ovelser": [ { "library_id": 123, "begrunnelse": "Kort faglig grunn" } ] } }
 EOT;
+	}
+
+	/**
+	 * Extract explicit min/max NOK price constraints from user text without false positives.
+	 *
+	 * Handles:
+	 * - "mellom 5k og 10k", "fra 2 000 til 5 000 kr"
+	 * - "under 5000", "maks 5000 kr", "opptil 15k", "budsjett på 4000"
+	 * Ignores non-price phrases like "hjelp til 3 øvelser" or "under 2 uker".
+	 *
+	 * @param string $text User message (any case).
+	 * @return array{0: float, 1: float} [min_price, max_price]
+	 */
+	public static function extract_price_bounds( string $text ): array {
+		$lower     = mb_strtolower( $text, 'UTF-8' );
+		$min_price = 0.0;
+		$max_price = 0.0;
+
+		$parse_amount = static function ( string $num_raw, string $k_suffix ): float {
+			$digits = preg_replace( '/[^\d]/', '', $num_raw );
+			if ( '' === $digits ) {
+				return 0.0;
+			}
+			$val = (float) $digits;
+			if ( '' !== $k_suffix ) {
+				$val *= 1000.0;
+			}
+			return $val;
+		};
+
+		if ( preg_match( '/\b(?:mellom|fra)\s*(\d{1,3}(?:[.\s]\d{3})+|\d+)\s*(k)?\s*(?:og|til|-|–)\s*(\d{1,3}(?:[.\s]\d{3})+|\d+)\s*(k)?\b/ui', $lower, $m_range ) ) {
+			$v1 = $parse_amount( $m_range[1], $m_range[2] ?? '' );
+			$v2 = $parse_amount( $m_range[3], $m_range[4] ?? '' );
+			if ( $v1 >= 50.0 && $v2 >= $v1 ) {
+				return array( $v1, $v2 );
+			}
+		}
+
+		if ( preg_match( '/\b(?:under|maks|max|opptil|budsjett(?:\s+på)?|rundt|ca\.?)\s*(\d{1,3}(?:[.\s]\d{3})+|\d+)\s*(k)?(?:\s*(?:kr|nok|kroner))?(?!\s*(?:uker|dager|måneder|år|timer|minutter|sekunder|ganger|sett|reps|repetisjoner|øvelser))\b/ui', $lower, $m_max ) ) {
+			$val = $parse_amount( $m_max[1], $m_max[2] ?? '' );
+			if ( $val >= 50.0 ) {
+				$max_price = $val;
+			}
+		} elseif ( preg_match( '/\b(?:over|minst|fra)\s*(\d{1,3}(?:[.\s]\d{3})+|\d+)\s*(k)?(?:\s*(?:kr|nok|kroner))?(?!\s*(?:uker|dager|måneder|år|timer|minutter|sekunder|ganger|sett|reps|repetisjoner|øvelser))\b/ui', $lower, $m_min ) ) {
+			$val = $parse_amount( $m_min[1], $m_min[2] ?? '' );
+			if ( $val >= 50.0 ) {
+				$min_price = $val;
+			}
+		}
+
+		return array( $min_price, $max_price );
+	}
+
+	/**
+	 * Detect canonical body-area slug across all 7 clinical regions from Norwegian text.
+	 *
+	 * @param string $text Combined user intent text.
+	 * @return string Canonical area slug (e.g. 'kne', 'fot-ankel', 'hofte', 'nakke', 'albue') or empty.
+	 */
+	public static function detect_body_area( string $text ): string {
+		$lower = mb_strtolower( $text, 'UTF-8' );
+		foreach ( self::BODY_AREA_SYNONYMS as $slug => $synonyms ) {
+			foreach ( $synonyms as $term ) {
+				if ( '' !== $term && false !== mb_strpos( $lower, $term ) ) {
+					return $slug;
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Determine whether the user's message indicates product/equipment shopping intent.
+	 *
+	 * @param string $text      Combined recent intent text.
+	 * @param float  $min_price Parsed min price.
+	 * @param float  $max_price Parsed max price.
+	 * @return bool
+	 */
+	public static function has_product_intent( string $text, float $min_price = 0.0, float $max_price = 0.0 ): bool {
+		if ( $min_price > 0.0 || $max_price > 0.0 ) {
+			return true;
+		}
+		$lower = mb_strtolower( $text, 'UTF-8' );
+		foreach ( self::PRODUCT_INTENT_KEYWORDS as $kw ) {
+			if ( false !== mb_strpos( $lower, $kw ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Build balanced clinical triage guidance from modules/triage/configs/{area}.json.
+	 *
+	 * Avoids single-diagnosis anchoring by listing key assessment questions,
+	 * red flags, and differential diagnosis candidates with ICPC-2 / ICD-10 codes.
+	 *
+	 * @param string $area_slug Canonical body-area slug.
+	 * @return string Compact guidance text, or empty string if unavailable.
+	 */
+	public static function build_triage_guidance( string $area_slug ): string {
+		if ( '' === $area_slug ) {
+			return '';
+		}
+		$safe_slug   = sanitize_key( $area_slug );
+		$config_path = dirname( __DIR__ ) . '/triage/configs/' . $safe_slug . '.json';
+		$config      = self::read_safe_json( $config_path );
+		if ( empty( $config ) ) {
+			return '';
+		}
+
+		$questions = array();
+		$red_flags = array();
+		foreach ( (array) ( $config['steps'] ?? array() ) as $step ) {
+			if ( ! is_array( $step ) ) {
+				continue;
+			}
+			$sid = (string) ( $step['id'] ?? '' );
+			if ( 'red_flags' === $sid ) {
+				foreach ( (array) ( $step['options'] ?? array() ) as $opt ) {
+					if ( is_array( $opt ) && 'none' !== ( $opt['id'] ?? '' ) && ! empty( $opt['title'] ) ) {
+						$red_flags[] = sanitize_text_field( (string) $opt['title'] );
+					}
+				}
+			} elseif ( ! empty( $step['title'] ) && ! in_array( $sid, array( 'pain_level', 'age' ), true ) ) {
+				$questions[] = sanitize_text_field( (string) $step['title'] );
+			}
+		}
+
+		$diagnoses = array();
+		foreach ( (array) ( $config['diagnoses'] ?? array() ) as $dx_id => $dx ) {
+			if ( ! is_array( $dx ) || empty( $dx['title'] ) ) {
+				continue;
+			}
+			$diagnoses[] = sprintf(
+				'%s [%s | ICPC-2: %s | ICD-10: %s]',
+				sanitize_text_field( (string) $dx['title'] ),
+				sanitize_text_field( (string) ( $dx['severity'] ?? 'Lav' ) ),
+				sanitize_text_field( (string) ( $dx['icpc2'] ?? 'L99' ) ),
+				sanitize_text_field( (string) ( $dx['icd10'] ?? 'M79.9' ) )
+			);
+		}
+
+		$parts = array();
+		$label = sanitize_text_field( (string) ( $config['label'] ?? ucfirst( $safe_slug ) ) );
+		if ( ! empty( $questions ) ) {
+			$parts[] = 'Nøkkelspørsmål: ' . implode( ' / ', array_slice( $questions, 0, 5 ) );
+		}
+		if ( ! empty( $red_flags ) ) {
+			$parts[] = 'Røde flagg å utelukke: ' . implode( '; ', array_slice( $red_flags, 0, 4 ) );
+		}
+		if ( ! empty( $diagnoses ) ) {
+			$parts[] = 'Differensialdiagnoser (velg basert på brukerens svar, ikke gjett én fast): ' . implode( '; ', array_slice( $diagnoses, 0, 8 ) );
+		}
+
+		if ( empty( $parts ) ) {
+			return '';
+		}
+
+		return "\nKLINISK TRIAGE-VEILEDNING ({$label}):\n" . implode( "\n", $parts );
+	}
+
+	/**
+	 * Return the JSON response schema used to enforce valid card/choices output.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function get_response_schema(): array {
+		return array(
+			'type'       => 'object',
+			'properties' => array(
+				'message'     => array( 'type' => 'string' ),
+				'choices'     => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'string' ),
+				),
+				'multiselect' => array( 'type' => 'boolean' ),
+				'card'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'type' => array( 'type' => 'string' ),
+						'data' => array(
+							'type'       => 'object',
+							'properties' => array(
+								'tittel'           => array( 'type' => 'string' ),
+								'hovedtittel'      => array( 'type' => 'string' ),
+								'product_ids'      => array(
+									'type'  => 'array',
+									'items' => array( 'type' => 'integer' ),
+								),
+								'product_id'       => array( 'type' => 'integer' ),
+								'items'            => array(
+									'type'  => 'array',
+									'items' => array(
+										'type'       => 'object',
+										'properties' => array(
+											'id'        => array( 'type' => 'integer' ),
+											'tittel'    => array( 'type' => 'string' ),
+											'butikk'    => array( 'type' => 'string' ),
+											'pris'      => array( 'type' => 'string' ),
+											'forpris'   => array( 'type' => 'string' ),
+											'url'       => array( 'type' => 'string' ),
+											'bilde_url' => array( 'type' => 'string' ),
+											'rating'    => array( 'type' => 'string' ),
+											'adresse'   => array( 'type' => 'string' ),
+											'telefon'   => array( 'type' => 'string' ),
+										),
+									),
+								),
+								'ovelser'          => array(
+									'type'  => 'array',
+									'items' => array(
+										'type'       => 'object',
+										'properties' => array(
+											'library_id'  => array( 'type' => 'integer' ),
+											'navn'        => array( 'type' => 'string' ),
+											'beskrivelse' => array( 'type' => 'string' ),
+											'reps'        => array( 'type' => 'string' ),
+											'begrunnelse' => array( 'type' => 'string' ),
+										),
+									),
+								),
+								'kategori'         => array( 'type' => 'string' ),
+								'alvorlighetsgrad' => array( 'type' => 'string' ),
+								'forklaring'       => array( 'type' => 'string' ),
+								'differensial'     => array( 'type' => 'string' ),
+								'tiltak_na'        => array( 'type' => 'string' ),
+								'tiltak_videre'    => array( 'type' => 'string' ),
+								'notat_anamnese'   => array(
+									'type'  => 'array',
+									'items' => array(
+										'type'       => 'object',
+										'properties' => array(
+											'sporsmal' => array( 'type' => 'string' ),
+											'svar'     => array( 'type' => 'string' ),
+										),
+										'required'   => array( 'sporsmal', 'svar' ),
+									),
+								),
+								'notat_rode_flagg' => array( 'type' => 'string' ),
+								'notat_hypotese'   => array( 'type' => 'string' ),
+								'notat_icpc2'      => array( 'type' => 'string' ),
+								'notat_icd10'      => array( 'type' => 'string' ),
+							),
+						),
+					),
+					'required'   => array( 'type', 'data' ),
+				),
+			),
+			'required'   => array( 'message', 'choices', 'multiselect', 'card' ),
+		);
 	}
 
 	/**
 	 * Process an incoming chat message request.
 	 *
-	 * @param WP_REST_Request $request
+	 * @param WP_REST_Request $request REST request object.
 	 * @return WP_REST_Response
 	 */
 	public static function handle_chat_request( WP_REST_Request $request ): WP_REST_Response {
@@ -92,18 +378,40 @@ EOT;
 			);
 		}
 
-		$user_message = sanitize_text_field( (string) $params['message'] );
-		$raw_history  = ! empty( $params['history_b64'] ) ? json_decode( urldecode( base64_decode( (string) $params['history_b64'] ) ), true ) : array();
-		$history      = is_array( $raw_history ) ? array_slice( $raw_history, -10 ) : array();
-
-		// Fetch API credentials from core settings.
-		$api_key = trim( (string) get_option( 'gae_google_ai_key', '' ) );
-		$model   = trim( (string) get_option( 'gae_ai_model', 'gemini-3.8-flash' ) );
-
-		if ( empty( $api_key ) ) {
+		if ( ! self::check_rate_limit() ) {
 			return new WP_REST_Response(
 				array(
-					'message' => 'Google AI Studio API-nøkkel er ikke konfigurert i kontrollpanelet under Gear Engine > Settings. Legg inn nøkkelen for å aktivere chatten.',
+					'message' => 'Du sender meldinger litt for raskt akkurat nå. Vent et lite minutt før du prøver igjen.',
+					'choices' => array( 'Prøv igjen' ),
+					'card'    => array( 'type' => 'none', 'data' => array() ),
+				),
+				429
+			);
+		}
+
+		$user_message = sanitize_text_field( (string) $params['message'] );
+		if ( mb_strlen( $user_message, 'UTF-8' ) > 2000 ) {
+			$user_message = mb_substr( $user_message, 0, 2000, 'UTF-8' );
+		}
+
+		$history = self::parse_sanitized_history( (string) ( $params['history_b64'] ?? '' ) );
+
+		// Check active AI provider & API credentials.
+		$active_provider = Gear_Engine_AI_Client::get_active_provider();
+		$has_primary_key = '' !== Gear_Engine_AI_Client::get_api_key( $active_provider );
+		$other_provider  = ( Gear_Engine_AI_Client::PROVIDER_GEMINI === $active_provider )
+			? Gear_Engine_AI_Client::PROVIDER_CLAUDE
+			: Gear_Engine_AI_Client::PROVIDER_GEMINI;
+		$has_backup_key  = Gear_Engine_AI_Client::is_failover_enabled() && '' !== Gear_Engine_AI_Client::get_api_key( $other_provider );
+
+		if ( ! $has_primary_key && ! $has_backup_key ) {
+			$missing_msg = ( Gear_Engine_AI_Client::PROVIDER_CLAUDE === $active_provider )
+				? 'Anthropic Claude API-nøkkel er ikke konfigurert i kontrollpanelet under Gear Engine > Settings. Legg inn nøkkelen for å aktivere chatten.'
+				: 'Google AI Studio API-nøkkel er ikke konfigurert i kontrollpanelet under Gear Engine > Settings. Legg inn nøkkelen for å aktivere chatten.';
+
+			return new WP_REST_Response(
+				array(
+					'message' => $missing_msg,
 					'choices' => array( 'Prøv igjen' ),
 					'card'    => array( 'type' => 'none', 'data' => array() ),
 				),
@@ -111,304 +419,183 @@ EOT;
 			);
 		}
 
-		$api_url = sprintf(
-			'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s',
-			rawurlencode( $model ),
-			rawurlencode( $api_key )
-		);
-
 		$system_instruction = get_option( 'gae_physio_custom_prompt', '' );
 		if ( empty( $system_instruction ) ) {
 			$system_instruction = self::get_default_prompt();
 		}
 
-		$msg_lower = mb_strtolower( $user_message, 'UTF-8' );
+		// 1. Identify already shown product URLs and IDs from history to avoid repeats.
+		list( $shown_urls, $shown_ids ) = self::extract_shown_products( $history );
 
-		// 1. Identify shown product URLs from history to prevent repetitive recommendations.
-		$shown_urls = array();
-		foreach ( $history as $h_item ) {
-			if ( ( $h_item['role'] ?? '' ) === 'model' ) {
-				$txt = $h_item['parts'][0]['text'] ?? '';
-				if ( preg_match_all( '/"url"\s*:\s*"([^"]+)"/i', $txt, $m_urls ) ) {
-					foreach ( $m_urls[1] as $u ) {
-						if ( '#' !== $u && '' !== trim( $u ) ) {
-							$shown_urls[] = trim( $u );
-						}
-					}
-				}
+		// 2. Extract price constraints accurately.
+		list( $min_price, $max_price ) = self::extract_price_bounds( $user_message );
+
+		// 3. Build recent user intent window (current + last 3 user turns).
+		$recent_user_text = $user_message;
+		$user_turns       = 0;
+		for ( $i = count( $history ) - 1; $i >= 0 && $user_turns < 3; $i-- ) {
+			if ( ( $history[ $i ]['role'] ?? '' ) === 'user' && is_string( $history[ $i ]['parts'][0]['text'] ?? null ) ) {
+				$recent_user_text .= ' ' . $history[ $i ]['parts'][0]['text'];
+				++$user_turns;
 			}
 		}
-		$shown_urls = array_unique( $shown_urls );
+		$combined_intent = mb_strtolower( $recent_user_text, 'UTF-8' );
 
-		// 2. Extract price constraints.
-		$max_price = 0.0;
-		$min_price = 0.0;
-		if ( preg_match( '/(?:mellom|fra)\s*(\d{1,3}(?:[.,\s]\d{3})*|\d+)\s*k?\s*(?:og|til|-|–)\s*(\d{1,3}(?:[.,\s]\d{3})*|\d+)\s*k?/i', $msg_lower, $m_range ) ) {
-			$v1 = preg_replace( '/[^\dkK]/i', '', $m_range[1] );
-			$v2 = preg_replace( '/[^\dkK]/i', '', $m_range[2] );
-			$min_price = ( false !== stripos( $v1, 'k' ) ) ? (float) str_ireplace( 'k', '', $v1 ) * 1000 : (float) $v1;
-			$max_price = ( false !== stripos( $v2, 'k' ) ) ? (float) str_ireplace( 'k', '', $v2 ) * 1000 : (float) $v2;
-		} elseif ( preg_match( '/(?:under|maks|max|opptil|til)\s*(\d{1,3}(?:[.,\s]\d{3})*|\d+)\s*k?/i', $msg_lower, $m_price ) ) {
-			$val = preg_replace( '/[^\dkK]/i', '', $m_price[0] );
-			$max_price = ( false !== stripos( $val, 'k' ) ) ? (float) str_ireplace( 'k', '', $val ) * 1000 : (float) $val;
+		// 4. Detect clinical region & intent across all 7 supported regions.
+		$triage    = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::extract_triage( $history ) : array();
+		$area_slug = self::detect_body_area( $user_message );
+		if ( '' === $area_slug ) {
+			$area_slug = self::detect_body_area( $recent_user_text );
 		}
-
-		// 3. Scan local data directory for triage & exercise protocol matches.
-		$data_dir = dirname( __FILE__ ) . '/data/';
-		$local_json_files = is_dir( $data_dir ) ? glob( $data_dir . '*.json' ) : array();
-
-		$detected_part = '';
-		$detected_ovelser_file = '';
-		$detected_triage_file  = '';
-		$kroppsdeler           = array();
-
-		if ( ! empty( $local_json_files ) ) {
-			foreach ( $local_json_files as $file ) {
-				$filename = basename( $file, '.json' );
-				$parts    = explode( '_', $filename, 2 );
-				if ( ! empty( $parts[1] ) ) {
-					$triggers = explode( '-', strtolower( $parts[1] ) );
-					foreach ( $triggers as $t ) {
-						$t_trim = trim( $t );
-						if ( mb_strlen( $t_trim, 'UTF-8' ) > 2 ) {
-							$kroppsdeler[] = $t_trim;
-						}
-					}
-				}
-			}
-			$kroppsdeler = array_unique( $kroppsdeler );
-		}
-
-		// Combine historical context with current message.
-		$historical_context = array();
-		for ( $i = count( $history ) - 1; $i >= 0; $i-- ) {
-			if ( ( $history[ $i ]['role'] ?? '' ) === 'user' ) {
-				$h_text = mb_strtolower( $history[ $i ]['parts'][0]['text'] ?? '', 'UTF-8' );
-				foreach ( $kroppsdeler as $kd ) {
-					if ( false !== mb_strpos( $h_text, $kd ) && ! in_array( $kd, $historical_context, true ) ) {
-						$historical_context[] = $kd;
-					}
-				}
-			}
-			if ( count( $historical_context ) >= 3 ) {
-				break;
-			}
-		}
-
-		$combined_intent = implode( ' ', $historical_context ) . ' ' . $msg_lower;
-
-		// Match body part to JSON protocols.
-		if ( ! empty( $local_json_files ) ) {
-			foreach ( $local_json_files as $file ) {
-				$filename        = basename( $file, '.json' );
-				$is_ovelser_file = ( 0 === strpos( $filename, 'ovelser_' ) );
-				$is_triage_file  = ( 0 === strpos( $filename, 'triage_' ) );
-
-				if ( $is_ovelser_file || $is_triage_file ) {
-					$parts = explode( '_', $filename, 2 );
-					if ( ! empty( $parts[1] ) ) {
-						$triggers = explode( '-', strtolower( $parts[1] ) );
-						foreach ( $triggers as $t ) {
-							$t_trim = trim( $t );
-							if ( mb_strlen( $t_trim, 'UTF-8' ) > 2 && false !== mb_strpos( $combined_intent, $t_trim ) ) {
-								$detected_part = $t_trim;
-								if ( $is_ovelser_file && empty( $detected_ovelser_file ) ) {
-									$detected_ovelser_file = $file;
-								}
-								if ( $is_triage_file && empty( $detected_triage_file ) ) {
-									$detected_triage_file = $file;
-								}
-							}
-						}
-					}
-				}
-			}
+		if ( '' === $area_slug && ! empty( $triage['category'] ) ) {
+			$area_slug = self::detect_body_area( (string) $triage['category'] );
 		}
 
 		$kw_ovelser = array( 'øvels', 'program', 'trening', 'rehab', 'styrke', 'tøy', 'opptrening' );
-		$kw_triage  = array( 'vondt', 'smerte', 'skade', 'verk', 'sliter', 'diagnose', 'hva kan det være' );
+		$kw_triage  = array( 'vondt', 'smerte', 'skade', 'verk', 'sliter', 'diagnose', 'hva kan det være', 'stiv', 'hoven', 'låser' );
+		$kw_clinic  = array( 'fysioterapeut', 'klinikk', 'behandler', 'manuellterapeut', 'kiropraktor', 'i nærheten' );
 
-		$is_ovelser = false;
-		foreach ( $kw_ovelser as $kw ) {
-			if ( false !== mb_strpos( $combined_intent, $kw ) ) {
-				$is_ovelser = true;
-				break;
-			}
-		}
+		$is_ovelser = self::contains_any( $combined_intent, $kw_ovelser );
+		$is_triage  = self::contains_any( $combined_intent, $kw_triage );
+		$is_clinic  = self::contains_any( mb_strtolower( $user_message, 'UTF-8' ), $kw_clinic );
 
-		$is_triage = false;
-		foreach ( $kw_triage as $kw ) {
-			if ( false !== mb_strpos( $combined_intent, $kw ) ) {
-				$is_triage = true;
-				break;
-			}
-		}
-
-		$injected_context    = '';
+		$injected_sections   = array();
 		$exercise_candidates = array();
+		$product_candidates  = array();
+		$selection           = array( 'mode' => 'none', 'candidates' => array() );
+		$general_enabled     = ! get_option( 'gear_engine_disable_general_exercises', false );
 
-		$selection = array( 'mode' => 'none', 'candidates' => array() );
 		if ( class_exists( 'Gear_Engine_Exercise_Selection' ) && class_exists( 'Gear_Engine_Exercise_Service' ) ) {
-			$triage    = Gear_Engine_Exercise_Selection::extract_triage( $history );
-			$area_slug = Gear_Engine_Exercise_Selection::area_slug_for( $detected_part );
-			if ( '' === $area_slug ) {
-				$area_slug = Gear_Engine_Exercise_Selection::area_slug_for( (string) ( $triage['category'] ?? '' ) );
-			}
-
-			$recent_user_text = $user_message;
-			$user_turns       = 0;
-			for ( $i = count( $history ) - 1; $i >= 0 && $user_turns < 3; $i-- ) {
-				if ( ( $history[ $i ]['role'] ?? '' ) === 'user' && is_string( $history[ $i ]['parts'][0]['text'] ?? null ) ) {
-					$recent_user_text .= ' ' . $history[ $i ]['parts'][0]['text'];
-					++$user_turns;
-				}
-			}
-
-			$selection           = Gear_Engine_Exercise_Selection::select( $triage, $area_slug, $recent_user_text, ! get_option( 'gear_engine_disable_general_exercises', false ), $is_ovelser );
+			$selection           = Gear_Engine_Exercise_Selection::select( $triage, $area_slug, $recent_user_text, $general_enabled, $is_ovelser );
 			$exercise_candidates = $selection['candidates'];
-			$injected_context   .= Gear_Engine_Exercise_Selection::build_context( $selection );
-		}
-
-		// The legacy JSON fallback is never used when red flags block exercises.
-		if ( $is_ovelser && 'blocked' !== $selection['mode'] && empty( $exercise_candidates ) && ! empty( $detected_ovelser_file ) ) {
-			$t_result = self::read_safe_json( $detected_ovelser_file );
-			if ( ! empty( $t_result ) ) {
-				$injected_context .= "\nSYSTEM-DATA (ØVELSER FUNNET for {$detected_part}):\n" . wp_json_encode( $t_result );
-			}
-		} elseif ( $is_triage && ! empty( $detected_triage_file ) ) {
-			$t_result = self::read_safe_json( $detected_triage_file );
-			if ( ! empty( $t_result ) ) {
-				$injected_context .= "\nSYSTEM-DATA (TRIAGE MAL FUNNET for {$detected_part}):\n" . wp_json_encode( $t_result );
+			$ex_context          = Gear_Engine_Exercise_Selection::build_context( $selection );
+			if ( '' !== $ex_context ) {
+				$injected_sections[] = $ex_context;
 			}
 		}
 
-		// Body-part to equipment associations (PSSST contextual cross-sell).
-		$assosiasjoner = array(
-			'fot,foten,føtter,plantar,hælspore,hæl,plantarfasciitt' => array( 'sko', 'såle', 'massasjeball', 'rulle' ),
-			'tennisalbue,golfalbue,musearm,albue,albuen'            => array( 'støttebind', 'albuestøtte', 'kinesiotape', 'massasje' ),
-			'korsrygg,lumbago,isjias,rygg,ryggen,hekseskudd,prolaps' => array( 'matte', 'foam roller', 'rulle', 'massasjepistol' ),
-			'løperkne,hoppekne,knesmerte,kne,kneet,knær'            => array( 'knestøtte', 'balansepute', 'strikk', 'massasjerulle' ),
-			'nakke,nakken,stiv nakke,nakkeprolaps,kink'             => array( 'massasjepistol', 'matte', 'strikk' ),
-			'skulder,skulderen,skuldre,impingement,frossen skulder'  => array( 'strikk', 'manualer', 'kettlebell' ),
-			'hofte,hoften,hofter,bekken,bekkenløsning'              => array( 'matte', 'strikk', 'foam roller', 'balansepute' ),
-			'overtråkk,ankel,ankelen,ankler,vrikket'                => array( 'balansebrett', 'balansepute', 'støttebind', 'ankelstøtte' ),
-		);
+		if ( $is_ovelser && 'none' === $selection['mode'] && ! $general_enabled ) {
+			$injected_sections[] = "\nØVELSER_KUN_PROTOKOLL: Generelle øvelsesforslag er deaktivert og ingen godkjent protokoll matcher. Ikke lag et 'exorlive'-kort og ikke finn på øvelser; forklar kort og anbefal vurdering av fysioterapeut.";
+		}
 
-		$associated_terms = array();
-		foreach ( $assosiasjoner as $keys => $terms ) {
-			foreach ( explode( ',', $keys ) as $trigger ) {
-				if ( false !== mb_strpos( $combined_intent, trim( $trigger ) ) ) {
-					$associated_terms = array_merge( $associated_terms, $terms );
-					break;
+		// Legacy JSON exercise fallback only if CPT returned nothing and general exercises are allowed.
+		if ( $is_ovelser && 'blocked' !== $selection['mode'] && $general_enabled && empty( $exercise_candidates ) && '' !== $area_slug ) {
+			$legacy_ex_file = __DIR__ . '/data/ovelser_' . $area_slug . '.json';
+			$t_result       = self::read_safe_json( $legacy_ex_file );
+			if ( ! empty( $t_result ) ) {
+				$injected_sections[] = "\nSYSTEM-DATA (ØVELSER FUNNET for {$area_slug}):\n" . wp_json_encode( $t_result );
+			}
+		} elseif ( ( $is_triage || ( '' !== $area_slug && ! $is_clinic && ! $is_ovelser ) ) && '' !== $area_slug ) {
+			$triage_guidance = self::build_triage_guidance( $area_slug );
+			if ( '' !== $triage_guidance ) {
+				$injected_sections[] = $triage_guidance;
+			}
+		}
+
+		// 5. Contextual cross-sell (PSSST!) only when body area is known and user isn't purely looking for a clinic.
+		if ( '' !== $area_slug && ! $is_clinic ) {
+			$assosiasjoner = array(
+				'fot-ankel' => array( 'balansebrett', 'balansepute', 'støttebind', 'ankelstøtte', 'såle', 'massasjeball' ),
+				'albue'     => array( 'støttebind', 'albuestøtte', 'kinesiotape', 'strikk' ),
+				'rygg'      => array( 'matte', 'foam roller', 'rulle', 'massasjepistol' ),
+				'kne'       => array( 'knestøtte', 'balansepute', 'strikk', 'massasjerulle' ),
+				'nakke'     => array( 'massasjepistol', 'matte', 'strikk' ),
+				'skulder'   => array( 'strikk', 'manualer', 'kettlebell' ),
+				'hofte'     => array( 'matte', 'strikk', 'foam roller', 'balansepute' ),
+			);
+
+			$associated_terms = $assosiasjoner[ $area_slug ] ?? array();
+			if ( ! empty( $associated_terms ) ) {
+				$assoc_products = Gear_Engine_Product_Service::search_products(
+					array(
+						'keywords'     => $associated_terms,
+						'min_price'    => $min_price,
+						'max_price'    => $max_price,
+						'limit'        => 4,
+						'exclude_urls' => $shown_urls,
+					)
+				);
+				$assoc_products = self::filter_out_shown_ids( $assoc_products, $shown_ids );
+				if ( ! empty( $assoc_products ) ) {
+					$product_candidates  = self::index_product_candidates( $product_candidates, $assoc_products );
+					$injected_sections[] = "\nPSSST! SYSTEMET HAR FUNNET RELEVANTE HJELPEMIDLER (bruk product_ids ved anbefaling):\n" . wp_json_encode( self::compact_products_for_llm( $assoc_products ) );
 				}
 			}
 		}
 
-		if ( ! empty( $associated_terms ) ) {
-			$assoc_products = Gear_Engine_Product_Service::search_products(
-				array(
-					'keywords'     => $associated_terms,
-					'min_price'    => $min_price,
-					'max_price'    => $max_price,
-					'limit'        => 4,
-					'exclude_urls' => $shown_urls,
-				)
-			);
-			if ( ! empty( $assoc_products ) ) {
-				$injected_context .= "\nPSSST! SYSTEMET HAR UOPPFORDRET FUNNET RELEVANTE HJELPEMIDLER:\n" . wp_json_encode( $assoc_products );
+		// 6. Broad product pre-retrieval ONLY when the message carries shopping/equipment intent.
+		if ( ! $is_clinic && self::has_product_intent( $combined_intent, $min_price, $max_price ) ) {
+			$clean_sokeord = self::extract_search_keywords( $combined_intent );
+			if ( ! empty( $clean_sokeord ) ) {
+				$broad_products = Gear_Engine_Product_Service::search_products(
+					array(
+						'keywords'     => array_slice( $clean_sokeord, 0, 6 ),
+						'min_price'    => $min_price,
+						'max_price'    => $max_price,
+						'limit'        => 6,
+						'exclude_urls' => $shown_urls,
+					)
+				);
+				$broad_products = self::filter_out_shown_ids( $broad_products, $shown_ids );
+				if ( ! empty( $broad_products ) ) {
+					$product_candidates  = self::index_product_candidates( $product_candidates, $broad_products );
+					$injected_sections[] = "\nTILGJENGELIG I VÅRT PRODUKTSORTIMENT (returner product_ids i grid-kort):\n" . wp_json_encode( self::compact_products_for_llm( $broad_products ) );
+				}
 			}
 		}
 
-		// Broad search terms for equipment query.
-		$noise = array(
-			'kjøpe', 'finne', 'beste', 'billig', 'billigste', 'har', 'dere', 'noen', 'gode', 'anbefal', 'pris', 'for',
-			'trenger', 'ønsker', 'til', 'hva', 'med', 'vis', 'meg', 'andre', 'kan', 'du', 'jeg', 'vi', 'han', 'hun',
-			'den', 'det', 'de', 'din', 'min', 'vår', 'hvilken', 'hvilke', 'hvem', 'hvor', 'hvordan', 'hvorfor', 'når',
-			'velge', 'velg', 'mellom', 'disse', 'dette', 'denne', 'er', 'var', 'blir', 'ble', 'ha', 'hadde', 'få', 'fikk',
-			'ta', 'gjøre', 'skal', 'vil', 'bør', 'må', 'bra', 'finnes', 'som', 'om', 'at', 'da', 'hvis', 'eller', 'men',
-			'og', 'også', 'bare', 'kanskje', 'veldig', 'litt', 'mer', 'mest', 'mindre', 'minst', 'av', 'på', 'i', 'en',
-			'et', 'ikke', 'ja', 'nei', 'flere', 'produkter', 'produkt', 'utstyr', 'utstyret', 'ting',
+		$injected_context               = self::assemble_context_sections( $injected_sections, 9000 );
+		$exercise_selection_instruction = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::build_instruction( $selection ) : '';
+		$final_user_prompt              = "BRUKER SIER:\n\"{$user_message}\"\n{$exercise_selection_instruction}" . ( '' !== $injected_context ? "\n--- USYNLIG SYSTEM KONTEKST ---\n{$injected_context}" : '' );
+
+		// Use compact messages list (preserving original history role/text).
+		$messages   = $history;
+		$messages[] = array(
+			'role'  => 'user',
+			'parts' => array( array( 'text' => $final_user_prompt ) ),
 		);
 
-		$clean_msg = str_replace( array( '/', '-', '&', '+', '.', ',', '?', '!' ), ' ', $combined_intent );
-		$sokeord_raw = explode( ' ', $clean_msg );
-		$clean_sokeord = array();
-		foreach ( $sokeord_raw as $ord ) {
-			$ord = trim( $ord );
-			if ( mb_strlen( $ord, 'UTF-8' ) > 2 && ! in_array( $ord, $noise, true ) ) {
-				$clean_sokeord[] = $ord;
-			}
-		}
-
-		if ( ! empty( $clean_sokeord ) ) {
-			$broad_products = Gear_Engine_Product_Service::search_products(
-				array(
-					'keywords'     => array_slice( $clean_sokeord, 0, 6 ),
-					'min_price'    => $min_price,
-					'max_price'    => $max_price,
-					'limit'        => 6,
-					'exclude_urls' => $shown_urls,
-				)
-			);
-			if ( ! empty( $broad_products ) ) {
-				$injected_context .= "\nTILGJENGELIG I VÅRT PRODUKTSORTIMENT:\n" . wp_json_encode( $broad_products );
-			}
-		}
-
-		if ( mb_strlen( $injected_context, 'UTF-8' ) > 8000 ) {
-			$injected_context = mb_substr( $injected_context, 0, 8000, 'UTF-8' ) . "\n[KONTEKST AVKORTET]";
-		}
-
-		// Tool declarations.
 		$tools = array(
 			array(
-				'function_declarations' => array(
-					array(
-						'name'        => 'search_products',
-						'description' => 'Søker i produktdatabasen etter utstyr. Bruk KUN hvis de forhåndsinnlastede produktene ikke passer kundens spesifikke forespørsel.',
-						'parameters'  => array(
-							'type'       => 'OBJECT',
-							'properties' => array(
-								'query'     => array( 'type' => 'STRING', 'description' => 'Søkeord, f.eks "sammenleggbar tredemølle"' ),
-								'max_price' => array( 'type' => 'NUMBER', 'description' => 'Makspris kunden har nevnt' ),
-								'min_price' => array( 'type' => 'NUMBER', 'description' => 'Minstepris kunden har nevnt' ),
-							),
-							'required'   => array( 'query' ),
-						),
+				'name'        => 'search_products',
+				'description' => 'Søker i produktdatabasen etter treningsutstyr. Bruk KUN hvis de forhåndsinnlastede produktene i konteksten mangler det kunden spesifikt ber om.',
+				'parameters'  => array(
+					'type'       => 'object',
+					'properties' => array(
+						'query'     => array( 'type' => 'string', 'description' => 'Søkeord, f.eks "sammenleggbar tredemølle"' ),
+						'max_price' => array( 'type' => 'number', 'description' => 'Makspris kunden har nevnt i NOK' ),
+						'min_price' => array( 'type' => 'number', 'description' => 'Minstepris kunden har nevnt i NOK' ),
 					),
-					array(
-						'name'        => 'find_physiotherapist',
-						'description' => 'Søker etter fysioterapeuter eller klinikker via Google Places. DU MÅ BRUKE DETTE VERKTØYET når brukeren ber om å finne en behandler.',
-						'parameters'  => array(
-							'type'       => 'OBJECT',
-							'properties' => array(
-								'location' => array( 'type' => 'STRING', 'description' => 'Stedet det skal søkes i, f.eks "Oslo", "Bergen", "Tønsberg"' ),
-							),
-							'required'   => array( 'location' ),
-						),
+					'required'   => array( 'query' ),
+				),
+			),
+			array(
+				'name'        => 'find_physiotherapist',
+				'description' => 'Søker etter fysioterapeuter eller klinikker via Google Places. DU MÅ BRUKE DETTE VERKTØYET når brukeren ber om å finne en behandler og har oppgitt sted.',
+				'parameters'  => array(
+					'type'       => 'object',
+					'properties' => array(
+						'location' => array( 'type' => 'string', 'description' => 'Stedet det skal søkes i, f.eks "Oslo", "Bergen", "Tønsberg"' ),
 					),
+					'required'   => array( 'location' ),
 				),
 			),
 		);
 
-		$exercise_selection_instruction = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::build_instruction( $selection ) : '';
-		$final_user_prompt = "BRUKER SIER:\n\"{$user_message}\"\n{$exercise_selection_instruction}" . ( ! empty( $injected_context ) ? "\n--- USYNLIG SYSTEM KONTEKST ---\n{$injected_context}" : '' );
-		$contents   = $history;
-		$contents[] = array( 'role' => 'user', 'parts' => array( array( 'text' => $final_user_prompt ) ) );
-
-		$body = array(
-			'systemInstruction' => array( 'parts' => array( array( 'text' => $system_instruction ) ) ),
-			'contents'          => $contents,
-			'tools'             => $tools,
-			'generationConfig'  => array(
-				'temperature' => 0.1,
-			),
+		$ai_res = Gear_Engine_AI_Client::generate(
+			array(
+				'system'         => $system_instruction,
+				'messages'       => $messages,
+				'tools'          => $tools,
+				'temperature'    => 0.1,
+				'max_tokens'     => 1200,
+				'thinking_level' => Gear_Engine_AI_Client::get_gemini_thinking_level(),
+				'expect_json'    => true,
+				'timeout'        => 35,
+			)
 		);
 
-		// First Gemini API call.
-		$response = self::call_remote_api( $api_url, $body );
-
-		if ( isset( $response['error'] ) ) {
+		if ( empty( $ai_res['ok'] ) ) {
 			return new WP_REST_Response(
 				array(
 					'message' => 'Beklager, jeg fikk et midlertidig teknisk problem ved tilkobling til AI-tjenesten. Vennligst prøv igjen.',
@@ -419,96 +606,142 @@ EOT;
 			);
 		}
 
-		$candidate = $response['candidates'][0] ?? null;
-		if ( ! $candidate ) {
-			return new WP_REST_Response(
-				array(
-					'message' => 'Beklager, jeg fikk ikke generert et svar. Prøv å omformulere spørsmålet ditt.',
-					'choices' => array( 'Prøv igjen' ),
-					'card'    => array( 'type' => 'none', 'data' => array() ),
-				),
-				200
-			);
-		}
+		// Handle Tool Calls (supports parallel calls and Google Places short-circuit).
+		if ( ! empty( $ai_res['tool_calls'] ) && is_array( $ai_res['tool_calls'] ) ) {
+			foreach ( $ai_res['tool_calls'] as $call ) {
+				if ( 'find_physiotherapist' === (string) ( $call['name'] ?? '' ) ) {
+					$fn_args    = is_array( $call['args'] ?? null ) ? $call['args'] : array();
+					$places_key = trim( (string) get_option( 'gae_google_places_key', '' ) );
+					if ( '' === $places_key ) {
+						return new WP_REST_Response(
+							array(
+								'message'     => 'Klinikksøk er ikke aktivert ennå fordi Google Places API-nøkkel mangler i Gear Engine > Settings.',
+								'multiselect' => false,
+								'card'        => array( 'type' => 'none', 'data' => array() ),
+								'choices'     => array( 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
+							),
+							200
+						);
+					}
 
-		// Handle Tool Call.
-		if ( isset( $candidate['content']['parts'][0]['functionCall'] ) ) {
-			$call    = $candidate['content']['parts'][0]['functionCall'];
-			$fn_name = $call['name'] ?? '';
-			$fn_args = $call['args'] ?? array();
+					$loc     = ! empty( $fn_args['location'] ) ? sanitize_text_field( (string) $fn_args['location'] ) : 'området';
+					$clinics = self::search_google_places( $loc );
 
-			// 1. Google Places Tool Call.
-			if ( 'find_physiotherapist' === $fn_name ) {
-				$loc     = ! empty( $fn_args['location'] ) ? (string) $fn_args['location'] : 'området';
-				$clinics = self::search_google_places( $loc );
+					if ( empty( $clinics ) ) {
+						return new WP_REST_Response(
+							array(
+								'message'     => 'Jeg fant dessverre ingen fysioterapeuter i ' . ucfirst( $loc ) . ' akkurat nå. Sjekk gjerne om stedsnavnet er stavet riktig, eller prøv en større by i nærheten.',
+								'multiselect' => false,
+								'card'        => array( 'type' => 'none', 'data' => array() ),
+								'choices'     => array( 'Prøv et annet sted', 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
+							),
+							200
+						);
+					}
 
-				if ( empty( $clinics ) ) {
+					$followup_choices = '' !== $area_slug
+						? array( 'Lag øvelser for ' . $area_slug, 'Hva kan dette være?', 'Finn nyttige hjelpemidler' )
+						: array( 'Lag treningsprogram', 'Finn riktig treningsutstyr', 'Start ny vurdering' );
+
 					return new WP_REST_Response(
 						array(
-							'message' => 'Jeg fant dessverre ingen fysioterapeuter i ' . ucfirst( $loc ) . ' akkurat nå. Sjekk gjerne om stedsnavnet er stavet riktig, eller prøv en større by i nærheten.',
-							'card'    => array( 'type' => 'none', 'data' => array() ),
-							'choices' => array( 'Prøv et annet sted', 'Jeg har vondt et sted' ),
+							'message'     => 'Det er veldig lurt å få en lokal fagperson til å undersøke plagene dine. Jeg har søkt opp noen av de best vurderte klinikkene i **' . ucfirst( $loc ) . "** for deg her:\n\nDu kan kontakte dem direkte eller se veibeskrivelse via knappene.",
+							'multiselect' => false,
+							'card'        => array(
+								'type' => 'liste',
+								'data' => array(
+									'tittel' => 'Klinikker i ' . ucfirst( $loc ),
+									'items'  => $clinics,
+								),
+							),
+							'choices'     => $followup_choices,
 						),
 						200
 					);
 				}
-
-				return new WP_REST_Response(
-					array(
-						'message' => 'Det er veldig lurt å få en lokal fagperson til å undersøke plagene dine. Jeg har søkt opp noen av de best vurderte klinikkene i **' . ucfirst( $loc ) . "** for deg her:\n\nDu kan kontakte dem direkte eller se veibeskrivelse via knappene.",
-						'card'    => array(
-							'type' => 'liste',
-							'data' => array(
-								'tittel' => 'Klinikker i ' . ucfirst( $loc ),
-								'items'  => $clinics,
-							),
-						),
-						'choices' => array( 'Jeg har vondt et sted', 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
-					),
-					200
-				);
 			}
 
-			// 2. Product Search Tool Call.
-			if ( 'search_products' === $fn_name ) {
-				$q     = ! empty( $fn_args['query'] ) ? (string) $fn_args['query'] : implode( ' ', $clean_sokeord );
-				$s_max = ! empty( $fn_args['max_price'] ) ? (float) $fn_args['max_price'] : $max_price;
-				$s_min = ! empty( $fn_args['min_price'] ) ? (float) $fn_args['min_price'] : $min_price;
+			// Handle one or more product search / tool calls and preserve every tool_use_id / thoughtSignature.
+			$clean_sokeord = self::extract_search_keywords( $combined_intent );
+			$tool_results  = array();
+			foreach ( $ai_res['tool_calls'] as $call ) {
+				$fn_name = (string) ( $call['name'] ?? '' );
+				$fn_args = is_array( $call['args'] ?? null ) ? $call['args'] : array();
+				$call_id = (string) ( $call['id'] ?? '' );
 
-				$tool_products = Gear_Engine_Product_Service::search_products(
+				if ( 'search_products' === $fn_name ) {
+					$q     = ! empty( $fn_args['query'] ) ? (string) $fn_args['query'] : implode( ' ', $clean_sokeord );
+					$s_max = ! empty( $fn_args['max_price'] ) ? (float) $fn_args['max_price'] : $max_price;
+					$s_min = ! empty( $fn_args['min_price'] ) ? (float) $fn_args['min_price'] : $min_price;
+
+					$tool_products = Gear_Engine_Product_Service::search_products(
+						array(
+							'keywords'     => explode( ' ', mb_strtolower( $q, 'UTF-8' ) ),
+							'min_price'    => $s_min,
+							'max_price'    => $s_max,
+							'limit'        => 6,
+							'exclude_urls' => $shown_urls,
+						)
+					);
+					$tool_products      = self::filter_out_shown_ids( $tool_products, $shown_ids );
+					$product_candidates = self::index_product_candidates( $product_candidates, $tool_products );
+
+					$compact_result = empty( $tool_products )
+						? 'Ingen produkter funnet i databasen som matcher søket.'
+						: self::compact_products_for_llm( $tool_products );
+
+					$tool_results[] = array(
+						'id'     => $call_id,
+						'name'   => $fn_name,
+						'result' => $compact_result,
+					);
+				} else {
+					$tool_results[] = array(
+						'id'     => $call_id,
+						'name'   => $fn_name,
+						'result' => 'Ukjent verktøy.',
+					);
+				}
+			}
+
+			if ( ! empty( $tool_results ) ) {
+				$ai_res = Gear_Engine_AI_Client::generate(
 					array(
-						'keywords'     => explode( ' ', mb_strtolower( $q, 'UTF-8' ) ),
-						'min_price'    => $s_min,
-						'max_price'    => $s_max,
-						'limit'        => 6,
-						'exclude_urls' => $shown_urls,
+						'provider'              => $ai_res['provider'],
+						'model'                 => $ai_res['model'],
+						'allow_failover'        => false,
+						'system'                => $system_instruction,
+						'messages'              => $messages,
+						'tool_exchange'         => array(
+							'raw_turn'     => $ai_res['raw_turn'],
+							'tool_results' => $tool_results,
+						),
+						'tools'                 => $tools,
+						'disable_further_tools' => true,
+						'temperature'           => 0.1,
+						'max_tokens'            => 1200,
+						'thinking_level'        => 'LOW',
+						'expect_json'           => true,
+						'response_schema'       => self::get_response_schema(),
+						'timeout'               => 35,
 					)
 				);
 
-				$contents[] = $candidate['content'];
-				$contents[] = array(
-					'role'  => 'function',
-					'parts' => array(
+				if ( empty( $ai_res['ok'] ) ) {
+					return new WP_REST_Response(
 						array(
-							'functionResponse' => array(
-								'name'     => $fn_name,
-								'response' => array( 'result' => empty( $tool_products ) ? 'Ingen produkter funnet.' : $tool_products ),
-							),
+							'message' => 'Beklager, jeg fikk et midlertidig problem da jeg hentet produktdetaljene. Vennligst prøv igjen.',
+							'choices' => array( 'Prøv igjen' ),
+							'card'    => array( 'type' => 'none', 'data' => array() ),
 						),
-					),
-				);
-
-				$body['contents'] = $contents;
-				unset( $body['tools'] );
-				$body['generationConfig']['responseMimeType'] = 'application/json';
-
-				$response = self::call_remote_api( $api_url, $body );
-				$candidate = $response['candidates'][0] ?? null;
+						200
+					);
+				}
 			}
 		}
 
 		// Ensure candidate response is valid JSON.
-		$json_text = trim( (string) ( $candidate['content']['parts'][0]['text'] ?? '' ) );
+		$json_text = trim( (string) ( $ai_res['text'] ?? '' ) );
 		$bot_data  = self::repair_and_decode_json( $json_text );
 
 		if ( ! $bot_data ) {
@@ -522,9 +755,9 @@ EOT;
 			);
 		}
 
-		// Normalize cards and choices.
+		// Normalize cards, hydrate product_ids & library_id exercises, and enforce safety gate.
 		$rationales = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::extract_rationales( $bot_data ) : array();
-		$bot_data   = self::normalize_bot_response( $bot_data, $exercise_candidates );
+		$bot_data   = self::normalize_bot_response( $bot_data, $exercise_candidates, $product_candidates, $rationales );
 		if ( class_exists( 'Gear_Engine_Exercise_Selection' ) ) {
 			$bot_data = Gear_Engine_Exercise_Selection::finalize_response( $bot_data, $selection, $rationales );
 		}
@@ -533,19 +766,30 @@ EOT;
 	}
 
 	/**
-	 * Search Google Places API for physiotherapists in a given location.
+	 * Search Google Places API for physiotherapists in a given location,
+	 * with 24-hour transient caching and parallel photo media lookups.
 	 *
-	 * @param string $location
-	 * @return array
+	 * @param string $location Location query string.
+	 * @return array<int, array<string, mixed>>
 	 */
 	public static function search_google_places( string $location ): array {
 		$api_key = trim( (string) get_option( 'gae_google_places_key', '' ) );
-		if ( empty( $api_key ) ) {
+		if ( '' === $api_key ) {
 			return array();
 		}
 
-		$url = 'https://places.googleapis.com/v1/places:searchText';
+		$norm_loc  = mb_strtolower( trim( preg_replace( '/\s+/', ' ', $location ) ), 'UTF-8' );
+		$cache_key = 'gear_engine_places_' . md5( $norm_loc );
+		$can_cache = defined( 'WPINC' ) && function_exists( 'get_transient' );
 
+		if ( $can_cache ) {
+			$cached = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
+		}
+
+		$url  = 'https://places.googleapis.com/v1/places:searchText';
 		$body = array(
 			'textQuery'      => 'fysioterapeut i ' . $location,
 			'languageCode'   => 'no',
@@ -562,7 +806,7 @@ EOT;
 					'Referer'          => home_url( '/' ),
 				),
 				'body'    => wp_json_encode( $body ),
-				'timeout' => 15,
+				'timeout' => 10,
 			)
 		);
 
@@ -570,41 +814,30 @@ EOT;
 			return array();
 		}
 
-		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		$data    = json_decode( wp_remote_retrieve_body( $response ), true );
 		$results = array();
 
 		if ( ! empty( $data['places'] ) && is_array( $data['places'] ) ) {
 			$places = $data['places'];
 
-			// Sort by rating desc, then reviews count desc.
-			usort( $places, function( $a, $b ) {
-				$rA = isset( $a['rating'] ) ? (float) $a['rating'] : 0.0;
-				$rB = isset( $b['rating'] ) ? (float) $b['rating'] : 0.0;
-				if ( abs( $rA - $rB ) < 0.001 ) {
-					$revA = isset( $a['userRatingCount'] ) ? (int) $a['userRatingCount'] : 0;
-					$revB = isset( $b['userRatingCount'] ) ? (int) $b['userRatingCount'] : 0;
-					return $revB - $revA;
+			usort(
+				$places,
+				static function ( $a, $b ): int {
+					$rA = isset( $a['rating'] ) ? (float) $a['rating'] : 0.0;
+					$rB = isset( $b['rating'] ) ? (float) $b['rating'] : 0.0;
+					if ( abs( $rA - $rB ) < 0.001 ) {
+						$revA = isset( $a['userRatingCount'] ) ? (int) $a['userRatingCount'] : 0;
+						$revB = isset( $b['userRatingCount'] ) ? (int) $b['userRatingCount'] : 0;
+						return $revB - $revA;
+					}
+					return ( $rB > $rA ) ? 1 : -1;
 				}
-				return ( $rB > $rA ) ? 1 : -1;
-			} );
+			);
 
 			$top_places = array_slice( $places, 0, 4 );
+			$photo_urls = self::fetch_place_photos_parallel( $top_places, $api_key );
 
-			foreach ( $top_places as $place ) {
-				$photo_url = '';
-				if ( ! empty( $place['photos'][0]['name'] ) ) {
-					$photo_name = $place['photos'][0]['name'];
-					$media_url  = "https://places.googleapis.com/v1/{$photo_name}/media?maxHeightPx=400&maxWidthPx=400&skipHttpRedirect=true&key={$api_key}";
-					$media_res  = wp_remote_get( $media_url, array( 'timeout' => 5 ) );
-
-					if ( ! is_wp_error( $media_res ) ) {
-						$media_data = json_decode( wp_remote_retrieve_body( $media_res ), true );
-						if ( ! empty( $media_data['photoUri'] ) ) {
-							$photo_url = $media_data['photoUri'];
-						}
-					}
-				}
-
+			foreach ( $top_places as $idx => $place ) {
 				$rating  = isset( $place['rating'] ) ? (string) $place['rating'] : 'Ny';
 				$phone   = isset( $place['nationalPhoneNumber'] ) ? preg_replace( '/[^0-9+ ]/', '', (string) $place['nationalPhoneNumber'] ) : '';
 				$address = isset( $place['formattedAddress'] ) ? str_replace( ', Norge', '', (string) $place['formattedAddress'] ) : 'Adresse ikke oppgitt';
@@ -616,43 +849,80 @@ EOT;
 					'adresse'   => $address,
 					'telefon'   => $phone,
 					'url'       => $target,
-					'bilde_url' => $photo_url,
+					'bilde_url' => $photo_urls[ $idx ] ?? '',
 				);
 			}
+		}
+
+		if ( $can_cache && ! empty( $results ) && function_exists( 'set_transient' ) ) {
+			set_transient( $cache_key, $results, DAY_IN_SECONDS );
 		}
 
 		return $results;
 	}
 
 	/**
-	 * Perform remote API post with timeout shield.
+	 * Fetch up to 4 clinic photo URIs concurrently when WpOrg\Requests is available.
 	 *
-	 * @param string $url
-	 * @param array  $payload
-	 * @return array
+	 * @param array<int, array<string, mixed>> $places  Top places slice.
+	 * @param string                           $api_key Google Places API key.
+	 * @return array<int, string> Map of place index to photoUri.
 	 */
-	private static function call_remote_api( string $url, array $payload ): array {
-		$response = wp_remote_post(
-			$url,
-			array(
-				'headers' => array( 'Content-Type' => 'application/json' ),
-				'body'    => wp_json_encode( $payload ),
-				'timeout' => 45,
-			)
-		);
-
-		if ( is_wp_error( $response ) ) {
-			return array( 'error' => array( 'message' => $response->get_error_message() ) );
+	private static function fetch_place_photos_parallel( array $places, string $api_key ): array {
+		$media_requests = array();
+		foreach ( $places as $idx => $place ) {
+			if ( ! empty( $place['photos'][0]['name'] ) ) {
+				$photo_name             = (string) $place['photos'][0]['name'];
+				$media_requests[ $idx ] = array(
+					'url'  => "https://places.googleapis.com/v1/{$photo_name}/media?maxHeightPx=400&maxWidthPx=400&skipHttpRedirect=true&key=" . rawurlencode( $api_key ),
+					'type' => 'GET',
+				);
+			}
 		}
 
-		return (array) json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( empty( $media_requests ) ) {
+			return array();
+		}
+
+		$photo_urls = array();
+		if ( class_exists( '\\WpOrg\\Requests\\Requests' ) ) {
+			try {
+				$responses = \WpOrg\Requests\Requests::request_multiple(
+					$media_requests,
+					array( 'timeout' => 3 )
+				);
+				foreach ( $responses as $idx => $res ) {
+					if ( is_object( $res ) && ! empty( $res->success ) && ! empty( $res->body ) ) {
+						$media_data = json_decode( (string) $res->body, true );
+						if ( ! empty( $media_data['photoUri'] ) ) {
+							$photo_urls[ $idx ] = (string) $media_data['photoUri'];
+						}
+					}
+				}
+				return $photo_urls;
+			} catch ( \Throwable $e ) {
+				// Fall through to sequential fallback on transport errors.
+			}
+		}
+
+		foreach ( $media_requests as $idx => $req ) {
+			$media_res = wp_remote_get( $req['url'], array( 'timeout' => 3 ) );
+			if ( ! is_wp_error( $media_res ) ) {
+				$media_data = json_decode( wp_remote_retrieve_body( $media_res ), true );
+				if ( ! empty( $media_data['photoUri'] ) ) {
+					$photo_urls[ $idx ] = (string) $media_data['photoUri'];
+				}
+			}
+		}
+
+		return $photo_urls;
 	}
 
 	/**
 	 * Safely read and decode a local JSON file.
 	 *
-	 * @param string $path
-	 * @return array
+	 * @param string $path File path.
+	 * @return array<string, mixed>
 	 */
 	public static function read_safe_json( string $path ): array {
 		if ( ! file_exists( $path ) ) {
@@ -669,14 +939,14 @@ EOT;
 	/**
 	 * Robustly parse and repair LLM JSON responses.
 	 *
-	 * @param string $json_text
-	 * @return array|null
+	 * @param string $json_text Raw LLM output.
+	 * @return array<string, mixed>|null
 	 */
 	private static function repair_and_decode_json( string $json_text ): ?array {
 		$start = strpos( $json_text, '{' );
 		$end   = strrpos( $json_text, '}' );
 
-		if ( false !== $start && false !== $end ) {
+		if ( false !== $start && false !== $end && $end >= $start ) {
 			$json_text = substr( $json_text, $start, $end - $start + 1 );
 		}
 
@@ -685,55 +955,100 @@ EOT;
 			return $decoded;
 		}
 
-		// Attempt cleanups for unescaped control chars.
-		$fixed = preg_replace( '/[\x00-\x1F\x7F]/u', '', $json_text );
-		$fixed = preg_replace( '/(?<!\\\\)\r/', '', (string) $fixed );
+		$fixed   = preg_replace( '/[\x00-\x1F\x7F]/u', '', $json_text );
+		$fixed   = preg_replace( '/(?<!\\\\)\r/', '', (string) $fixed );
 		$decoded = json_decode( (string) $fixed, true );
 
 		return is_array( $decoded ) ? $decoded : null;
 	}
 
 	/**
-	 * Normalize bot response structure, card types, and choices array.
+	 * Normalize bot response structure, hydrate products/exercises from CPT, and clean message Markdown.
 	 *
-	 * @param array $bot_data            Parsed AI response.
-	 * @param array $exercise_candidates Curated CPT candidates for this response.
-	 * @return array
+	 * @param array<string, mixed>              $bot_data            Parsed AI response.
+	 * @param array<int, array<string, mixed>>  $exercise_candidates Curated CPT exercise candidates.
+	 * @param array<int, array<string, mixed>>  $product_candidates  Pre-retrieved/tool CPT product candidates keyed by ID.
+	 * @param array<string, string>             $rationales          Per-exercise rationales keyed by library_id.
+	 * @return array<string, mixed>
 	 */
-	private static function normalize_bot_response( array $bot_data, array $exercise_candidates = array() ): array {
+	private static function normalize_bot_response(
+		array $bot_data,
+		array $exercise_candidates = array(),
+		array $product_candidates = array(),
+		array $rationales = array()
+	): array {
 		if ( ! isset( $bot_data['card'] ) || ! is_array( $bot_data['card'] ) ) {
 			$bot_data['card'] = array( 'type' => 'none', 'data' => array() );
 		}
 
-		// Protect card type mismatches.
 		$card_type = strtolower( (string) ( $bot_data['card']['type'] ?? 'none' ) );
-		$items     = $bot_data['card']['data']['items'] ?? array();
+		$card_data = is_array( $bot_data['card']['data'] ?? null ) ? $bot_data['card']['data'] : array();
+		$items     = is_array( $card_data['items'] ?? null ) ? $card_data['items'] : array();
 
-		if ( 'liste' === $card_type && ! empty( $items[0] ) ) {
+		// Protect card type mismatches between clinic list and product grid.
+		if ( 'liste' === $card_type && ! empty( $items[0] ) && is_array( $items[0] ) ) {
 			if ( ! isset( $items[0]['rating'] ) && ! isset( $items[0]['adresse'] ) ) {
-				$bot_data['card']['type'] = 'grid';
+				$card_type = 'grid';
 			}
-		} elseif ( 'grid' === $card_type && ! empty( $items[0] ) ) {
+		} elseif ( 'grid' === $card_type && ! empty( $items[0] ) && is_array( $items[0] ) ) {
 			if ( isset( $items[0]['rating'] ) || isset( $items[0]['adresse'] ) ) {
-				$bot_data['card']['type'] = 'liste';
+				$card_type = 'liste';
 			}
 		}
+		$bot_data['card']['type'] = $card_type;
 
-		// Ensure required defaults for products.
-		if ( in_array( $bot_data['card']['type'], array( 'grid', 'stort_kort', 'lite_kort' ), true ) ) {
-			if ( empty( $bot_data['card']['data']['items'] ) ) {
-				$bot_data['card']['type'] = 'none';
+		// Hydrate product cards via product_ids / product_id (fast, hallucination-free path).
+		if ( 'grid' === $card_type ) {
+			$product_ids = is_array( $card_data['product_ids'] ?? null ) ? $card_data['product_ids'] : array();
+			if ( ! empty( $product_ids ) ) {
+				$hydrated = self::hydrate_products( $product_ids, $product_candidates );
+				if ( ! empty( $hydrated ) ) {
+					$bot_data['card']['data']['items'] = $hydrated;
+				}
+			}
+			unset( $bot_data['card']['data']['product_ids'] );
+
+			if ( empty( $bot_data['card']['data']['items'] ) || ! is_array( $bot_data['card']['data']['items'] ) ) {
+				$bot_data['card'] = array( 'type' => 'none', 'data' => array() );
 			} else {
 				foreach ( $bot_data['card']['data']['items'] as &$item ) {
+					if ( ! is_array( $item ) ) {
+						continue;
+					}
 					$item['tittel']    = $item['tittel'] ?? 'Anbefalt treningsutstyr';
 					$item['butikk']    = $item['butikk'] ?? 'Nettbutikk';
 					$item['pris']      = $item['pris'] ?? 'Sjekk pris';
 					$item['url']       = $item['url'] ?? '#';
 					$item['bilde_url'] = ! empty( $item['bilde_url'] ) ? $item['bilde_url'] : 'https://placehold.co/600x450/1e293b/ffffff?text=Bilde+mangler';
 				}
+				unset( $item );
+			}
+		} elseif ( in_array( $card_type, array( 'stort_kort', 'lite_kort' ), true ) ) {
+			$single_id = absint( $card_data['product_id'] ?? 0 );
+			if ( $single_id > 0 ) {
+				$hydrated = self::hydrate_products( array( $single_id ), $product_candidates );
+				if ( ! empty( $hydrated[0] ) ) {
+					$bot_data['card']['data'] = array_merge( $card_data, $hydrated[0] );
+				}
+			} elseif ( empty( $card_data['tittel'] ) && ! empty( $card_data['items'][0] ) && is_array( $card_data['items'][0] ) ) {
+				$bot_data['card']['data'] = $card_data['items'][0];
+			}
+			unset( $bot_data['card']['data']['product_id'] );
+
+			if ( empty( $bot_data['card']['data']['tittel'] ) && empty( $bot_data['card']['data']['url'] ) ) {
+				$bot_data['card'] = array( 'type' => 'none', 'data' => array() );
+			} else {
+				$d              = &$bot_data['card']['data'];
+				$d['tittel']    = $d['tittel'] ?? 'Anbefalt treningsutstyr';
+				$d['butikk']    = $d['butikk'] ?? 'Nettbutikk';
+				$d['pris']      = $d['pris'] ?? 'Sjekk pris';
+				$d['url']       = $d['url'] ?? '#';
+				$d['bilde_url'] = ! empty( $d['bilde_url'] ) ? $d['bilde_url'] : 'https://placehold.co/600x450/1e293b/ffffff?text=Bilde+mangler';
+				unset( $d );
 			}
 		}
 
+		// Hydrate and validate exercises.
 		if ( 'exorlive' === strtolower( (string) ( $bot_data['card']['type'] ?? 'none' ) ) ) {
 			if ( ! isset( $bot_data['card']['data'] ) || ! is_array( $bot_data['card']['data'] ) ) {
 				$bot_data['card']['data'] = array();
@@ -765,16 +1080,22 @@ EOT;
 						continue;
 					}
 
-					$record = $candidate_map[ $library_id ];
-					$selected_exercises[] = array(
-						'library_id'      => (int) $record['id'],
-						'navn'            => $record['title'],
-						'beskrivelse'     => $record['description'],
-						'reps'            => $record['dosage'],
-						'bilde_url'       => '',
-						'exorlive_id'     => $record['exorlive_id'],
-						'video_culture'   => $record['video_culture'],
-						'video_url'       => $record['video_url'],
+					$record       = $candidate_map[ $library_id ];
+					$raw_reason   = $rationales[ $library_id ] ?? ( $exercise['begrunnelse'] ?? '' );
+					$clean_reason = is_scalar( $raw_reason ) ? mb_substr( sanitize_text_field( (string) $raw_reason ), 0, 300, 'UTF-8' ) : '';
+
+					$selected_exercises[]        = array(
+						'library_id'        => (int) $record['id'],
+						'navn'              => $record['title'],
+						'beskrivelse'       => $record['description'],
+						'reps'              => $record['dosage'],
+						'begrunnelse'       => $clean_reason,
+						'equipment'         => $record['equipment'] ?? array(),
+						'role_label'        => class_exists( 'Gear_Engine_Protocol_Viewer' ) ? Gear_Engine_Protocol_Viewer::get_role_label( (string) ( $record['role'] ?? '' ) ) : '',
+						'bilde_url'         => '',
+						'exorlive_id'       => $record['exorlive_id'],
+						'video_culture'     => $record['video_culture'],
+						'video_url'         => $record['video_url'],
 						'attribution_url'   => $record['attribution_url'],
 						'equipment_details' => $record['equipment_details'] ?? array(),
 					);
@@ -782,8 +1103,7 @@ EOT;
 				}
 				$bot_data['card']['data']['ovelser'] = $selected_exercises;
 				if ( empty( $selected_exercises ) ) {
-					$bot_data['card']['type'] = 'none';
-					$bot_data['card']['data'] = array();
+					$bot_data['card'] = array( 'type' => 'none', 'data' => array() );
 				}
 
 				$exercises = $selected_exercises;
@@ -794,9 +1114,9 @@ EOT;
 					continue;
 				}
 
-				$exercise_id = $exercise['exorlive_id'] ?? '';
-				$culture     = $exercise['video_culture'] ?? 'nb-NO';
-				$video_url   = $exercise['video_url'] ?? '';
+				$exercise_id         = $exercise['exorlive_id'] ?? '';
+				$culture             = $exercise['video_culture'] ?? 'nb-NO';
+				$video_url           = $exercise['video_url'] ?? '';
 				$has_exorlive_source = is_scalar( $exercise_id ) && '' !== trim( (string) $exercise_id );
 
 				if ( ! $has_exorlive_source && is_scalar( $video_url ) ) {
@@ -808,8 +1128,8 @@ EOT;
 					) {
 						$query = array();
 						parse_str( (string) ( $video_parts['query'] ?? '' ), $query );
-						$exercise_id = $query['ex'] ?? '';
-						$culture     = $query['culture'] ?? 'nb-NO';
+						$exercise_id         = $query['ex'] ?? '';
+						$culture             = $query['culture'] ?? 'nb-NO';
 						$has_exorlive_source = true;
 					}
 				}
@@ -821,15 +1141,17 @@ EOT;
 					continue;
 				}
 
-				$canonical_url = Gear_Engine_Exercise_Service::build_exorlive_video_url( $exercise_id, $culture );
-				$exercise['exorlive_id']   = '' !== $canonical_url ? trim( (string) $exercise_id ) : '';
-				$exercise['video_culture'] = '' !== $canonical_url && is_scalar( $culture ) && preg_match( '/^[a-z]{2}-[A-Z]{2}$/', (string) $culture ) ? (string) $culture : 'nb-NO';
-				$exercise['video_url']     = $canonical_url;
+				$canonical_url               = Gear_Engine_Exercise_Service::build_exorlive_video_url( $exercise_id, $culture );
+				$exercise['exorlive_id']     = '' !== $canonical_url ? trim( (string) $exercise_id ) : '';
+				$exercise['video_culture']   = '' !== $canonical_url && is_scalar( $culture ) && preg_match( '/^[a-z]{2}-[A-Z]{2}$/', (string) $culture ) ? (string) $culture : 'nb-NO';
+				$exercise['video_url']       = $canonical_url;
 				$exercise['attribution_url'] = '' !== $canonical_url ? 'https://www.exorlive.com/no/ovelser-i-exorlive' : '';
 			}
 			unset( $exercise );
 
-			$bot_data['card']['data']['ovelser'] = $exercises;
+			if ( 'exorlive' === strtolower( (string) ( $bot_data['card']['type'] ?? 'none' ) ) ) {
+				$bot_data['card']['data']['ovelser'] = $exercises;
+			}
 		}
 
 		// Clean choices.
@@ -851,26 +1173,330 @@ EOT;
 			$bot_data['choices'] = array( 'Jeg har vondt et sted', 'Lag treningsprogram', 'Finn riktig treningsutstyr' );
 		}
 
-		// Ensure multiselect boolean.
 		$bot_data['multiselect'] = ! empty( $bot_data['multiselect'] );
 
-		// Format message markdown.
+		// Keep message as clean plain Markdown (frontend handles XSS-safe rendering with zero double-escaping).
 		if ( isset( $bot_data['message'] ) && is_string( $bot_data['message'] ) ) {
-			$msg = $bot_data['message'];
-			$msg = preg_replace( '/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/', '<a href="$2" target="_blank" rel="noopener" style="color: #0A2558; text-decoration: underline; font-weight: 600;">$1</a>', $msg );
-			$msg = preg_replace( '/\*\*(.*?)\*\*/s', '<strong style="color: #1A2A3A; font-weight: 700;">$1</strong>', $msg );
-			$msg = str_replace( '*', '', $msg );
-			$msg = preg_replace( '/^[\-]\s+(.*)$/m', '<li style="margin-left: 20px; list-style-type: disc; margin-bottom: 6px;">$1</li>', $msg );
-			$msg = preg_replace( '/(<li.*?>.*?<\/li>\s*)+/s', '<ul style="margin-top: 12px; margin-bottom: 16px;">$0</ul>', $msg );
-			$msg = preg_replace( '/<\/li>\s*<li/s', '</li><li', $msg );
-			$msg = preg_replace( '/<\/ul>\s*/s', '</ul>', $msg );
-			$msg = preg_replace( '/\s*<ul>/s', '<ul>', $msg );
-			$msg = preg_replace( '/\n{2,}/', '<br><br>', $msg );
-			$msg = nl2br( $msg );
-			$bot_data['message'] = $msg;
+			$bot_data['message'] = trim( wp_strip_all_tags( $bot_data['message'] ) );
 		}
 
 		return $bot_data;
+	}
+
+	/**
+	 * Enforce lightweight IP-based transient rate limiting in full WordPress runtime.
+	 *
+	 * @return bool True if request is allowed.
+	 */
+	private static function check_rate_limit(): bool {
+		if ( ! defined( 'WPINC' ) || ! function_exists( 'get_transient' ) ) {
+			return true;
+		}
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( '' === $ip ) {
+			return true;
+		}
+		$key   = 'gear_engine_chat_rl_' . md5( $ip );
+		$count = (int) get_transient( $key );
+		if ( $count >= self::RATE_LIMIT_MAX_REQUESTS ) {
+			return false;
+		}
+		set_transient( $key, $count + 1, self::RATE_LIMIT_WINDOW_SECONDS );
+		return true;
+	}
+
+	/**
+	 * Decode, slice, and validate chat history from base64 payload.
+	 *
+	 * @param string $history_b64 Base64-encoded URI-encoded JSON history.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function parse_sanitized_history( string $history_b64 ): array {
+		if ( '' === $history_b64 || strlen( $history_b64 ) > 120000 ) {
+			return array();
+		}
+		$decoded_b64 = base64_decode( $history_b64, true );
+		if ( false === $decoded_b64 ) {
+			return array();
+		}
+		$raw_history = json_decode( urldecode( $decoded_b64 ), true );
+		if ( ! is_array( $raw_history ) ) {
+			return array();
+		}
+
+		$clean = array();
+		foreach ( array_slice( $raw_history, -10 ) as $item ) {
+			if ( ! is_array( $item ) ) {
+				continue;
+			}
+			$role = (string) ( $item['role'] ?? '' );
+			if ( ! in_array( $role, array( 'user', 'model' ), true ) ) {
+				continue;
+			}
+			$text = $item['parts'][0]['text'] ?? null;
+			if ( ! is_string( $text ) || '' === trim( $text ) ) {
+				continue;
+			}
+			if ( mb_strlen( $text, 'UTF-8' ) > 4000 ) {
+				$text = mb_substr( $text, 0, 4000, 'UTF-8' );
+			}
+			$clean[] = array(
+				'role'  => $role,
+				'parts' => array( array( 'text' => $text ) ),
+			);
+		}
+
+		while ( ! empty( $clean ) && 'model' === $clean[0]['role'] ) {
+			array_shift( $clean );
+		}
+
+		return $clean;
+	}
+
+	/**
+	 * Extract previously shown product URLs and IDs from both full and compact history entries.
+	 *
+	 * @param array<int, array<string, mixed>> $history Sanitized history.
+	 * @return array{0: string[], 1: int[]} [shown_urls, shown_ids]
+	 */
+	private static function extract_shown_products( array $history ): array {
+		$shown_urls = array();
+		$shown_ids  = array();
+
+		foreach ( $history as $h_item ) {
+			if ( ( $h_item['role'] ?? '' ) !== 'model' ) {
+				continue;
+			}
+			$txt = (string) ( $h_item['parts'][0]['text'] ?? '' );
+			if ( '' === $txt ) {
+				continue;
+			}
+
+			$decoded = json_decode( $txt, true );
+			if ( is_array( $decoded ) && isset( $decoded['card']['data'] ) && is_array( $decoded['card']['data'] ) ) {
+				$cdata = $decoded['card']['data'];
+				foreach ( (array) ( $cdata['shown_urls'] ?? array() ) as $u ) {
+					if ( is_string( $u ) && '' !== trim( $u ) && '#' !== $u ) {
+						$shown_urls[] = trim( $u );
+					}
+				}
+				foreach ( (array) ( $cdata['shown_ids'] ?? array() ) as $pid ) {
+					$pid = absint( $pid );
+					if ( $pid > 0 ) {
+						$shown_ids[] = $pid;
+					}
+				}
+				foreach ( (array) ( $cdata['items'] ?? array() ) as $item ) {
+					if ( is_array( $item ) ) {
+						if ( ! empty( $item['url'] ) && '#' !== $item['url'] ) {
+							$shown_urls[] = trim( (string) $item['url'] );
+						}
+						if ( ! empty( $item['id'] ) ) {
+							$shown_ids[] = absint( $item['id'] );
+						}
+					}
+				}
+				if ( ! empty( $cdata['url'] ) && '#' !== $cdata['url'] ) {
+					$shown_urls[] = trim( (string) $cdata['url'] );
+				}
+			} elseif ( preg_match_all( '/"url"\s*:\s*"([^"]+)"/i', $txt, $m_urls ) ) {
+				foreach ( $m_urls[1] as $u ) {
+					if ( '#' !== $u && '' !== trim( $u ) ) {
+						$shown_urls[] = trim( $u );
+					}
+				}
+			}
+		}
+
+		return array(
+			array_values( array_unique( $shown_urls ) ),
+			array_values( array_unique( array_filter( $shown_ids ) ) ),
+		);
+	}
+
+	/**
+	 * Check if haystack contains any keyword from list.
+	 *
+	 * @param string             $haystack Lowercase text.
+	 * @param array<int, string> $needles  Lowercase keywords.
+	 * @return bool
+	 */
+	private static function contains_any( string $haystack, array $needles ): bool {
+		foreach ( $needles as $kw ) {
+			if ( false !== mb_strpos( $haystack, $kw ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Extract clean search keywords from user intent text.
+	 *
+	 * @param string $combined_intent Lowercase text.
+	 * @return array<int, string>
+	 */
+	private static function extract_search_keywords( string $combined_intent ): array {
+		$noise = array(
+			'kjøpe', 'finne', 'beste', 'billig', 'billigste', 'har', 'dere', 'noen', 'gode', 'anbefal', 'pris', 'for',
+			'trenger', 'ønsker', 'til', 'hva', 'med', 'vis', 'meg', 'andre', 'kan', 'du', 'jeg', 'vi', 'han', 'hun',
+			'den', 'det', 'de', 'din', 'min', 'vår', 'hvilken', 'hvilke', 'hvem', 'hvor', 'hvordan', 'hvorfor', 'når',
+			'velge', 'velg', 'mellom', 'disse', 'dette', 'denne', 'er', 'var', 'blir', 'ble', 'ha', 'hadde', 'få', 'fikk',
+			'ta', 'gjøre', 'skal', 'vil', 'bør', 'må', 'bra', 'finnes', 'som', 'om', 'at', 'da', 'hvis', 'eller', 'men',
+			'og', 'også', 'bare', 'kanskje', 'veldig', 'litt', 'mer', 'mest', 'mindre', 'minst', 'av', 'på', 'i', 'en',
+			'et', 'ikke', 'ja', 'nei', 'flere', 'produkter', 'produkt', 'utstyr', 'utstyret', 'ting', 'under', 'over',
+			'maks', 'max', 'opptil', 'budsjett', 'kroner',
+		);
+
+		$clean_msg = str_replace( array( '/', '-', '&', '+', '.', ',', '?', '!' ), ' ', $combined_intent );
+		$raw_words = explode( ' ', $clean_msg );
+		$keywords  = array();
+
+		foreach ( $raw_words as $word ) {
+			$word = trim( $word );
+			if ( mb_strlen( $word, 'UTF-8' ) > 2 && ! in_array( $word, $noise, true ) && ! ctype_digit( $word ) ) {
+				$keywords[] = $word;
+			}
+		}
+
+		return array_values( array_unique( $keywords ) );
+	}
+
+	/**
+	 * Remove products whose IDs were already shown in this session.
+	 *
+	 * @param array<int, array<string, mixed>> $products  Search results.
+	 * @param array<int, int>                  $shown_ids Shown IDs.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function filter_out_shown_ids( array $products, array $shown_ids ): array {
+		if ( empty( $shown_ids ) ) {
+			return $products;
+		}
+		return array_values(
+			array_filter(
+				$products,
+				static function ( array $p ) use ( $shown_ids ): bool {
+					$id = absint( $p['id'] ?? 0 );
+					return 0 === $id || ! in_array( $id, $shown_ids, true );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Index candidate products by post ID for fast hydration.
+	 *
+	 * @param array<int, array<string, mixed>> $map      Existing map keyed by ID.
+	 * @param array<int, array<string, mixed>> $products Newly retrieved products.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function index_product_candidates( array $map, array $products ): array {
+		foreach ( $products as $p ) {
+			$id = absint( $p['id'] ?? 0 );
+			if ( $id > 0 ) {
+				$map[ $id ] = $p;
+			}
+		}
+		return $map;
+	}
+
+	/**
+	 * Compact product representations for LLM input (saves tokens & latency).
+	 *
+	 * @param array<int, array<string, mixed>> $products Full product cards.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function compact_products_for_llm( array $products ): array {
+		return array_map(
+			static function ( array $p ): array {
+				$entry = array(
+					'id'     => (int) ( $p['id'] ?? 0 ),
+					'tittel' => $p['tittel'] ?? '',
+					'butikk' => $p['butikk'] ?? '',
+					'pris'   => $p['pris'] ?? '',
+				);
+				if ( ! empty( $p['forpris'] ) ) {
+					$entry['forpris'] = $p['forpris'];
+				}
+				if ( ! empty( $p['beskrivelse'] ) ) {
+					$entry['info'] = wp_trim_words( (string) $p['beskrivelse'], 18 );
+				}
+				return $entry;
+			},
+			$products
+		);
+	}
+
+	/**
+	 * Hydrate product cards from candidate map or CPT service by IDs.
+	 *
+	 * @param array<int, mixed>                $ids                Requested product IDs.
+	 * @param array<int, array<string, mixed>> $product_candidates Map keyed by ID.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function hydrate_products( array $ids, array $product_candidates ): array {
+		$resolved    = array();
+		$missing_ids = array();
+		$seen        = array();
+
+		foreach ( $ids as $raw_id ) {
+			$id = absint( $raw_id );
+			if ( $id <= 0 || isset( $seen[ $id ] ) ) {
+				continue;
+			}
+			$seen[ $id ] = true;
+			if ( isset( $product_candidates[ $id ] ) ) {
+				$resolved[ $id ] = $product_candidates[ $id ];
+			} else {
+				$missing_ids[] = $id;
+			}
+			if ( count( $seen ) >= 6 ) {
+				break;
+			}
+		}
+
+		if ( ! empty( $missing_ids ) ) {
+			foreach ( Gear_Engine_Product_Service::get_products_by_ids( $missing_ids ) as $item ) {
+				$id = absint( $item['id'] ?? 0 );
+				if ( $id > 0 ) {
+					$resolved[ $id ] = $item;
+				}
+			}
+		}
+
+		$ordered = array();
+		foreach ( array_keys( $seen ) as $id ) {
+			if ( isset( $resolved[ $id ] ) ) {
+				$ordered[] = $resolved[ $id ];
+			}
+		}
+		return $ordered;
+	}
+
+	/**
+	 * Assemble context sections up to a character budget without cutting inside JSON blocks.
+	 *
+	 * @param array<int, string> $sections  Ordered context sections (exercises/triage first, products after).
+	 * @param int                $max_chars Maximum total length.
+	 * @return string
+	 */
+	private static function assemble_context_sections( array $sections, int $max_chars = 9000 ): string {
+		$out = '';
+		foreach ( $sections as $sec ) {
+			if ( '' === trim( $sec ) ) {
+				continue;
+			}
+			$sec_len = mb_strlen( $sec, 'UTF-8' );
+			$cur_len = mb_strlen( $out, 'UTF-8' );
+			if ( $cur_len + $sec_len <= $max_chars ) {
+				$out .= $sec;
+			} elseif ( '' === $out ) {
+				$out = mb_substr( $sec, 0, $max_chars, 'UTF-8' );
+				break;
+			}
+		}
+		return $out;
 	}
 }
 
@@ -879,4 +1505,3 @@ EOT;
 if ( ! class_exists( 'GAE_Chat_Agent', false ) ) {
 	class_alias( 'Gear_Engine_Chat_Agent', 'GAE_Chat_Agent' );
 }
-

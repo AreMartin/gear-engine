@@ -107,17 +107,17 @@ class Gear_Engine_Rehab_Setup {
 	/**
 	 * Suggest a session role from exercise text. First match wins in session order.
 	 *
-	 * @param string $text Lowercased exercise title plus description.
+	 * @param string $text Exercise title plus description.
 	 * @return string Role slug or ''.
 	 */
 	public static function suggest_role( string $text ): string {
 		$text = mb_strtolower( $text, 'UTF-8' );
 		$map  = array(
-			'mobility'   => array( 'strekk', 'rull', 'pendel', 'sirkel', 'vippe', 'katt', 'beveg', 'mobili', 'smoerke' ),
-			'activation' => array( 'klem', 'spenn', 'spenning', 'aktiver', 'samle', 'brø', 'bro ', 'våk', 'pump' ),
-			'stability'  => array( 'balanse', 'ett ben', 'balanser', 'sideplank', 'fugl', 'hold kroppen' ),
-			'strength'   => array( 'press', 'knebøy', 'løft', 'hevning', 'rodding', 'stig', 'utfor', 'motstand' ),
-			'recovery'   => array( 'avspenn', 'avslapp', 'pust', 'is mot', ' isrull', 'rolig hvil', 'sove' ),
+			'mobility'   => array( 'strekk', 'tøy', 'rull', 'pendel', 'sirkel', 'vippe', 'katt', 'beveg', 'mobili', 'myke' ),
+			'activation' => array( 'klem', 'spenn', 'spenning', 'aktiver', 'isometrisk', 'samle', 'bro', 'våk', 'pump', 'tågang' ),
+			'stability'  => array( 'balanse', 'ett ben', 'ettben', 'balanser', 'stabilitet', 'sideplank', 'fugl', 'hold kroppen', 'kroppskontroll', 'vippebrett' ),
+			'strength'   => array( 'press', 'knebøy', 'løft', 'hevning', 'tåhev', 'roing', 'stig', 'utfall', 'motstand', 'styrke', 'strikk' ),
+			'recovery'   => array( 'avspenn', 'avslapp', 'nedtrapping', 'pust', 'is mot', ' isrull', 'rolig hvil', 'sove' ),
 		);
 		foreach ( $map as $role => $needles ) {
 			foreach ( $needles as $needle ) {
@@ -127,6 +127,140 @@ class Gear_Engine_Rehab_Setup {
 			}
 		}
 		return '';
+	}
+
+	/**
+	 * Suggest a canonical body area slug from Norwegian exercise text.
+	 *
+	 * @param string $text Exercise title, description and tags.
+	 * @return string Area slug or ''.
+	 */
+	public static function suggest_area( string $text ): string {
+		$text = mb_strtolower( $text, 'UTF-8' );
+		if ( '' === trim( $text ) ) {
+			return '';
+		}
+		$area_keywords = array(
+			'kne'       => array( 'kne', 'knebøy', 'kneskål', 'patella', 'menisk', 'korsbånd', 'løperkne', 'hoppekne', 'quadriceps', 'framside lår' ),
+			'rygg'      => array( 'korsrygg', 'rygg', 'lumbago', 'isjias', 'ryggsøyle', 'bekkenvipp', 'fuglehund', 'katt-ku', 'rygghev' ),
+			'skulder'   => array( 'skulder', 'rotator', 'subakromial', 'saps', 'skulderblad', 'scapula', 'pendel', 'utadrotasjon', 'brystrygg' ),
+			'hofte'     => array( 'hofte', 'sete', 'gluteus', 'seteløft', 'hofteløft', 'musling', 'clam', 'trokanter', 'bekken', 'piriformis' ),
+			'fot-ankel' => array( 'fot', 'ankel', 'legg', 'tåhev', 'akilles', 'plantar', 'hæl', 'overtråkk', 'soleus', 'gastrocnemius' ),
+			'nakke'     => array( 'nakke', 'cervikal', 'hakeinntrekk', 'chin tuck', 'nøkkelbein', 'nack', 'nakkemusk' ),
+			'arm-albue' => array( 'albue', 'underarm', 'håndledd', 'tennisalbue', 'golfalbue', 'musearm', 'epikon', 'håndgrep' ),
+		);
+		$scores = array();
+		foreach ( $area_keywords as $slug => $needles ) {
+			$score = 0;
+			foreach ( $needles as $needle ) {
+				if ( false !== mb_strpos( $text, $needle ) ) {
+					++$score;
+				}
+			}
+			if ( $score > 0 ) {
+				$scores[ $slug ] = $score;
+			}
+		}
+		if ( ! $scores ) {
+			return '';
+		}
+		arsort( $scores );
+		return (string) array_key_first( $scores );
+	}
+
+	/**
+	 * Suggest canonical equipment keys from exercise text using Gear_Engine_Equipment_Registry.
+	 *
+	 * @param string $text Exercise title and description.
+	 * @return array<int, string>
+	 */
+	public static function suggest_equipment( string $text ): array {
+		if ( ! class_exists( 'Gear_Engine_Equipment_Registry' ) ) {
+			return array();
+		}
+		$text = mb_strtolower( trim( $text ), 'UTF-8' );
+		if ( '' === $text ) {
+			return array();
+		}
+		$registry = Gear_Engine_Equipment_Registry::get_registry();
+		$matched  = array();
+		$skip_ambiguous = array( 'ingen', 'kropp', 'dør', 'balanse' );
+		foreach ( $registry as $key => $item ) {
+			$key_str = (string) $key;
+			if ( 'egenvekt' === $key_str ) {
+				continue;
+			}
+			$aliases = array_merge( array( $key_str ), (array) ( $item['aliases'] ?? array() ) );
+			foreach ( $aliases as $alias ) {
+				$alias = mb_strtolower( trim( (string) $alias ), 'UTF-8' );
+				if ( '' === $alias || in_array( $alias, $skip_ambiguous, true ) || mb_strlen( $alias, 'UTF-8' ) < 3 ) {
+					continue;
+				}
+				if ( preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $alias, '/' ) . '(?![\p{L}\p{N}])/iu', $text ) ) {
+					$matched[] = $key_str;
+					break;
+				}
+			}
+		}
+		if ( ! $matched && preg_match( '/(?<![\p{L}\p{N}])(egenvekt|kroppsvekt|uten utstyr)(?![\p{L}\p{N}])/iu', $text ) ) {
+			$matched[] = 'egenvekt';
+		}
+		return array_values( array_unique( $matched ) );
+	}
+
+	/**
+	 * Cached flattened diagnosis keywords across all triage configs.
+	 *
+	 * @return array<int, array<int, string>>
+	 */
+	public static function get_all_quiz_keywords(): array {
+		static $cached = null;
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+		$flat = array();
+		if ( class_exists( 'Gear_Engine_Triage' ) ) {
+			foreach ( Gear_Engine_Triage::get_regions() as $region ) {
+				$config = Gear_Engine_Triage::get_config( (string) $region );
+				if ( ! is_wp_error( $config ) ) {
+					foreach ( self::diagnosis_keywords( $config ) as $words ) {
+						foreach ( $words as $w ) {
+							$flat[ $w ] = true;
+						}
+					}
+				}
+			}
+		}
+		$cached = $flat ? array( array_keys( $flat ) ) : array();
+		return $cached;
+	}
+
+	/**
+	 * Extract region-level clinical red flags from a triage config's red_flags step.
+	 *
+	 * @param array<string, mixed> $config Region config.
+	 * @return string
+	 */
+	public static function extract_region_red_flags( array $config ): string {
+		$items = array();
+		foreach ( (array) ( $config['steps'] ?? array() ) as $step ) {
+			if ( ! is_array( $step ) || 'red_flags' !== ( $step['id'] ?? '' ) ) {
+				continue;
+			}
+			foreach ( (array) ( $step['options'] ?? array() ) as $opt ) {
+				if ( ! is_array( $opt ) || 'none' === ( $opt['id'] ?? '' ) ) {
+					continue;
+				}
+				$title = trim( (string) ( $opt['title'] ?? '' ) );
+				if ( '' !== $title ) {
+					$items[] = rtrim( $title, '.' );
+				}
+			}
+		}
+		if ( ! $items ) {
+			return '';
+		}
+		return __( 'Stopp øvelsene og kontakt lege ved: ', 'gear-engine' ) . implode( '; ', array_slice( $items, 0, 5 ) ) . '.';
 	}
 
 	/**
@@ -244,7 +378,7 @@ class Gear_Engine_Rehab_Setup {
 	}
 
 	/**
-	 * Create draft protocols (with codes and Fase 1-3) from the quiz configs.
+	 * Create draft protocols (with codes, clinical pre-fill and Fase 1-3) from the quiz configs.
 	 *
 	 * @return array{created: int, skipped: int}
 	 */
@@ -258,6 +392,7 @@ class Gear_Engine_Rehab_Setup {
 			if ( is_wp_error( $config ) ) {
 				continue;
 			}
+			$region_red_flags = self::extract_region_red_flags( $config );
 			foreach ( (array) ( $config['diagnoses'] ?? array() ) as $dx ) {
 				if ( ! is_array( $dx ) || ! self::diagnosis_needs_program( $dx ) ) {
 					continue;
@@ -271,40 +406,128 @@ class Gear_Engine_Rehab_Setup {
 					++$result['skipped'];
 					continue;
 				}
-				$inserted = wp_insert_term(
-					$title,
-					Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY,
-					array( 'slug' => $slug )
-				);
-				if ( is_wp_error( $inserted ) || empty( $inserted['term_id'] ) ) {
-					continue;
+				$term_id = self::create_protocol_term_with_phases( $title, $slug, $dx, $region_red_flags );
+				if ( $term_id > 0 ) {
+					++$result['created'];
 				}
-				$term_id = (int) $inserted['term_id'];
-				$codes   = Gear_Engine_Protocols::sanitize_codes( implode( ', ', array_filter( array( (string) ( $dx['icd10'] ?? '' ), (string) ( $dx['icpc2'] ?? '' ) ) ) ) );
-				update_term_meta( $term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_CODES, $codes );
-				update_term_meta( $term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_STATUS, Gear_Engine_Protocols::GEAR_ENGINE_STATUS_DRAFT );
-				// Safe starter text so nobody faces a blank page; the draft flag
-				// blocks approval until a human has edited (and thereby owned) it.
-				update_term_meta( $term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_SUMMARY, sprintf( 'Utkast - rediger: treningsmål og ramme for %s.', mb_strtolower( $title, 'UTF-8' ) ) );
-				update_term_meta( $term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_RED_FLAGS, 'Utkast - rediger: Smertene øker kraftig, nummenhet, kraftsvikt eller nye symptomer. Du får feber eller blir syk. Kneskade: klarer ikke å belaste. Stopp og få det vurdert.' );
-				update_term_meta( $term_id, self::META_TEXT_DRAFT, 1 );
-				for ( $n = 1; $n <= self::PHASE_COUNT; ++$n ) {
-					$phase_slug = 'fase-' . $n;
-					$exists     = false;
-					foreach ( (array) get_terms( array( 'taxonomy' => Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY, 'parent' => $term_id, 'hide_empty' => false ) ) as $child ) {
-						if ( isset( $child->slug ) && $phase_slug === $child->slug ) {
-							$exists = true;
-							break;
-						}
-					}
-					if ( ! $exists ) {
-						wp_insert_term( 'Fase ' . $n, Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY, array( 'slug' => $phase_slug, 'parent' => $term_id ) );
-					}
-				}
-				++$result['created'];
 			}
 		}
 		return $result;
+	}
+
+	/**
+	 * Create a draft protocol term with clinical metadata and Fase 1-3 children.
+	 *
+	 * @param string               $title            Protocol display title.
+	 * @param string               $slug             Protocol slug.
+	 * @param array<string, mixed> $dx               Optional triage diagnosis config entry.
+	 * @param string               $region_red_flags Optional region red-flag summary.
+	 * @return int New term ID or 0 on failure.
+	 */
+	private static function create_protocol_term_with_phases( string $title, string $slug, array $dx = array(), string $region_red_flags = '' ): int {
+		$inserted = wp_insert_term(
+			$title,
+			Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY,
+			array( 'slug' => $slug )
+		);
+		if ( is_wp_error( $inserted ) || empty( $inserted['term_id'] ) ) {
+			return 0;
+		}
+		$term_id = (int) $inserted['term_id'];
+		$codes   = Gear_Engine_Protocols::sanitize_codes( implode( ', ', array_filter( array( (string) ( $dx['icd10'] ?? '' ), (string) ( $dx['icpc2'] ?? '' ) ) ) ) );
+		update_term_meta( $term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_CODES, $codes );
+		update_term_meta( $term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_STATUS, Gear_Engine_Protocols::GEAR_ENGINE_STATUS_DRAFT );
+
+		$patient_desc = trim( (string) ( $dx['patientDesc'] ?? '' ) );
+		$phase1_note  = trim( (string) ( $dx['phase1'] ?? '' ) );
+		$has_real_text = ( '' !== $patient_desc && '' !== $region_red_flags );
+
+		if ( '' !== $patient_desc ) {
+			$summary = $patient_desc . ( '' !== $phase1_note ? ' ' . $phase1_note : '' );
+		} else {
+			$summary = sprintf( 'Utkast - rediger: treningsmål og ramme for %s.', mb_strtolower( $title, 'UTF-8' ) );
+		}
+		$red_flags = '' !== $region_red_flags
+			? $region_red_flags
+			: 'Utkast - rediger: Smertene øker kraftig, nummenhet, kraftsvikt eller nye symptomer. Du får feber eller blir syk. Kneskade: klarer ikke å belaste. Stopp og få det vurdert.';
+
+		update_term_meta( $term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_SUMMARY, $summary );
+		update_term_meta( $term_id, Gear_Engine_Protocols::GEAR_ENGINE_META_RED_FLAGS, $red_flags );
+		if ( ! $has_real_text ) {
+			update_term_meta( $term_id, self::META_TEXT_DRAFT, 1 );
+		}
+
+		$existing_children = get_terms(
+			array(
+				'taxonomy'   => Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY,
+				'parent'     => $term_id,
+				'hide_empty' => false,
+			)
+		);
+		for ( $n = 1; $n <= self::PHASE_COUNT; ++$n ) {
+			$phase_slug = $slug . '-fase-' . $n;
+			$legacy_slug = 'fase-' . $n;
+			$exists     = false;
+			foreach ( is_array( $existing_children ) ? $existing_children : array() as $child ) {
+				if ( isset( $child->slug ) && ( $phase_slug === $child->slug || $legacy_slug === $child->slug ) ) {
+					$exists = true;
+					break;
+				}
+			}
+			if ( ! $exists ) {
+				wp_insert_term( 'Fase ' . $n, Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY, array( 'slug' => $phase_slug, 'parent' => $term_id ) );
+			}
+		}
+		return $term_id;
+	}
+
+	/**
+	 * Find or create a draft protocol (and its Fase 1-3 children) from a name or slug.
+	 *
+	 * Pre-fills codes, summary and red flags from matching triage diagnosis when available.
+	 *
+	 * @param string $name Protocol name or slug.
+	 * @return int|null Protocol term ID or null if empty / lacking permissions.
+	 */
+	public static function ensure_protocol_from_name( string $name ): ?int {
+		$name = trim( $name );
+		if ( '' === $name ) {
+			return null;
+		}
+		$slug = sanitize_title( $name );
+		$term = get_term_by( 'slug', $slug, Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY );
+		$term = $term ? $term : get_term_by( 'name', $name, Gear_Engine_Protocols::GEAR_ENGINE_TAXONOMY );
+		if ( $term && ! is_wp_error( $term ) ) {
+			return (int) $term->term_id;
+		}
+		if ( ! current_user_can( 'edit_terms' ) ) {
+			return null;
+		}
+		$matched_dx   = array();
+		$matched_rf   = '';
+		$needle_lower = mb_strtolower( $name, 'UTF-8' );
+		if ( class_exists( 'Gear_Engine_Triage' ) ) {
+			foreach ( Gear_Engine_Triage::get_regions() as $region ) {
+				$config = Gear_Engine_Triage::get_config( (string) $region );
+				if ( is_wp_error( $config ) ) {
+					continue;
+				}
+				foreach ( (array) ( $config['diagnoses'] ?? array() ) as $dx ) {
+					if ( ! is_array( $dx ) || ! self::diagnosis_needs_program( $dx ) ) {
+						continue;
+					}
+					$dx_title = mb_strtolower( trim( (string) ( $dx['title'] ?? '' ) ), 'UTF-8' );
+					if ( $dx_title === $needle_lower || sanitize_title( $dx_title ) === $slug ) {
+						$matched_dx = $dx;
+						$matched_rf = self::extract_region_red_flags( $config );
+						break 2;
+					}
+				}
+			}
+		}
+		$display_title = ! empty( $matched_dx['title'] ) ? (string) $matched_dx['title'] : $name;
+		$term_id       = self::create_protocol_term_with_phases( $display_title, $slug, $matched_dx, $matched_rf );
+		return $term_id > 0 ? $term_id : null;
 	}
 
 	/**
@@ -694,6 +917,8 @@ class Gear_Engine_Rehab_Setup {
 		$nonce = wp_create_nonce( self::NONCE_ACTION );
 		echo '<div class="wrap"><h1>' . esc_html__( 'Rehab Setup', 'gear-engine' ) . '</h1>';
 		echo '<p class="description">' . esc_html__( 'Four steps from empty library to live programs. Everything the assistant drafts, you confirm.', 'gear-engine' ) . '</p>';
+		$importer_url = admin_url( 'edit.php?post_type=' . Gear_Engine_Exercises_CPT::GEAR_ENGINE_POST_TYPE . '&page=' . Gear_Engine_Exercise_Importer::GEAR_ENGINE_PAGE_SLUG );
+		echo '<div class="notice notice-info inline"><p><strong>' . esc_html__( 'Tips for raskest arbeidsflyt:', 'gear-engine' ) . '</strong> ' . esc_html__( 'Bruk den oppgraderte øvelsesimporten med ekstern AI (kopier ferdig prompt, lim inn JSON/CSV) så autoutfylles felter og faser rett ved import.', 'gear-engine' ) . ' <a class="button button-small" href="' . esc_url( $importer_url ) . '">' . esc_html__( 'Åpne smart øvelsesimport', 'gear-engine' ) . '</a></p></div>';
 
 		if ( ! Gear_Engine_Protocols::is_enabled() ) {
 			echo '<div class="notice notice-info inline"><p>';

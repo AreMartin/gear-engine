@@ -230,20 +230,6 @@ class Gear_Engine_AI_API {
 	 * @return string[] Array of pitch variations.
 	 */
 	public function call_google_ai_studio( array $product, string $context_str ): array {
-		$api_key = trim( (string) get_option( 'gae_google_ai_key', '' ) );
-		$model   = trim( (string) get_option( 'gae_ai_model', 'gemini-1.5-flash' ) ) ?: 'gemini-1.5-flash';
-
-		if ( empty( $api_key ) ) {
-			return array();
-		}
-
-		$endpoint = sprintf(
-			'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s',
-			rawurlencode( $model ),
-			rawurlencode( $api_key )
-		);
-
-		// Build prompt.
 		$system_instructions = "Du er en ledende personlig trener og ekspert på treningsutstyr for den norske nettsiden Utstyrsvelger. "
 			. "Generer nøyaktig 3 til 5 unike, personlig tilpassede og overbevisende produktanbefalinger (varianter) på naturlig norsk. "
 			. "Hver variant skal være 2-3 setninger lang, fremheve hvorfor dette spesifikke utstyret løser brukerens behov og mål, og ha en engasjerende, profesjonell tone. "
@@ -259,57 +245,36 @@ class Gear_Engine_AI_API {
 			$context_str
 		);
 
-		$request_body = array(
-			'contents'         => array(
-				array(
-					'role'  => 'user',
-					'parts' => array(
-						array( 'text' => $system_instructions . "\n\n" . $user_prompt ),
+		$result = Gear_Engine_AI_Client::generate(
+			array(
+				'system'          => $system_instructions,
+				'messages'        => array(
+					array(
+						'role' => 'user',
+						'text' => $user_prompt,
 					),
 				),
-			),
-			'generationConfig' => array(
-				'temperature'      => 0.7,
-				'topP'             => 0.9,
-				'maxOutputTokens'  => 800,
-				'responseMimeType' => 'application/json',
-			),
-		);
-
-		$response = wp_remote_post(
-			$endpoint,
-			array(
-				'headers' => array(
-					'Content-Type' => 'application/json',
+				'temperature'     => 0.7,
+				'top_p'           => 0.9,
+				'max_tokens'      => 800,
+				'thinking_level'  => 'LOW',
+				'expect_json'     => true,
+				'response_schema' => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'string' ),
 				),
-				'body'    => wp_json_encode( $request_body ),
-				'timeout' => 20,
+				'timeout'         => 20,
 			)
 		);
 
-		if ( is_wp_error( $response ) ) {
+		if ( empty( $result['ok'] ) || empty( $result['text'] ) ) {
 			return array();
 		}
 
-		$status_code = wp_remote_retrieve_response_code( $response );
-		if ( 200 !== $status_code ) {
-			return array();
-		}
-
-		$body = wp_remote_retrieve_body( $response );
-		$data = json_decode( $body, true );
-
-		if ( ! is_array( $data ) || empty( $data['candidates'][0]['content']['parts'][0]['text'] ) ) {
-			return array();
-		}
-
-		$raw_text = trim( (string) $data['candidates'][0]['content']['parts'][0]['text'] );
-
-		// Clean up potential markdown formatting fences if returned.
+		$raw_text = trim( (string) $result['text'] );
 		$raw_text = preg_replace( '/^```(?:json)?\s*/i', '', $raw_text );
-		$raw_text = preg_replace( '/\s*```$/', '', $raw_text );
-
-		$decoded = json_decode( $raw_text, true );
+		$raw_text = preg_replace( '/\s*```$/', '', (string) $raw_text );
+		$decoded  = json_decode( (string) $raw_text, true );
 
 		if ( is_array( $decoded ) && ! empty( $decoded ) ) {
 			$valid_strings = array();
@@ -318,7 +283,6 @@ class Gear_Engine_AI_API {
 					$valid_strings[] = sanitize_text_field( trim( $entry ) );
 				}
 			}
-
 			if ( count( $valid_strings ) >= 2 ) {
 				return $valid_strings;
 			}
@@ -540,8 +504,9 @@ class Gear_Engine_AI_API {
 			'gemini-2.5-flash' => 'Gemini 2.5 Flash (Ultra Fast Reasoning)',
 			'gemini-2.5-pro'   => 'Gemini 2.5 Pro (Deep Reasoning)',
 			'gemini-2.0-flash' => 'Gemini 2.0 Flash (Next-Gen Fast)',
-			'gemini-1.5-flash' => 'Gemini 1.5 Flash (Standard Fast & Low Cost)',
-			'gemini-1.5-pro'   => 'Gemini 1.5 Pro (Standard High Reasoning)',
+			'gemini-3.5-flash-lite' => 'Gemini 3.5 Flash-Lite (Ultra Low Latency)',
+			'gemini-3.1-flash-lite' => 'Gemini 3.1 Flash-Lite (Low Cost)',
+			'gemini-3.6-flash'      => 'Gemini 3.6 Flash (Fast Reasoning)',
 		);
 	}
 }

@@ -112,6 +112,7 @@ class Gear_Engine_Exercise_Service {
 			);
 		}
 
+		if ( isset( $args['paged'] ) && absint( $args['paged'] ) > 1 ) { $query_args['paged'] = absint( $args['paged'] ); }
 		$query = new WP_Query( $query_args );
 		$exercises = array();
 		foreach ( $query->posts as $post ) {
@@ -127,6 +128,40 @@ class Gear_Engine_Exercise_Service {
 		}
 
 		return array_slice( $exercises, 0, $limit );
+	}
+
+	/**
+	 * Return a normalized exercise record for integrations.
+	 *
+	 * @param int|WP_Post $post Exercise ID or post.
+	 * @return array<string, mixed>|null
+	 */
+	public static function search_all_exercises( array $args = array(), int $max_results = 250 ): array {
+		$max_results = max( 1, min( 500, $max_results ) );
+		$by_id       = array();
+		$page        = 1;
+		while ( count( $by_id ) < $max_results ) {
+			$batch_args          = $args;
+			$batch_args['limit'] = 50;
+			$batch_args['paged'] = $page;
+			$batch               = self::search_exercises( $batch_args );
+			if ( empty( $batch ) ) {
+				break;
+			}
+			$added_this_page = 0;
+			foreach ( $batch as $item ) {
+				$id = (int) ( $item['id'] ?? 0 );
+				if ( $id > 0 && ! isset( $by_id[ $id ] ) ) {
+					$by_id[ $id ] = $item;
+					++$added_this_page;
+				}
+			}
+			if ( count( $batch ) < 50 || 0 === $added_this_page ) {
+				break;
+			}
+			++$page;
+		}
+		return array_slice( array_values( $by_id ), 0, $max_results );
 	}
 
 	/**
@@ -186,6 +221,7 @@ class Gear_Engine_Exercise_Service {
 			'video_culture'    => $culture,
 			'exorlive_id'      => $video_url ? $exorlive_id : '',
 			'video_url'        => $video_url,
+			'media_type'       => '' !== $video_url ? ( Gear_Engine_Exercises_CPT::is_image_media_url( $video_url ) ? 'image' : 'video' ) : '',
 			'attribution_text' => $exorlive_id && $video_url ? sprintf( '%s - ExorLive', $post->post_title ) : '',
 			'attribution_url'  => $exorlive_id && $video_url ? 'https://www.exorlive.com/no/ovelser-i-exorlive' : '',
 			'source_url'       => (string) get_post_meta( $post->ID, Gear_Engine_Exercises_CPT::GEAR_ENGINE_META_SOURCE_URL, true ),

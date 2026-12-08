@@ -273,8 +273,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<details class="gae-advanced-details gae-admin-card">
 			<summary class="gae-advanced-summary">
 				<span class="dashicons dashicons-superhero"></span>
-				<?php esc_html_e( 'Google AI Studio & Fysio-veileder', 'gear-engine' ); ?>
-				<span class="gae-advanced-hint"><?php esc_html_e( '(Gemini API-nøkkel, AI-modell, Google Places, kliniske protokoller)', 'gear-engine' ); ?></span>
+				<?php esc_html_e( 'AI-leverandør (Gemini & Claude) & Fysio-veileder', 'gear-engine' ); ?>
+				<span class="gae-advanced-hint"><?php esc_html_e( '(Gemini/Claude API-nøkkel, modellvalg, Google Places, kliniske protokoller)', 'gear-engine' ); ?></span>
 			</summary>
 			<div class="gae-advanced-body">
 				<?php $this->render_ai_section_intro(); ?>

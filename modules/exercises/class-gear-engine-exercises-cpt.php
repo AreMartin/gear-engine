@@ -197,7 +197,7 @@ class Gear_Engine_Exercises_CPT {
 			),
 			self::GEAR_ENGINE_META_VIDEO_URL => array(
 				'type'              => 'string',
-				'description'       => __( 'Optional HTTPS video link from ExorLive, YouTube, or Vimeo.', 'gear-engine' ),
+				'description'       => __( 'Optional HTTPS video or animated image link from ExorLive, YouTube, Vimeo, or a GIF/WebP.', 'gear-engine' ),
 				'sanitize_callback' => array( $this, 'sanitize_video_url' ),
 			),
 			self::GEAR_ENGINE_META_DOSAGE => array(
@@ -341,7 +341,31 @@ class Gear_Engine_Exercises_CPT {
 	}
 
 	/**
-	 * Allow only HTTPS player URLs for the supported video providers.
+	 * Check whether a URL is a valid HTTPS link to a GIF or animated WebP image.
+	 *
+	 * @param string $url Raw or sanitized URL.
+	 * @return bool
+	 */
+	public static function is_image_media_url( string $url ): bool {
+		$url   = trim( $url );
+		$parts = '' !== $url ? wp_parse_url( $url ) : false;
+		if (
+			! is_array( $parts )
+			|| 'https' !== strtolower( (string) ( $parts['scheme'] ?? '' ) )
+			|| empty( $parts['host'] )
+			|| isset( $parts['user'] )
+			|| isset( $parts['pass'] )
+			|| isset( $parts['port'] )
+			|| ! wp_http_validate_url( $url )
+		) {
+			return false;
+		}
+		$path = (string) ( $parts['path'] ?? '' );
+		return (bool) preg_match( '/\.(gif|webp)$/i', $path );
+	}
+
+	/**
+	 * Allow only HTTPS player URLs for the supported video providers or GIF/WebP media.
 	 *
 	 * @param mixed $value Raw video URL.
 	 * @return string
@@ -404,6 +428,10 @@ class Gear_Engine_Exercises_CPT {
 			}
 
 			return 'https://player.vimeo.com/video/' . rawurlencode( $video_id ) . ( '' !== $hash ? '?h=' . rawurlencode( $hash ) : '' );
+		}
+
+		if ( preg_match( '/\.(gif|webp)$/i', $path ) ) {
+			return $url;
 		}
 
 		return '';
@@ -485,7 +513,7 @@ class Gear_Engine_Exercises_CPT {
 		<p>
 			<label for="gear-engine-exercise-video-url"><?php esc_html_e( 'Video URL (optional)', 'gear-engine' ); ?></label>
 			<input class="widefat" id="gear-engine-exercise-video-url" name="gear_engine_exercise_video_url" type="url" value="<?php echo esc_attr( (string) $video_url ); ?>" placeholder="https://..." />
-			<span class="description"><?php esc_html_e( 'Paste an HTTPS ExorLive, YouTube, or Vimeo link. When provided, this link is used instead of the ExorLive exercise ID.', 'gear-engine' ); ?></span>
+			<span class="description"><?php esc_html_e( 'Paste an HTTPS ExorLive, YouTube, Vimeo, or GIF/WebP link. When provided, this link is used instead of the ExorLive exercise ID.', 'gear-engine' ); ?></span>
 		</p>
 		<details>
 			<summary><strong><?php esc_html_e( 'Advanced', 'gear-engine' ); ?></strong></summary>

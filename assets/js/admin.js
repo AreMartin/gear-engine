@@ -909,22 +909,28 @@
 			});
 		}
 
-		// 4. Refresh Gemini Models from Google AI Studio
-		var $refreshModelsBtn = $('#gae-refresh-models-btn');
-		var $modelsSpinner = $('#gae-models-spinner');
-		var $modelsStatus = $('#gae-models-status');
-		var $modelSelect = $('#gae_ai_model_select');
-		var $modelInput = $('#gae_ai_model');
+		// 4. Refresh AI Models from Google AI Studio or Anthropic Claude
+		$('.gae-refresh-provider-models-btn, #gae-refresh-models-btn').each(function() {
+			var $btn = $(this);
+			if ($btn.data('gaeModelBound')) {
+				return;
+			}
+			$btn.data('gaeModelBound', true);
 
-		if ($refreshModelsBtn.length) {
-			$refreshModelsBtn.on('click', function(e) {
+			$btn.on('click', function(e) {
 				e.preventDefault();
 
-				if ($refreshModelsBtn.prop('disabled')) {
+				if ($btn.prop('disabled')) {
 					return;
 				}
 
-				$refreshModelsBtn.prop('disabled', true);
+				var provider = $btn.data('provider') || 'gemini';
+				var $modelsSpinner = $($btn.data('spinner') || '#gae-models-spinner');
+				var $modelsStatus = $($btn.data('status') || '#gae-models-status');
+				var $modelSelect = $($btn.data('select') || '#gae_ai_model_select');
+				var $modelInput = $($btn.data('input') || '#gae_ai_model');
+
+				$btn.prop('disabled', true);
 				$modelsSpinner.addClass('is-active');
 				$modelsStatus.css('color', '#475569').text(gaeAdminData.strings.fetchingModels);
 
@@ -934,6 +940,7 @@
 					dataType: 'json',
 					data: {
 						action: 'gae_refresh_gemini_models',
+						provider: provider,
 						nonce: gaeAdminData.refreshModelsNonce
 					}
 				})
@@ -977,7 +984,7 @@
 					$modelsStatus.css('color', '#ef4444').text(gaeAdminData.strings.fetchFailed + ' (' + error + ')');
 				})
 				.always(function() {
-					$refreshModelsBtn.prop('disabled', false);
+					$btn.prop('disabled', false);
 					$modelsSpinner.removeClass('is-active');
 					setTimeout(function() {
 						$modelsStatus.fadeOut(400, function() {
@@ -986,6 +993,6 @@
 					}, 4000);
 				});
 			});
-		}
+		});
 	});
 })(jQuery);

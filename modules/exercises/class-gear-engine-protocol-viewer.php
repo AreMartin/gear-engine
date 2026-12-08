@@ -586,6 +586,17 @@ class Gear_Engine_Protocol_Viewer {
 	}
 
 	/**
+	 * Return a validated GIF/WebP image URL for an exercise, or an empty string.
+	 *
+	 * @param array<string, mixed> $exercise Result of Gear_Engine_Exercise_Service::get_exercise_data().
+	 * @return string
+	 */
+	public static function get_image_media_url( array $exercise ): string {
+		$url = (string) ( $exercise['video_url'] ?? '' );
+		return '' !== $url && Gear_Engine_Exercises_CPT::is_image_media_url( $url ) ? $url : '';
+	}
+
+	/**
 	 * Return a Norwegian label for a session role slug, or an empty string if unknown.
 	 *
 	 * @param string $role Session role slug.

@@ -253,12 +253,39 @@ class Gear_Engine_Settings {
 			)
 		);
 
-		// 3. Google AI Studio configuration.
+		// 3. AI Provider & Models configuration (Google Gemini + Anthropic Claude).
 		add_settings_section(
 			'gae_section_ai',
-			__( 'Google AI Studio Configuration', 'gear-engine' ),
+			__( 'AI Provider & Models Configuration', 'gear-engine' ),
 			array( $this, 'render_ai_section_intro' ),
 			self::PAGE_SLUG
+		);
+
+		register_setting(
+			self::OPTION_GROUP,
+			'gear_engine_ai_provider',
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => array( $this, 'sanitize_ai_provider' ),
+				'default'           => 'gemini',
+			)
+		);
+
+		add_settings_field(
+			'gear_engine_ai_provider',
+			__( 'Active AI Provider', 'gear-engine' ),
+			array( $this, 'render_field_select' ),
+			self::PAGE_SLUG,
+			'gae_section_ai',
+			array(
+				'id'          => 'gear_engine_ai_provider',
+				'default'     => 'gemini',
+				'options'     => array(
+					'gemini' => __( 'Google Gemini (AI Studio)', 'gear-engine' ),
+					'claude' => __( 'Anthropic Claude', 'gear-engine' ),
+				),
+				'description' => __( 'Switch between Google Gemini and Anthropic Claude for Digital Fysio chat and equipment pitches.', 'gear-engine' ),
+			)
 		);
 
 		register_setting(
@@ -296,13 +323,123 @@ class Gear_Engine_Settings {
 
 		add_settings_field(
 			'gae_ai_model',
-			__( 'Google AI Model', 'gear-engine' ),
+			__( 'Google Gemini Model', 'gear-engine' ),
 			array( $this, 'render_field_ai_model' ),
 			self::PAGE_SLUG,
 			'gae_section_ai',
 			array(
 				'id'          => 'gae_ai_model',
-				'description' => __( 'Select or enter the Gemini model for personalized AI equipment pitches.', 'gear-engine' ),
+				'provider'    => 'gemini',
+				'default'     => 'gemini-3.8-flash',
+				'placeholder' => 'e.g. gemini-3.8-flash',
+				'btn_id'      => 'gae-refresh-models-btn',
+				'spinner_id'  => 'gae-models-spinner',
+				'status_id'   => 'gae-models-status',
+				'btn_label'   => __( 'Fetch Latest Gemini Models', 'gear-engine' ),
+				'description' => __( 'Select or enter the Gemini model (default: gemini-3.8-flash).', 'gear-engine' ),
+			)
+		);
+
+		register_setting(
+			self::OPTION_GROUP,
+			'gear_engine_gemini_thinking_level',
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => array( $this, 'sanitize_thinking_level' ),
+				'default'           => 'LOW',
+			)
+		);
+
+		add_settings_field(
+			'gear_engine_gemini_thinking_level',
+			__( 'Gemini Thinking Level', 'gear-engine' ),
+			array( $this, 'render_field_select' ),
+			self::PAGE_SLUG,
+			'gae_section_ai',
+			array(
+				'id'          => 'gear_engine_gemini_thinking_level',
+				'default'     => 'LOW',
+				'options'     => array(
+					'LOW'    => __( 'LOW — Fastest response time (Recommended for chat)', 'gear-engine' ),
+					'MEDIUM' => __( 'MEDIUM — Balanced reasoning depth', 'gear-engine' ),
+					'HIGH'   => __( 'HIGH — Maximum clinical reasoning (Slower)', 'gear-engine' ),
+				),
+				'description' => __( 'Controls reasoning depth for Gemini 3.x models. LOW is strongly recommended for responsive non-streaming chat.', 'gear-engine' ),
+			)
+		);
+
+		register_setting(
+			self::OPTION_GROUP,
+			'gear_engine_anthropic_key',
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => 'sanitize_text_field',
+				'default'           => '',
+			)
+		);
+
+		add_settings_field(
+			'gear_engine_anthropic_key',
+			__( 'Anthropic Claude API Key', 'gear-engine' ),
+			array( $this, 'render_field_text' ),
+			self::PAGE_SLUG,
+			'gae_section_ai',
+			array(
+				'id'          => 'gear_engine_anthropic_key',
+				'type'        => 'password',
+				'description' => __( 'Your Anthropic API key from console.anthropic.com (optional unless Claude is selected or used as failover).', 'gear-engine' ),
+			)
+		);
+
+		register_setting(
+			self::OPTION_GROUP,
+			'gear_engine_anthropic_model',
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => 'sanitize_text_field',
+				'default'           => 'claude-haiku-5-5',
+			)
+		);
+
+		add_settings_field(
+			'gear_engine_anthropic_model',
+			__( 'Anthropic Claude Model', 'gear-engine' ),
+			array( $this, 'render_field_ai_model' ),
+			self::PAGE_SLUG,
+			'gae_section_ai',
+			array(
+				'id'          => 'gear_engine_anthropic_model',
+				'provider'    => 'claude',
+				'default'     => 'claude-haiku-5-5',
+				'placeholder' => 'e.g. claude-haiku-5-5',
+				'btn_id'      => 'gae-refresh-claude-models-btn',
+				'spinner_id'  => 'gae-claude-models-spinner',
+				'status_id'   => 'gae-claude-models-status',
+				'btn_label'   => __( 'Fetch Latest Claude Models', 'gear-engine' ),
+				'description' => __( 'Select or enter the Claude model (default: claude-haiku-5-5 for low-latency chat).', 'gear-engine' ),
+			)
+		);
+
+		register_setting(
+			self::OPTION_GROUP,
+			'gear_engine_ai_failover',
+			array(
+				'type'              => 'boolean',
+				'sanitize_callback' => 'rest_sanitize_boolean',
+				'default'           => true,
+			)
+		);
+
+		add_settings_field(
+			'gear_engine_ai_failover',
+			__( 'Automatic Provider Failover', 'gear-engine' ),
+			array( $this, 'render_field_checkbox' ),
+			self::PAGE_SLUG,
+			'gae_section_ai',
+			array(
+				'id'          => 'gear_engine_ai_failover',
+				'label'       => __( 'Fail over to the backup provider if the active provider times out or returns 429/5xx (requires both API keys).', 'gear-engine' ),
+				'description' => __( 'Keeps Digital Fysio online during temporary Google or Anthropic outages.', 'gear-engine' ),
 			)
 		);
 
@@ -325,7 +462,7 @@ class Gear_Engine_Settings {
 			array(
 				'id'          => 'gae_google_places_key',
 				'type'        => 'password',
-				'description' => __( 'Optional API key for clinic and physiotherapist lookups. Defaults to built-in key if empty.', 'gear-engine' ),
+				'description' => __( 'Required for local clinic and physiotherapist lookups via Google Places API (New).', 'gear-engine' ),
 			)
 		);
 
@@ -895,20 +1032,77 @@ class Gear_Engine_Settings {
 	}
 
 	/**
-	 * Render AI model selector with live Google AI Studio integration and custom option.
+	 * Sanitize active AI provider slug.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string
+	 */
+	public function sanitize_ai_provider( $value ): string {
+		$val = is_scalar( $value ) ? sanitize_key( (string) $value ) : 'gemini';
+		return in_array( $val, array( 'gemini', 'claude' ), true ) ? $val : 'gemini';
+	}
+
+	/**
+	 * Sanitize Gemini thinking level.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string
+	 */
+	public function sanitize_thinking_level( $value ): string {
+		$val = is_scalar( $value ) ? strtoupper( sanitize_text_field( (string) $value ) ) : 'LOW';
+		return in_array( $val, array( 'LOW', 'MEDIUM', 'HIGH' ), true ) ? $val : 'LOW';
+	}
+
+	/**
+	 * Render a generic select field.
+	 *
+	 * @param array<string, mixed> $args Field arguments.
+	 */
+	public function render_field_select( array $args ): void {
+		$id          = (string) $args['id'];
+		$default     = (string) ( $args['default'] ?? '' );
+		$value       = (string) get_option( $id, $default );
+		$options     = (array) ( $args['options'] ?? array() );
+		$description = (string) ( $args['description'] ?? '' );
+
+		echo '<select id="' . esc_attr( $id ) . '" name="' . esc_attr( $id ) . '" class="regular-text">';
+		foreach ( $options as $opt_val => $opt_label ) {
+			printf(
+				'<option value="%s"%s>%s</option>',
+				esc_attr( (string) $opt_val ),
+				selected( $value, (string) $opt_val, false ),
+				esc_html( (string) $opt_label )
+			);
+		}
+		echo '</select>';
+
+		if ( '' !== $description ) {
+			printf( '<p class="description">%s</p>', esc_html( $description ) );
+		}
+	}
+
+	/**
+	 * Render AI model selector with live provider model discovery and custom option.
 	 *
 	 * @param array<string, mixed> $args Field arguments.
 	 */
 	public function render_field_ai_model( array $args ): void {
-		$id          = $args['id'];
-		$value       = get_option( $id, 'gemini-3.8-flash' );
-		$description = $args['description'] ?? '';
+		$id          = (string) $args['id'];
+		$provider    = (string) ( $args['provider'] ?? 'gemini' );
+		$default     = (string) ( $args['default'] ?? 'gemini-3.8-flash' );
+		$placeholder = (string) ( $args['placeholder'] ?? 'e.g. gemini-3.8-flash' );
+		$btn_id      = (string) ( $args['btn_id'] ?? 'gae-refresh-models-btn' );
+		$spinner_id  = (string) ( $args['spinner_id'] ?? 'gae-models-spinner' );
+		$status_id   = (string) ( $args['status_id'] ?? 'gae-models-status' );
+		$btn_label   = (string) ( $args['btn_label'] ?? __( 'Fetch Latest Models', 'gear-engine' ) );
+		$value       = (string) get_option( $id, $default );
+		$description = (string) ( $args['description'] ?? '' );
 
-		$models    = Gear_Engine_AI_API::get_available_models();
+		$models    = Gear_Engine_AI_Client::get_available_models( $provider );
 		$is_custom = ! array_key_exists( $value, $models ) && ! empty( $value );
 
 		echo '<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">';
-		echo '<select id="' . esc_attr( $id ) . '_select" onchange="gaeToggleModelInput(this.value);" class="regular-text">';
+		echo '<select id="' . esc_attr( $id ) . '_select" onchange="gaeToggleModelInput(\'' . esc_js( $id ) . '\', this.value);" class="regular-text">';
 		foreach ( $models as $model_key => $model_label ) {
 			printf(
 				'<option value="%s"%s>%s</option>',
@@ -924,41 +1118,47 @@ class Gear_Engine_Settings {
 		);
 		echo '</select>';
 
-		echo '<button type="button" id="gae-refresh-models-btn" class="button button-secondary" title="' . esc_attr__( 'Query Google AI Studio for new and updated Gemini models', 'gear-engine' ) . '">';
+		echo '<button type="button" id="' . esc_attr( $btn_id ) . '" class="button button-secondary gae-refresh-provider-models-btn" data-provider="' . esc_attr( $provider ) . '" data-select="#' . esc_attr( $id ) . '_select" data-input="#' . esc_attr( $id ) . '" data-spinner="#' . esc_attr( $spinner_id ) . '" data-status="#' . esc_attr( $status_id ) . '">';
 		echo '<span class="dashicons dashicons-update"></span>';
-		echo '<span>' . esc_html__( 'Fetch Latest Models from Google AI', 'gear-engine' ) . '</span>';
+		echo '<span>' . esc_html( $btn_label ) . '</span>';
 		echo '</button>';
-		echo '<span id="gae-models-spinner" class="spinner" style="float:none; margin: 0 4px;"></span>';
-		echo '<span id="gae-models-status" style="font-size: 13px; font-weight: 500;"></span>';
+		echo '<span id="' . esc_attr( $spinner_id ) . '" class="spinner" style="float:none; margin: 0 4px;"></span>';
+		echo '<span id="' . esc_attr( $status_id ) . '" style="font-size: 13px; font-weight: 500;"></span>';
 		echo '</div>';
 
 		printf(
-			'<input type="text" id="%s" name="%s" value="%s" class="regular-text" style="%s; margin-top: 6px;" placeholder="e.g. gemini-3.8-flash" />',
+			'<input type="text" id="%s" name="%s" value="%s" class="regular-text" style="%s; margin-top: 6px;" placeholder="%s" />',
 			esc_attr( $id ),
 			esc_attr( $id ),
-			esc_attr( (string) $value ),
-			$is_custom ? 'display: block;' : 'display: none;'
+			esc_attr( $value ),
+			$is_custom ? 'display: block;' : 'display: none;',
+			esc_attr( $placeholder )
 		);
 
 		if ( ! empty( $description ) ) {
 			printf( '<p class="description">%s</p>', esc_html( $description ) );
 		}
-		echo '<p class="description" style="color: #64748b; margin-top: 4px;">' . esc_html__( 'The model list dynamically refreshes from Google AI Studio every 7 days (and during daily sync) to keep pace with new model releases and deprecations.', 'gear-engine' ) . '</p>';
+		echo '<p class="description" style="color: #64748b; margin-top: 4px;">' . esc_html__( 'Model lists refresh dynamically from Google AI Studio and Anthropic API every 7 days (and during daily sync).', 'gear-engine' ) . '</p>';
 
-		?>
-		<script>
-		function gaeToggleModelInput(val) {
-			var input = document.getElementById('<?php echo esc_js( $id ); ?>');
-			if (val === 'custom') {
-				input.style.display = 'block';
-				input.focus();
-			} else {
-				input.style.display = 'none';
-				input.value = val;
+		static $toggle_script_printed = false;
+		if ( ! $toggle_script_printed ) {
+			$toggle_script_printed = true;
+			?>
+			<script>
+			function gaeToggleModelInput(fieldId, val) {
+				var input = document.getElementById(fieldId);
+				if (!input) return;
+				if (val === 'custom') {
+					input.style.display = 'block';
+					input.focus();
+				} else {
+					input.style.display = 'none';
+					input.value = val;
+				}
 			}
+			</script>
+			<?php
 		}
-		</script>
-		<?php
 	}
 
 	/**
@@ -1525,16 +1725,24 @@ class Gear_Engine_Settings {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'gear-engine' ) ), 403 );
 		}
 
-		$models = Gear_Engine_AI_API::get_available_models( true );
+		$provider = isset( $_POST['provider'] ) ? sanitize_key( wp_unslash( $_POST['provider'] ) ) : 'gemini';
+		if ( ! in_array( $provider, array( 'gemini', 'claude' ), true ) ) {
+			$provider = 'gemini';
+		}
+
+		$models         = Gear_Engine_AI_Client::get_available_models( $provider, true );
+		$provider_label = ( 'claude' === $provider ) ? 'Anthropic Claude' : 'Google AI';
 
 		wp_send_json_success(
 			array(
-				'message' => sprintf(
-					/* translators: %d: count of models */
-					__( 'Updated! %d models available from Google AI.', 'gear-engine' ),
-					count( $models )
+				'provider' => $provider,
+				'message'  => sprintf(
+					/* translators: 1: count of models, 2: provider name */
+					__( 'Updated! %1$d models available from %2$s.', 'gear-engine' ),
+					count( $models ),
+					$provider_label
 				),
-				'models'  => $models,
+				'models'   => $models,
 			)
 		);
 	}

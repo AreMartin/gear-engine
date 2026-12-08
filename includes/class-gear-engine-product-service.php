@@ -17,6 +17,22 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Gear_Engine_Product_Service {
 
+	public const OPTION_SEARCH_CACHE_VERSION = 'gear_engine_product_search_cache_v';
+
+	/**
+	 * Bump product search cache version when products change.
+	 *
+	 * @return void
+	 */
+	public static function flush_search_cache(): void {
+		if ( class_exists( 'Gear_Engine_Sync_Engine' ) && Gear_Engine_Sync_Engine::is_bulk_syncing() ) {
+			return;
+		}
+		if ( function_exists( 'update_option' ) ) {
+			update_option( self::OPTION_SEARCH_CACHE_VERSION, (string) time(), false );
+		}
+	}
+
 	/**
 	 * Shared read path for raw gear posts.
 	 *
@@ -60,6 +76,45 @@ class Gear_Engine_Product_Service {
 	}
 
 	/**
+	 * Hydrate normalized product cards for explicit CPT post IDs.
+	 *
+	 * @param array<int, int|string> $ids List of exercise_gear post IDs.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function get_products_by_ids( array $ids ): array {
+		$items = array();
+		$seen  = array();
+
+		foreach ( $ids as $raw_id ) {
+			$id = absint( $raw_id );
+			if ( $id <= 0 || isset( $seen[ $id ] ) ) {
+				continue;
+			}
+			$seen[ $id ] = true;
+
+			$post = function_exists( 'get_post' ) ? get_post( $id ) : null;
+			if ( ! $post instanceof WP_Post || Gear_Engine_CPT::POST_TYPE !== $post->post_type ) {
+				continue;
+			}
+			if ( isset( $post->post_status ) && 'publish' !== $post->post_status ) {
+				continue;
+			}
+
+			$item_data = Gear_Engine_CPT::get_product_data( $post, false );
+			if ( empty( $item_data ) ) {
+				continue;
+			}
+
+			$formatted = self::score_and_format_item( $item_data, array(), array(), 0.0, 0.0 );
+			if ( null !== $formatted ) {
+				$items[] = self::strip_internal_fields( $formatted );
+			}
+		}
+
+		return $items;
+	}
+
+	/**
 	 * Search and rank products from the exercise_gear CPT.
 	 *
 	 * @param array $args {
@@ -88,6 +143,7 @@ class Gear_Engine_Product_Service {
 				$keywords[] = mb_strtolower( $trimmed, 'UTF-8' );
 			}
 		}
+		$keywords = array_values( array_unique( $keywords ) );
 
 		$min_price     = isset( $args['min_price'] ) ? (float) $args['min_price'] : 0.0;
 		$max_price     = isset( $args['max_price'] ) ? (float) $args['max_price'] : 0.0;
@@ -95,50 +151,121 @@ class Gear_Engine_Product_Service {
 		$sort          = isset( $args['sort'] ) ? (string) $args['sort'] : 'score';
 		$exclude_urls  = isset( $args['exclude_urls'] ) && is_array( $args['exclude_urls'] ) ? $args['exclude_urls'] : array();
 		$in_stock_only = ! isset( $args['in_stock_only'] ) || (bool) $args['in_stock_only'];
-		$category      = ! empty( $args['category'] ) ? sanitize_text_field( $args['category'] ) : '';
+		$category      = ! empty( $args['category'] ) ? sanitize_text_field( (string) $args['category'] ) : '';
 
-		// Build meta query.
-		$meta_query = array( 'relation' => 'AND' );
+		$catalog = self::load_search_catalog( $category, $in_stock_only, $min_price, $max_price );
+		$matched = array();
 
-		if ( $min_price > 0 ) {
-			$meta_query[] = array(
-				'key'     => Gear_Engine_CPT::META_PRICE,
-				'value'   => $min_price,
-				'type'    => 'NUMERIC',
-				'compare' => '>=',
-			);
+		if ( empty( $catalog ) && empty( $category ) ) {
+			// Fall back to seeded sample products for empty/dev environments.
+			$samples = Gear_Engine_CPT::get_sample_products_definitions();
+			foreach ( $samples as $sample ) {
+				$scored = self::score_and_format_item( $sample, $keywords, $exclude_urls, $min_price, $max_price );
+				if ( null !== $scored ) {
+					$matched[] = $scored;
+				}
+			}
+		} else {
+			foreach ( $catalog as $item_data ) {
+				if ( $in_stock_only && array_key_exists( 'in_stock', $item_data ) && ! $item_data['in_stock'] ) {
+					continue;
+				}
+				$scored = self::score_and_format_item( $item_data, $keywords, $exclude_urls, $min_price, $max_price );
+				if ( null !== $scored ) {
+					$matched[] = $scored;
+				}
+			}
 		}
 
-		if ( $max_price > 0 ) {
-			$meta_query[] = array(
-				'key'     => Gear_Engine_CPT::META_PRICE,
-				'value'   => $max_price,
-				'type'    => 'NUMERIC',
-				'compare' => '<=',
-			);
-		}
+		// Filter out items that failed hard criteria.
+		$matched = array_filter(
+			$matched,
+			function ( $item ) {
+				return null !== $item && ( $item['score'] > -1000 );
+			}
+		);
 
-		if ( $in_stock_only ) {
-			$meta_query[] = array(
-				'key'     => Gear_Engine_CPT::META_IN_STOCK,
-				'value'   => 1,
-				'compare' => '=',
-			);
+		// Sort results according to requested intent.
+		usort(
+			$matched,
+			function ( $a, $b ) use ( $sort ) {
+				if ( 'price_asc' === $sort ) {
+					return ( $a['raw_price'] <=> $b['raw_price'] ) ?: ( $b['score'] <=> $a['score'] );
+				}
+				if ( 'price_desc' === $sort ) {
+					return ( $b['raw_price'] <=> $a['raw_price'] ) ?: ( $b['score'] <=> $a['score'] );
+				}
+				return $b['score'] <=> $a['score'];
+			}
+		);
+
+		// Slice to limit and return clean card format.
+		$top = array_slice( $matched, 0, $limit );
+		return array_map( array( __CLASS__, 'strip_internal_fields' ), $top );
+	}
+
+	/**
+	 * Load catalog items for search, using a short-lived transient index in full WordPress runtime.
+	 *
+	 * @param string $category      Category slug or empty.
+	 * @param bool   $in_stock_only Whether in-stock is required.
+	 * @param float  $min_price     Min price filter (used only on uncached queries).
+	 * @param float  $max_price     Max price filter (used only on uncached queries).
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function load_search_catalog( string $category, bool $in_stock_only, float $min_price, float $max_price ): array {
+		// In full WordPress runtime without category filter, cache the compact catalog
+		// across all <= 2000 published products so searches never cap at 50 posts.
+		$can_use_cache = defined( 'WPINC' ) && '' === $category && function_exists( 'get_transient' );
+		if ( $can_use_cache ) {
+			$ver       = (string) get_option( self::OPTION_SEARCH_CACHE_VERSION, '1' );
+			$cache_key = 'gear_engine_prod_idx_v' . $ver;
+			$cached    = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
 		}
 
 		$query_args = array(
 			'post_type'              => Gear_Engine_CPT::POST_TYPE,
 			'post_status'            => 'publish',
-			'posts_per_page'         => 50,
+			'posts_per_page'         => 2000,
 			'no_found_rows'          => true,
 			'update_post_term_cache' => false,
+			'update_post_meta_cache' => true,
 		);
 
-		if ( count( $meta_query ) > 1 ) {
-			$query_args['meta_query'] = $meta_query;
+		if ( ! $can_use_cache ) {
+			$meta_query = array( 'relation' => 'AND' );
+			if ( $min_price > 0 ) {
+				$meta_query[] = array(
+					'key'     => Gear_Engine_CPT::META_PRICE,
+					'value'   => $min_price,
+					'type'    => 'NUMERIC',
+					'compare' => '>=',
+				);
+			}
+			if ( $max_price > 0 ) {
+				$meta_query[] = array(
+					'key'     => Gear_Engine_CPT::META_PRICE,
+					'value'   => $max_price,
+					'type'    => 'NUMERIC',
+					'compare' => '<=',
+				);
+			}
+			if ( $in_stock_only ) {
+				$meta_query[] = array(
+					'key'     => Gear_Engine_CPT::META_IN_STOCK,
+					'value'   => 1,
+					'compare' => '=',
+				);
+			}
+			if ( count( $meta_query ) > 1 ) {
+				$query_args['meta_query'] = $meta_query;
+			}
 		}
 
-		if ( ! empty( $category ) ) {
+		if ( '' !== $category ) {
 			$query_args['tax_query'] = array(
 				array(
 					'taxonomy' => Gear_Engine_CPT::TAXONOMY,
@@ -149,55 +276,44 @@ class Gear_Engine_Product_Service {
 		}
 
 		$query = new WP_Query( $query_args );
-		$matched = array();
-
-		// If no posts in DB, fall back to seeded sample products for development/testing.
 		if ( ! $query->have_posts() ) {
-			$samples = Gear_Engine_CPT::get_sample_products_definitions();
-			foreach ( $samples as $sample ) {
-				$matched[] = self::score_and_format_item( $sample, $keywords, $exclude_urls, $min_price, $max_price );
-			}
-		} else {
-			foreach ( $query->posts as $post ) {
-				$item_data = Gear_Engine_CPT::get_product_data( $post );
-				if ( ! empty( $item_data ) ) {
-					$matched[] = self::score_and_format_item( $item_data, $keywords, $exclude_urls, $min_price, $max_price );
-				}
+			return array();
+		}
+
+		$items = array();
+		foreach ( $query->posts as $post ) {
+			$item_data = Gear_Engine_CPT::get_product_data( $post, false );
+			if ( ! empty( $item_data ) ) {
+				$items[] = $item_data;
 			}
 		}
 
-		// Filter out items that failed hard criteria.
-		$matched = array_filter( $matched, function( $item ) {
-			return null !== $item && ( $item['score'] > -1000 );
-		} );
+		if ( $can_use_cache && function_exists( 'set_transient' ) ) {
+			set_transient( $cache_key, $items, HOUR_IN_SECONDS );
+		}
 
-		// Sort results according to requested intent.
-		usort( $matched, function( $a, $b ) use ( $sort ) {
-			if ( 'price_asc' === $sort ) {
-				return ( $a['raw_price'] <=> $b['raw_price'] ) ?: ( $b['score'] <=> $a['score'] );
-			}
-			if ( 'price_desc' === $sort ) {
-				return ( $b['raw_price'] <=> $a['raw_price'] ) ?: ( $b['score'] <=> $a['score'] );
-			}
-			return $b['score'] <=> $a['score'];
-		} );
+		return $items;
+	}
 
-		// Slice to limit.
-		$top = array_slice( $matched, 0, $limit );
-
-		// Return clean card format for front-end templates.
-		return array_map( function( $item ) {
-			return array(
-				'id'          => $item['id'] ?? 0,
-				'tittel'      => $item['tittel'],
-				'butikk'      => $item['butikk'],
-				'pris'        => $item['pris'],
-				'forpris'     => $item['forpris'] ?? '',
-				'url'         => $item['url'],
-				'bilde_url'   => $item['bilde_url'],
-				'beskrivelse' => $item['beskrivelse'] ?? '',
-			);
-		}, $top );
+	/**
+	 * Strip internal scoring fields before returning a product card.
+	 *
+	 * @param array<string, mixed> $item Scored item.
+	 * @return array<string, mixed>
+	 */
+	private static function strip_internal_fields( array $item ): array {
+		return array(
+			'id'                => $item['id'] ?? 0,
+			'tittel'            => $item['tittel'],
+			'butikk'            => $item['butikk'],
+			'pris'              => $item['pris'],
+			'forpris'           => $item['forpris'] ?? '',
+			'raw_price'         => $item['raw_price'] ?? 0.0,
+			'raw_regular_price' => $item['raw_regular_price'] ?? 0.0,
+			'url'               => $item['url'],
+			'bilde_url'         => $item['bilde_url'],
+			'beskrivelse'       => $item['beskrivelse'] ?? '',
+		);
 	}
 
 	/**
@@ -221,11 +337,12 @@ class Gear_Engine_Product_Service {
 			return null;
 		}
 
-		$title = mb_strtolower( (string) ( $item['title'] ?? '' ), 'UTF-8' );
-		$desc  = mb_strtolower( (string) ( $item['excerpt'] ?? '' ), 'UTF-8' );
-		$url   = (string) ( $item['affiliate_url'] ?? '#' );
+		$title    = mb_strtolower( (string) ( $item['title'] ?? '' ), 'UTF-8' );
+		$desc     = mb_strtolower( (string) ( $item['excerpt'] ?? '' ), 'UTF-8' );
+		$merchant = mb_strtolower( (string) ( $item['merchant'] ?? '' ), 'UTF-8' );
+		$url      = (string) ( $item['affiliate_url'] ?? '#' );
 
-		$score = 100.0;
+		$score       = 100.0;
 		$match_count = 0;
 		$full_phrase = implode( ' ', $keywords );
 
@@ -248,12 +365,20 @@ class Gear_Engine_Product_Service {
 				$score += 60;
 				$match_count++;
 			}
+			if ( false !== mb_strpos( $merchant, $kw ) ) {
+				$score += 40;
+				$match_count++;
+			}
+		}
+
+		if ( ! empty( $keywords ) && 0 === $match_count ) {
+			return null;
 		}
 
 		// Reward products on sale.
 		if ( $raw_regular > $raw_price && $raw_price > 0 ) {
 			$discount_pct = ( ( $raw_regular - $raw_price ) / $raw_regular ) * 100;
-			$score += $discount_pct * 2;
+			$score       += $discount_pct * 2;
 		}
 
 		// Penalize already shown URLs to keep recommendations fresh.
@@ -265,16 +390,17 @@ class Gear_Engine_Product_Service {
 		$formatted_reg   = ! empty( $item['formatted_regular'] ) ? $item['formatted_regular'] : ( $raw_regular > $raw_price ? number_format( $raw_regular, 0, ',', ' ' ) . ' kr' : '' );
 
 		return array(
-			'id'          => $item['id'] ?? 0,
-			'tittel'      => $item['title'] ?? 'Treningsutstyr',
-			'butikk'      => ! empty( $item['merchant'] ) ? $item['merchant'] : 'Nettbutikk',
-			'pris'        => $formatted_price,
-			'forpris'     => $formatted_reg,
-			'url'         => $url,
-			'bilde_url'   => ! empty( $item['image_url'] ) ? $item['image_url'] : 'https://placehold.co/600x450/1e293b/ffffff?text=Bilde+mangler',
-			'beskrivelse' => ! empty( $item['excerpt'] ) ? wp_strip_all_tags( $item['excerpt'] ) : '',
-			'raw_price'   => $raw_price,
-			'score'       => $score,
+			'id'                => $item['id'] ?? 0,
+			'tittel'            => $item['title'] ?? 'Treningsutstyr',
+			'butikk'            => ! empty( $item['merchant'] ) ? $item['merchant'] : 'Nettbutikk',
+			'pris'              => $formatted_price,
+			'forpris'           => $formatted_reg,
+			'url'               => $url,
+			'bilde_url'         => ! empty( $item['image_url'] ) ? $item['image_url'] : 'https://placehold.co/600x450/1e293b/ffffff?text=Bilde+mangler',
+			'beskrivelse'       => ! empty( $item['excerpt'] ) ? wp_strip_all_tags( (string) $item['excerpt'] ) : '',
+			'raw_price'         => $raw_price,
+			'raw_regular_price' => $raw_regular,
+			'score'             => $score,
 		);
 	}
 }
@@ -284,4 +410,3 @@ class Gear_Engine_Product_Service {
 if ( ! class_exists( 'GAE_Product_Service', false ) ) {
 	class_alias( 'Gear_Engine_Product_Service', 'GAE_Product_Service' );
 }
-
