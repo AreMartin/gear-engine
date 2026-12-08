@@ -71,7 +71,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 			
 			<!-- Typing Animated Indicator -->
 			<div id="fysio-typing" class="print-hidden hidden message-enter self-start" style="display: none !important;">
-				<div class="flex bg-white border border-gray-200 shadow-sm gap-1.5 items-center fysio-typing-box" style="border-radius: 24px !important; border-top-left-radius: 8px !important; padding: 0.875rem 1.25rem !important; display: flex !important; align-items: center !important; gap: 6px !important; background: white !important;">
+				<div class="flex gap-1.5 items-center fysio-typing-box" style="padding: 4px 2px !important; display: flex !important; align-items: center !important; gap: 6px !important; background: transparent !important; border: none !important; box-shadow: none !important;">
 					<div class="typing-dot" style="width: 7px !important; height: 7px !important; min-width: 7px !important; min-height: 7px !important; background-color: #9ca3af !important; border-radius: 50% !important; display: inline-block !important;"></div>
 					<div class="typing-dot" style="width: 7px !important; height: 7px !important; min-width: 7px !important; min-height: 7px !important; background-color: #9ca3af !important; border-radius: 50% !important; display: inline-block !important;"></div>
 					<div class="typing-dot" style="width: 7px !important; height: 7px !important; min-width: 7px !important; min-height: 7px !important; background-color: #9ca3af !important; border-radius: 50% !important; display: inline-block !important;"></div>
