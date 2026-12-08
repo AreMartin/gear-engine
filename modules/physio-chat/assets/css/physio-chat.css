@@ -179,6 +179,7 @@
 
 textarea#fysio-input {
 	flex: 1 1 auto !important;
+	min-width: 0 !important;
 	width: 100% !important;
 	background: transparent !important;
 	border: none !important;
@@ -277,6 +278,7 @@ button.fysio-mic-btn.is-listening {
 	box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
 	line-height: 1.6 !important;
 	width: 100% !important;
+	overflow-wrap: break-word !important;
 }
 
 .fysio-bot-msg-row {
@@ -284,6 +286,7 @@ button.fysio-mic-btn.is-listening {
 	display: flex !important;
 	flex-direction: column !important;
 	width: 100% !important;
+	min-width: 0 !important;
 	max-width: 740px !important;
 }
 
@@ -297,6 +300,7 @@ button.fysio-mic-btn.is-listening {
 	box-shadow: none !important;
 	line-height: 1.65 !important;
 	width: 100% !important;
+	overflow-wrap: break-word !important;
 }
 
 .fysio-msg-actions {
