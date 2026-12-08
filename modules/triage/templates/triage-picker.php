@@ -14,8 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 <div class="gear-engine-triage-picker" role="group" aria-label="<?php esc_attr_e( 'Velg område for symptomsjekk', 'gear-engine' ); ?>">
 	<div class="gear-engine-triage-picker__header">
 		<div class="overline"><?php esc_html_e( 'Digital triage · ca. 2 minutter', 'gear-engine' ); ?></div>
-		<h1 class="headline-l" style="margin-top:4px"><?php esc_html_e( 'Hvor har du vondt?', 'gear-engine' ); ?></h1>
-		<p class="body-m muted" style="margin-top:8px"><?php esc_html_e( 'Velg området som plager deg mest for å starte en målrettet vurdering.', 'gear-engine' ); ?></p>
+		<h2 class="headline-l gear-engine-triage-picker__title"><?php esc_html_e( 'Hvor har du vondt?', 'gear-engine' ); ?></h2>
+		<p class="body-m muted gear-engine-triage-picker__intro"><?php esc_html_e( 'Velg området som plager deg mest for å starte en målrettet vurdering.', 'gear-engine' ); ?></p>
 	</div>
 
 	<div class="region-grid">
@@ -25,10 +25,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 			?>
 			<a class="region-tile region-card <?php echo ! empty( $card['image_url'] ) ? 'has-image' : 'is-text-only'; ?>" href="<?php echo esc_url( $card['url'] ); ?>">
 				<?php if ( ! empty( $card['image_url'] ) ) : ?>
-					<div class="tile-img-box">
+					<div class="tile-img-box" aria-hidden="true">
 						<?php
 						$img_pos    = ! empty( $card['image_position'] ) ? $card['image_position'] : 'center center';
-						$media_html = '<img src="' . esc_url( $card['image_url'] ) . '" alt="' . esc_attr( $card['label'] ) . '" class="tile-image" width="256" height="253" style="object-position:' . esc_attr( $img_pos ) . ';" loading="lazy">';
+						$media_html = '<img src="' . esc_url( $card['image_url'] ) . '" alt="" class="tile-image" width="256" height="253" style="object-position:' . esc_attr( $img_pos ) . ';" loading="lazy">';
 						/**
 						 * Filters the media HTML rendered inside a region tile.
 						 *
@@ -46,7 +46,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<?php endif; ?>
 				</div>
 				<div class="region-tile__right">
-					<span class="region-tile__pill"><?php esc_html_e( '2 min', 'gear-engine' ); ?></span>
+					<?php if ( ! empty( $card['badge'] ) ) : ?>
+						<span class="region-tile__pill"><?php echo esc_html( $card['badge'] ); ?></span>
+					<?php endif; ?>
 					<span class="rc-action" aria-hidden="true">
 						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
 					</span>

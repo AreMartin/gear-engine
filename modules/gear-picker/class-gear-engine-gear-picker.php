@@ -34,6 +34,11 @@ class Gear_Engine_Gear_Picker {
 	public const OPTION_CACHE_VERSION = 'gear_engine_picker_cache_version';
 
 	/**
+	 * Background action hook for warming gear picker caches after feed sync.
+	 */
+	public const WARM_CACHE_HOOK = 'gear_engine_warm_picker_cache';
+
+	/**
 	 * Minimum qualifying products required to show a picker in the hub or cross-links.
 	 */
 	public const MIN_HUB_PRODUCTS = 3;
@@ -67,6 +72,8 @@ class Gear_Engine_Gear_Picker {
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_action( 'save_post_' . Gear_Engine_CPT::POST_TYPE, array( __CLASS__, 'flush_cache' ) );
 		add_action( 'deleted_post', array( __CLASS__, 'flush_cache' ) );
+		add_action( 'gear_engine_sync_completed', array( __CLASS__, 'schedule_cache_warm' ) );
+		add_action( self::WARM_CACHE_HOOK, array( __CLASS__, 'warm_caches' ) );
 	}
 
 	/**
@@ -111,6 +118,63 @@ class Gear_Engine_Gear_Picker {
 		if ( function_exists( 'update_option' ) ) {
 			update_option( self::OPTION_CACHE_VERSION, time(), false );
 		}
+	}
+
+	/**
+	 * Queue background pre-warming of picker caches after a feed sync finishes.
+	 *
+	 * @return void
+	 */
+	public static function schedule_cache_warm(): void {
+		if ( function_exists( 'as_enqueue_async_action' ) ) {
+			if ( ! function_exists( 'as_has_scheduled_action' ) || ! as_has_scheduled_action( self::WARM_CACHE_HOOK ) ) {
+				as_enqueue_async_action( self::WARM_CACHE_HOOK, array(), 'gear-engine' );
+			}
+			return;
+		}
+		if ( function_exists( 'wp_schedule_single_event' ) && function_exists( 'wp_next_scheduled' ) ) {
+			if ( ! wp_next_scheduled( self::WARM_CACHE_HOOK ) ) {
+				wp_schedule_single_event( time() + 5, self::WARM_CACHE_HOOK );
+			}
+		}
+	}
+
+	/**
+	 * Pre-warm product counts and per-type product caches so visitors never hit a cold build.
+	 *
+	 * @return string[] List of picker type slugs warmed.
+	 */
+	public static function warm_caches(): array {
+		if ( ! class_exists( 'Gear_Engine_Product_Service' ) ) {
+			return array();
+		}
+
+		$lock_key = 'gear_engine_picker_cache_warming';
+		if ( function_exists( 'get_transient' ) && get_transient( $lock_key ) ) {
+			return array();
+		}
+		if ( function_exists( 'set_transient' ) ) {
+			set_transient( $lock_key, 1, 120 );
+		}
+
+		$warmed = array();
+		try {
+			self::get_product_counts();
+			foreach ( self::get_types() as $type ) {
+				$config = self::get_config( $type );
+				if ( is_wp_error( $config ) ) {
+					continue;
+				}
+				self::get_products( $type, $config );
+				$warmed[] = $type;
+			}
+		} finally {
+			if ( function_exists( 'delete_transient' ) ) {
+				delete_transient( $lock_key );
+			}
+		}
+
+		return $warmed;
 	}
 
 	/**

@@ -335,6 +335,39 @@ assert_pc( 'albue' === Gear_Engine_Chat_Agent::detect_body_area( 'Jeg har fått 
 assert_pc( 'rygg' === Gear_Engine_Chat_Agent::detect_body_area( 'Akutt korsrygg / lumbago' ), 'chat_agent: Detects korsrygg -> rygg' );
 assert_pc( 'fot-ankel' === Gear_Engine_Chat_Agent::detect_body_area( 'Vondt i akilles etter løping' ), 'chat_agent: Detects akilles -> fot-ankel' );
 assert_pc( 'kne' === Gear_Engine_Chat_Agent::detect_body_area( 'Smerter med løperkne' ), 'chat_agent: Detects løperkne -> kne' );
+assert_pc(
+	array( 'kne', 'rygg', 'hofte' ) === Gear_Engine_Chat_Agent::detect_body_areas( 'Vondt i kneet, korsryggen som stråler til hofta' ),
+	'chat_agent: detect_body_areas preserves mention order across multiple areas'
+);
+assert_pc(
+	'rygg' === Gear_Engine_Chat_Agent::detect_body_area( 'Vondt i kneet og korsryggen som stråler ned i benet' ),
+	'chat_agent: detect_body_area prioritizes rygg over kne when radiating pain cues are present'
+);
+assert_pc(
+	'nakke' === Gear_Engine_Chat_Agent::detect_body_area( 'Smerter i skulder og albue som stråler fra stiv nakke' ),
+	'chat_agent: detect_body_area prioritizes nakke over skulder/albue when radiating cues are present'
+);
+assert_pc(
+	'hofte' === Gear_Engine_Chat_Agent::detect_body_area( 'Smerter i hofte og lyske, litt øm i kneet etter løping' ),
+	'chat_agent: detect_body_area uses earliest-mentioned primary area without radiating cues'
+);
+
+// Conditional tool exposure.
+$triage_tools  = Gear_Engine_Chat_Agent::select_tools( false, false, true, false );
+$ex_tools      = Gear_Engine_Chat_Agent::select_tools( false, false, false, true );
+$clinic_tools  = Gear_Engine_Chat_Agent::select_tools( true, false, false, false );
+$product_tools = Gear_Engine_Chat_Agent::select_tools( false, true, false, false );
+$open_tools    = Gear_Engine_Chat_Agent::select_tools( false, false, false, false );
+assert_pc(
+	empty( $triage_tools ) && empty( $ex_tools ),
+	'chat_agent: select_tools omits tools during pure triage or exercise turns'
+);
+assert_pc(
+	array( 'find_physiotherapist' ) === array_column( $clinic_tools, 'name' )
+	&& array( 'search_products' ) === array_column( $product_tools, 'name' )
+	&& array( 'search_products', 'find_physiotherapist' ) === array_column( $open_tools, 'name' ),
+	'chat_agent: select_tools exposes only relevant tools for clinic, product, and open turns'
+);
 
 $kne_guidance = Gear_Engine_Chat_Agent::build_triage_guidance( 'kne' );
 assert_pc(

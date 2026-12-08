@@ -486,13 +486,19 @@
 	container-type: inline-size;
 	container-name: get-picker;
 }
+.gear-engine-triage-picker .gear-engine-triage-picker__title {
+	margin-top: 4px;
+}
+.gear-engine-triage-picker .gear-engine-triage-picker__intro {
+	margin-top: 8px;
+}
 .gear-engine-triage-picker .region-grid {
 	display: grid;
 	grid-template-columns: 1fr;
 	gap: 12px;
 	margin-top: 22px;
 }
-@container get-picker (min-width: 860px) {
+@container get-picker (min-width: 640px) {
 	.gear-engine-triage-picker .region-grid {
 		grid-template-columns: repeat(2, 1fr);
 		gap: 14px;

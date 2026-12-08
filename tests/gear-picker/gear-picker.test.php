@@ -47,9 +47,20 @@ function esc_url( $s ) { return (string) $s; }
 function esc_html_e( $s ) { echo esc_html( $s ); }
 function esc_attr_e( $s ) { echo esc_attr( $s ); }
 function wp_json_encode( $d ) { return json_encode( $d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ); }
+$GLOBALS['_test_track_transients'] = false;
+$GLOBALS['_test_transients']       = array();
 function get_option( $k, $d = false ) { return $d; }
-function get_transient( $k ) { return false; }
-function set_transient( $k, $v, $t = 0 ) { return true; }
+function get_transient( $k ) { return $GLOBALS['_test_track_transients'] ? ( $GLOBALS['_test_transients'][ $k ] ?? false ) : false; }
+function set_transient( $k, $v, $t = 0 ) {
+	if ( $GLOBALS['_test_track_transients'] ) {
+		$GLOBALS['_test_transients'][ $k ] = $v;
+	}
+	return true;
+}
+function delete_transient( $k ) {
+	unset( $GLOBALS['_test_transients'][ $k ] );
+	return true;
+}
 
 class WP_Error {}
 function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
@@ -827,5 +838,22 @@ t( 'ankle enriched: Futuro Sport Ankelstøtte collapses and resolves specs',
 	&& true === $res_futuro_ank['item']['specs']['straps']
 	&& true === $res_futuro_ank['item']['specs']['sleeve']
 	&& true === $res_futuro_ank['item']['specs']['inversion'] );
+
+// Cache pre-warming + lock behavior.
+$GLOBALS['_test_track_transients'] = true;
+$GLOBALS['_test_transients']       = array();
+Gear_Engine_Product_Service::$raw_posts = array(
+	$make_mock_gear_post( 460, 'Titan Tredemølle Warm Test', 13990 ),
+);
+$warmed_types = Gear_Engine_Gear_Picker::warm_caches();
+t( 'cache warm: warms all picker configs and releases lock transient',
+	in_array( 'treadmill', $warmed_types, true )
+	&& ! isset( $GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] )
+	&& ! empty( $GLOBALS['_test_transients'] ) );
+
+$GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] = 1;
+t( 'cache warm: skips when lock transient is active', array() === Gear_Engine_Gear_Picker::warm_caches() );
+unset( $GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] );
+Gear_Engine_Product_Service::$raw_posts = array();
 
 exit( $failures ? 1 : 0 );

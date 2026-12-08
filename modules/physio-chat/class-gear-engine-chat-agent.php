@@ -29,10 +29,10 @@ class Gear_Engine_Chat_Agent {
 	 */
 	private const BODY_AREA_SYNONYMS = array(
 		'kne'       => array( 'kne', 'kneet', 'knær', 'knesmerte', 'kneskål', 'patella', 'løperkne', 'hoppekne', 'menisk', 'korsbånd', 'slatters', 'pfps' ),
-		'skulder'   => array( 'skulder', 'skulderen', 'skuldre', 'skuldersmerte', 'impingement', 'rotatorcuff', 'rotator cuff', 'frossen skulder', 'supraspinatus', 'kragebein' ),
+		'skulder'   => array( 'skulder', 'skulderen', 'skuldra', 'skuldre', 'skuldersmerte', 'impingement', 'rotatorcuff', 'rotator cuff', 'frossen skulder', 'supraspinatus', 'kragebein' ),
 		'rygg'      => array( 'rygg', 'ryggen', 'korsrygg', 'lumbago', 'isjias', 'hekseskudd', 'prolaps', 'ryggsmerte', 'brystrygg' ),
 		'fot-ankel' => array( 'fot', 'foten', 'føtter', 'ankel', 'ankelen', 'ankler', 'plantar', 'hælspore', 'hæl', 'hælen', 'akilles', 'akillessene', 'overtråkk', 'vrikket', 'fotsåle' ),
-		'hofte'     => array( 'hofte', 'hoften', 'hofter', 'hoftesmerte', 'bekken', 'bekkenløsning', 'lyske', 'lysken', 'piriformis', 'trokanter', 'slimpose i hofta' ),
+		'hofte'     => array( 'hofte', 'hoften', 'hofta', 'hofter', 'hoftesmerte', 'bekken', 'bekkenløsning', 'lyske', 'lysken', 'piriformis', 'trokanter', 'slimpose i hofta' ),
 		'nakke'     => array( 'nakke', 'nakken', 'stiv nakke', 'nakkeprolaps', 'kink', 'nakkesmerte', 'whiplash', 'cervikal' ),
 		'albue'     => array( 'albue', 'albuen', 'albuer', 'tennisalbue', 'golfalbue', 'musearm', 'epikondylitt', 'underarm' ),
 	);
@@ -159,21 +159,135 @@ EOT;
 	}
 
 	/**
-	 * Detect canonical body-area slug across all 7 clinical regions from Norwegian text.
+	 * Detect all canonical body-area slugs mentioned in Norwegian text, ordered by first mention.
+	 *
+	 * @param string $text Combined user intent text.
+	 * @return string[] Ordered list of unique canonical area slugs.
+	 */
+	public static function detect_body_areas( string $text ): array {
+		$lower = mb_strtolower( $text, 'UTF-8' );
+		if ( '' === trim( $lower ) ) {
+			return array();
+		}
+
+		$matches = array();
+		foreach ( self::BODY_AREA_SYNONYMS as $slug => $synonyms ) {
+			foreach ( $synonyms as $term ) {
+				if ( '' === $term ) {
+					continue;
+				}
+				$pos = mb_strpos( $lower, $term, 0, 'UTF-8' );
+				if ( false === $pos ) {
+					continue;
+				}
+				$len = mb_strlen( $term, 'UTF-8' );
+				if ( ! isset( $matches[ $slug ] ) || $pos < $matches[ $slug ]['pos'] || ( $pos === $matches[ $slug ]['pos'] && $len > $matches[ $slug ]['len'] ) ) {
+					$matches[ $slug ] = array(
+						'pos' => $pos,
+						'len' => $len,
+					);
+				}
+			}
+		}
+
+		if ( empty( $matches ) ) {
+			return array();
+		}
+
+		uasort(
+			$matches,
+			static function ( array $a, array $b ): int {
+				if ( $a['pos'] !== $b['pos'] ) {
+					return $a['pos'] <=> $b['pos'];
+				}
+				return $b['len'] <=> $a['len'];
+			}
+		);
+
+		return array_keys( $matches );
+	}
+
+	/**
+	 * Detect primary canonical body-area slug across all 7 clinical regions from Norwegian text.
+	 *
+	 * Respects radiating-pain anatomy (e.g. rygg radiating to hofte/kne/fot-ankel -> rygg;
+	 * nakke radiating to skulder/albue -> nakke) and otherwise prefers the earliest mentioned region.
 	 *
 	 * @param string $text Combined user intent text.
 	 * @return string Canonical area slug (e.g. 'kne', 'fot-ankel', 'hofte', 'nakke', 'albue') or empty.
 	 */
 	public static function detect_body_area( string $text ): string {
-		$lower = mb_strtolower( $text, 'UTF-8' );
-		foreach ( self::BODY_AREA_SYNONYMS as $slug => $synonyms ) {
-			foreach ( $synonyms as $term ) {
-				if ( '' !== $term && false !== mb_strpos( $lower, $term ) ) {
-					return $slug;
-				}
+		$areas = self::detect_body_areas( $text );
+		if ( empty( $areas ) ) {
+			return '';
+		}
+		if ( 1 === count( $areas ) ) {
+			return $areas[0];
+		}
+
+		$lower           = mb_strtolower( $text, 'UTF-8' );
+		$radiating_cues  = array( 'strål', 'isjias', 'nummen', 'prikking', 'nerve', 'ned i ben', 'ut i ben', 'ned i fot', 'ut i arm' );
+		$has_radiation   = self::contains_any( $lower, $radiating_cues );
+
+		if ( $has_radiation ) {
+			if ( in_array( 'rygg', $areas, true ) && array_intersect( $areas, array( 'hofte', 'kne', 'fot-ankel' ) ) ) {
+				return 'rygg';
+			}
+			if ( in_array( 'nakke', $areas, true ) && array_intersect( $areas, array( 'skulder', 'albue' ) ) ) {
+				return 'nakke';
 			}
 		}
-		return '';
+
+		return $areas[0];
+	}
+
+	/**
+	 * Select which function-calling tools to expose for the current turn.
+	 *
+	 * Pure triage or exercise turns do not pay extra tool-definition/roundtrip overhead
+	 * unless product or clinic intent is present (or the turn is open/ambiguous).
+	 *
+	 * @param bool $is_clinic          Clinic/physiotherapist lookup intent.
+	 * @param bool $has_product_intent Equipment/shopping intent.
+	 * @param bool $is_triage          Symptom assessment intent.
+	 * @param bool $is_ovelser         Exercise/rehab intent.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function select_tools( bool $is_clinic, bool $has_product_intent, bool $is_triage, bool $is_ovelser ): array {
+		$is_open = ! $is_clinic && ! $has_product_intent && ! $is_triage && ! $is_ovelser;
+		$tools   = array();
+
+		if ( $has_product_intent || $is_open ) {
+			$tools[] = array(
+				'name'        => 'search_products',
+				'description' => 'Søker i produktdatabasen etter treningsutstyr. Bruk KUN hvis de forhåndsinnlastede produktene i konteksten mangler det kunden spesifikt ber om.',
+				'parameters'  => array(
+					'type'       => 'object',
+					'properties' => array(
+						'query'     => array( 'type' => 'string', 'description' => 'Søkeord, f.eks "sammenleggbar tredemølle"' ),
+						'max_price' => array( 'type' => 'number', 'description' => 'Makspris kunden har nevnt i NOK' ),
+						'min_price' => array( 'type' => 'number', 'description' => 'Minstepris kunden har nevnt i NOK' ),
+					),
+					'required'   => array( 'query' ),
+				),
+			);
+		}
+
+		if ( $is_clinic || $is_open ) {
+			$tools[] = array(
+				'name'        => 'find_physiotherapist',
+				'description' => 'Søker etter fysioterapeuter eller klinikker via Google Places. DU MÅ BRUKE DETTE VERKTØYET når brukeren ber om å finne en behandler og har oppgitt sted.',
+				'parameters'  => array(
+					'type'       => 'object',
+					'properties' => array(
+						'location' => array( 'type' => 'string', 'description' => 'Stedet det skal søkes i, f.eks "Oslo", "Bergen", "Tønsberg"' ),
+					),
+					'required'   => array( 'location' ),
+				),
+			);
+		}
+
+		return $tools;
 	}
 
 	/**
@@ -442,7 +556,11 @@ EOT;
 		$combined_intent = mb_strtolower( $recent_user_text, 'UTF-8' );
 
 		// 4. Detect clinical region & intent across all 7 supported regions.
-		$triage    = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::extract_triage( $history ) : array();
+		$triage         = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::extract_triage( $history ) : array();
+		$detected_areas = self::detect_body_areas( $user_message );
+		if ( empty( $detected_areas ) ) {
+			$detected_areas = self::detect_body_areas( $recent_user_text );
+		}
 		$area_slug = self::detect_body_area( $user_message );
 		if ( '' === $area_slug ) {
 			$area_slug = self::detect_body_area( $recent_user_text );
@@ -455,9 +573,10 @@ EOT;
 		$kw_triage  = array( 'vondt', 'smerte', 'skade', 'verk', 'sliter', 'diagnose', 'hva kan det være', 'stiv', 'hoven', 'låser' );
 		$kw_clinic  = array( 'fysioterapeut', 'klinikk', 'behandler', 'manuellterapeut', 'kiropraktor', 'i nærheten' );
 
-		$is_ovelser = self::contains_any( $combined_intent, $kw_ovelser );
-		$is_triage  = self::contains_any( $combined_intent, $kw_triage );
-		$is_clinic  = self::contains_any( mb_strtolower( $user_message, 'UTF-8' ), $kw_clinic );
+		$is_ovelser         = self::contains_any( $combined_intent, $kw_ovelser );
+		$is_triage          = self::contains_any( $combined_intent, $kw_triage );
+		$is_clinic          = self::contains_any( $combined_intent, $kw_clinic );
+		$has_product_intent = self::has_product_intent( $combined_intent, $min_price, $max_price );
 
 		$injected_sections   = array();
 		$exercise_candidates = array();
@@ -489,6 +608,19 @@ EOT;
 			$triage_guidance = self::build_triage_guidance( $area_slug );
 			if ( '' !== $triage_guidance ) {
 				$injected_sections[] = $triage_guidance;
+			}
+			if ( $is_triage && count( $detected_areas ) > 1 ) {
+				$secondary_areas = array_values(
+					array_filter(
+						$detected_areas,
+						static function ( string $slug ) use ( $area_slug ): bool {
+							return $slug !== $area_slug;
+						}
+					)
+				);
+				if ( ! empty( $secondary_areas ) ) {
+					$injected_sections[] = "\nMERK FLERE OMRÅDER: Brukeren nevnte også " . implode( ', ', $secondary_areas ) . ' — vurder om dette er utstråling/referert smerte fra hovedområdet eller separate plager.';
+				}
 			}
 		}
 
@@ -524,7 +656,7 @@ EOT;
 		}
 
 		// 6. Broad product pre-retrieval ONLY when the message carries shopping/equipment intent.
-		if ( ! $is_clinic && self::has_product_intent( $combined_intent, $min_price, $max_price ) ) {
+		if ( ! $is_clinic && $has_product_intent ) {
 			$clean_sokeord = self::extract_search_keywords( $combined_intent );
 			if ( ! empty( $clean_sokeord ) ) {
 				$broad_products = Gear_Engine_Product_Service::search_products(
@@ -555,32 +687,7 @@ EOT;
 			'parts' => array( array( 'text' => $final_user_prompt ) ),
 		);
 
-		$tools = array(
-			array(
-				'name'        => 'search_products',
-				'description' => 'Søker i produktdatabasen etter treningsutstyr. Bruk KUN hvis de forhåndsinnlastede produktene i konteksten mangler det kunden spesifikt ber om.',
-				'parameters'  => array(
-					'type'       => 'object',
-					'properties' => array(
-						'query'     => array( 'type' => 'string', 'description' => 'Søkeord, f.eks "sammenleggbar tredemølle"' ),
-						'max_price' => array( 'type' => 'number', 'description' => 'Makspris kunden har nevnt i NOK' ),
-						'min_price' => array( 'type' => 'number', 'description' => 'Minstepris kunden har nevnt i NOK' ),
-					),
-					'required'   => array( 'query' ),
-				),
-			),
-			array(
-				'name'        => 'find_physiotherapist',
-				'description' => 'Søker etter fysioterapeuter eller klinikker via Google Places. DU MÅ BRUKE DETTE VERKTØYET når brukeren ber om å finne en behandler og har oppgitt sted.',
-				'parameters'  => array(
-					'type'       => 'object',
-					'properties' => array(
-						'location' => array( 'type' => 'string', 'description' => 'Stedet det skal søkes i, f.eks "Oslo", "Bergen", "Tønsberg"' ),
-					),
-					'required'   => array( 'location' ),
-				),
-			),
-		);
+		$tools = self::select_tools( $is_clinic, $has_product_intent, $is_triage, $is_ovelser );
 
 		$ai_res = Gear_Engine_AI_Client::generate(
 			array(
