@@ -837,7 +837,7 @@ class Gear_Engine_Gear_Picker {
 
 		$posts = Gear_Engine_Product_Service::get_raw_posts(
 			array(
-				'posts_per_page' => (int) apply_filters( 'gear_engine_gear_picker_max_products', 1000 ),
+				'posts_per_page' => (int) apply_filters( 'gear_engine_gear_picker_max_products', 2500 ),
 				'category'       => $category,
 			)
 		);
@@ -902,7 +902,7 @@ class Gear_Engine_Gear_Picker {
 
 		$posts = Gear_Engine_Product_Service::get_raw_posts(
 			array(
-				'posts_per_page' => (int) apply_filters( 'gear_engine_gear_picker_max_products', 1000 ),
+				'posts_per_page' => (int) apply_filters( 'gear_engine_gear_picker_max_products', 2500 ),
 			)
 		);
 

@@ -480,9 +480,12 @@ class Gear_Engine_Protocol_Viewer {
 	 * @return void
 	 */
 	public function register_assets(): void {
-		$base = GEAR_ENGINE_URL . 'modules/exercises/assets/';
-		wp_register_style( 'gear-engine-protocol-viewer', $base . 'css/protocol-viewer.css', array( 'gear-engine-tokens' ), GEAR_ENGINE_VERSION );
-		wp_register_script( 'gear-engine-protocol-viewer', $base . 'js/protocol-viewer.js', array(), GEAR_ENGINE_VERSION, true );
+		$base      = GEAR_ENGINE_URL . 'modules/exercises/assets/';
+		$base_path = GEAR_ENGINE_PATH . 'modules/exercises/assets/';
+		$css_ver   = file_exists( $base_path . 'css/protocol-viewer.css' ) ? (string) filemtime( $base_path . 'css/protocol-viewer.css' ) : GEAR_ENGINE_VERSION;
+		$js_ver    = file_exists( $base_path . 'js/protocol-viewer.js' ) ? (string) filemtime( $base_path . 'js/protocol-viewer.js' ) : GEAR_ENGINE_VERSION;
+		wp_register_style( 'gear-engine-protocol-viewer', $base . 'css/protocol-viewer.css', array( 'gear-engine-tokens' ), $css_ver );
+		wp_register_script( 'gear-engine-protocol-viewer', $base . 'js/protocol-viewer.js', array(), $js_ver, true );
 	}
 
 	/**

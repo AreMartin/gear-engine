@@ -699,16 +699,21 @@ class Gear_Engine_Triage {
 	 * @return void
 	 */
 	public function register_assets(): void {
-		$base = GEAR_ENGINE_URL . 'modules/triage/assets/';
+		$base      = GEAR_ENGINE_URL . 'modules/triage/assets/';
+		$base_path = GEAR_ENGINE_PATH . 'modules/triage/assets/';
+		$ver       = static function ( string $rel ) use ( $base_path ): string {
+			$file = $base_path . $rel;
+			return file_exists( $file ) ? (string) filemtime( $file ) : GEAR_ENGINE_VERSION;
+		};
 
-		wp_register_style( 'gear-engine-triage', $base . 'css/triage.css', array( 'gear-engine-tokens' ), GEAR_ENGINE_VERSION );
-		wp_register_script( 'gear-engine-triage-rules', $base . 'js/triage-rules.js', array(), GEAR_ENGINE_VERSION, true );
-		wp_register_script( 'gear-engine-triage-icons', $base . 'js/triage-icons.js', array(), GEAR_ENGINE_VERSION, true );
+		wp_register_style( 'gear-engine-triage', $base . 'css/triage.css', array( 'gear-engine-tokens' ), $ver( 'css/triage.css' ) );
+		wp_register_script( 'gear-engine-triage-rules', $base . 'js/triage-rules.js', array(), $ver( 'js/triage-rules.js' ), true );
+		wp_register_script( 'gear-engine-triage-icons', $base . 'js/triage-icons.js', array(), $ver( 'js/triage-icons.js' ), true );
 		wp_register_script(
 			'gear-engine-triage',
 			$base . 'js/triage-engine.js',
 			array( 'gear-engine-triage-rules', 'gear-engine-triage-icons' ),
-			GEAR_ENGINE_VERSION,
+			$ver( 'js/triage-engine.js' ),
 			true
 		);
 	}
@@ -765,11 +770,12 @@ class Gear_Engine_Triage {
 			return;
 		}
 
+		$editor_js_path = GEAR_ENGINE_PATH . 'modules/triage/assets/js/block-editor.js';
 		wp_register_script(
 			'gear-engine-triage-block-editor',
 			GEAR_ENGINE_URL . 'modules/triage/assets/js/block-editor.js',
 			array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor' ),
-			GEAR_ENGINE_VERSION,
+			file_exists( $editor_js_path ) ? (string) filemtime( $editor_js_path ) : GEAR_ENGINE_VERSION,
 			true
 		);
 		wp_localize_script( 'gear-engine-triage-block-editor', 'gearEngineTriageBlock', array( 'regions' => self::get_regions() ) );

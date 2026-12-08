@@ -31,6 +31,17 @@ class Gear_Engine_Gutenberg_Block {
 	}
 
 	/**
+	 * Resolve a cache-busting asset version using filemtime() with constant fallback.
+	 *
+	 * @param string $relative_path Path relative to GEAR_ENGINE_PATH.
+	 * @return string
+	 */
+	private static function get_asset_version( string $relative_path ): string {
+		$full_path = GEAR_ENGINE_PATH . $relative_path;
+		return file_exists( $full_path ) ? (string) filemtime( $full_path ) : GEAR_ENGINE_VERSION;
+	}
+
+	/**
 	 * Register Gutenberg dynamic block type and editor assets.
 	 *
 	 * @return void
@@ -41,7 +52,7 @@ class Gear_Engine_Gutenberg_Block {
 			'gae-block-editor-script',
 			GEAR_ENGINE_URL . 'assets/js/block.js',
 			array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-block-editor', 'wp-server-side-render', 'wp-api-fetch' ),
-			GEAR_ENGINE_VERSION,
+			self::get_asset_version( 'assets/js/block.js' ),
 			true
 		);
 
@@ -50,7 +61,7 @@ class Gear_Engine_Gutenberg_Block {
 			'gae-block-style',
 			GEAR_ENGINE_URL . 'assets/css/product-card.css',
 			array(),
-			GEAR_ENGINE_VERSION
+			self::get_asset_version( 'assets/css/product-card.css' )
 		);
 
 		register_block_type(
@@ -92,7 +103,7 @@ class Gear_Engine_Gutenberg_Block {
 			'gae-product-card-css',
 			GEAR_ENGINE_URL . 'assets/css/product-card.css',
 			array(),
-			GEAR_ENGINE_VERSION
+			self::get_asset_version( 'assets/css/product-card.css' )
 		);
 	}
 
@@ -175,7 +186,7 @@ class Gear_Engine_Gutenberg_Block {
 		}
 
 		// Ensure CSS is loaded.
-		wp_enqueue_style( 'gae-product-card-css', GEAR_ENGINE_URL . 'assets/css/product-card.css', array(), GEAR_ENGINE_VERSION );
+		wp_enqueue_style( 'gae-product-card-css', GEAR_ENGINE_URL . 'assets/css/product-card.css', array(), self::get_asset_version( 'assets/css/product-card.css' ) );
 
 		// Determine AI insights summary text.
 		$ai_pitch = '';
@@ -281,4 +292,3 @@ class Gear_Engine_Gutenberg_Block {
 if ( ! class_exists( 'GAE_Gutenberg_Block', false ) ) {
 	class_alias( 'Gear_Engine_Gutenberg_Block', 'GAE_Gutenberg_Block' );
 }
-

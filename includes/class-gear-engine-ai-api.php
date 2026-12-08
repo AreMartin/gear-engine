@@ -149,7 +149,7 @@ class Gear_Engine_AI_API {
 		$context_raw = $request->get_param( 'context' );
 		$product_id  = absint( $request->get_param( 'product_id' ) );
 		$ean         = sanitize_text_field( (string) $request->get_param( 'ean' ) );
-		$refresh     = (bool) $request->get_param( 'refresh' );
+		$refresh     = (bool) $request->get_param( 'refresh' ) && current_user_can( 'manage_options' );
 
 		// Resolve product data.
 		$product = null;
@@ -196,7 +196,16 @@ class Gear_Engine_AI_API {
 			}
 		}
 
-		// Cache miss: Call Google AI Studio (Gemini) API for 3-5 variations.
+		// Cache miss: enforce per-IP rate limit before calling external AI provider.
+		if ( ! self::check_recommendation_rate_limit() ) {
+			return new \WP_Error(
+				'gear_engine_rate_limited',
+				__( 'For mange forespørsler akkurat nå. Prøv igjen om noen minutter.', 'gear-engine' ),
+				array( 'status' => 429 )
+			);
+		}
+
+		// Cache miss: Call active AI provider for 3-5 variations.
 		$variations = $this->call_google_ai_studio( $product, $context_str );
 
 		// Ensure we have a valid array of variations.
@@ -220,6 +229,29 @@ class Gear_Engine_AI_API {
 			),
 			200
 		);
+	}
+
+	/**
+	 * Per-IP rate limit for cache-miss AI recommendation generation.
+	 *
+	 * @return bool True if within limit.
+	 */
+	private static function check_recommendation_rate_limit(): bool {
+		if ( ! defined( 'WPINC' ) || ! function_exists( 'get_transient' ) ) {
+			return true;
+		}
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( (string) $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( '' === $ip ) {
+			return true;
+		}
+		$max_requests = (int) apply_filters( 'gear_engine_recommendation_rate_limit', 20 );
+		$key          = 'gear_engine_rec_rl_' . md5( $ip );
+		$count        = (int) get_transient( $key );
+		if ( $count >= max( 1, $max_requests ) ) {
+			return false;
+		}
+		set_transient( $key, $count + 1, 600 );
+		return true;
 	}
 
 	/**

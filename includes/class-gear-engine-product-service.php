@@ -48,7 +48,7 @@ class Gear_Engine_Product_Service {
 	 * @return \WP_Post[] Published gear posts.
 	 */
 	public static function get_raw_posts( array $args = array() ): array {
-		$posts_per_page = isset( $args['posts_per_page'] ) ? max( 1, min( 2000, absint( $args['posts_per_page'] ) ) ) : 1000;
+		$posts_per_page = isset( $args['posts_per_page'] ) ? max( 1, min( 2500, absint( $args['posts_per_page'] ) ) ) : 1000;
 		$category       = isset( $args['category'] ) && is_array( $args['category'] ) ? array_values( array_filter( array_map( 'sanitize_title', $args['category'] ) ) ) : array();
 
 		$query_args = array(
