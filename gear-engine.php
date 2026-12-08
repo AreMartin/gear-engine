@@ -138,6 +138,7 @@ function gear_engine_admin_only_options(): array {
 		'gae_max_price',
 		'gae_min_discount_pct',
 		'gae_only_in_stock',
+		'gae_feed_stats',
 	);
 }
 
@@ -196,8 +197,8 @@ function gear_engine_activate_plugin(): void {
 	flush_rewrite_rules();
 
 	// Seed 2 sample test products for immediate Gutenberg block testing.
-	Gear_Engine_CPT::seed_sample_products();
-	update_option( 'gae_sample_products_seeded', 1, false );
+	// Sample seeding is skipped on live installs (run via tests if needed).
+	// Sample seeding flag left unset on live installs.
 
 	// Schedule daily sync WP-Cron job if not already scheduled.
 	if ( ! wp_next_scheduled( 'gae_daily_sync_event' ) ) {

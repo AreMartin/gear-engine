@@ -24,7 +24,9 @@ class Gear_Engine_Settings {
 	/**
 	 * Option group name.
 	 */
-	public const OPTION_GROUP = 'gae_settings_group';
+	public const OPTION_GROUP   = 'gae_settings_group';
+	public const MIN_FEED_SLOTS = 5;
+	public const MAX_FEED_SLOTS = 15;
 
 	/**
 	 * Constructor.
@@ -38,6 +40,9 @@ class Gear_Engine_Settings {
 		add_action( 'wp_ajax_gae_clear_all_products', array( $this, 'ajax_clear_products' ) );
 		add_action( 'wp_ajax_gae_save_dashboard_filters', array( $this, 'ajax_save_filters' ) );
 		add_action( 'wp_ajax_gae_test_feed_url', array( $this, 'ajax_test_feed_url' ) );
+		add_action( 'wp_ajax_gae_sync_chunk', array( $this, 'ajax_sync_chunk' ) );
+		add_action( 'wp_ajax_gae_preview_feed', array( $this, 'ajax_preview_feed' ) );
+		add_action( 'wp_ajax_gae_queue_background_sync', array( $this, 'ajax_queue_background_sync' ) );
 	}
 
 	/**
@@ -133,7 +138,7 @@ class Gear_Engine_Settings {
 			array(
 				'type'              => 'integer',
 				'sanitize_callback' => 'absint',
-				'default'           => 100,
+				'default'           => 2500,
 			)
 		);
 
@@ -147,7 +152,7 @@ class Gear_Engine_Settings {
 				'id'          => 'gae_max_total_products',
 				'type'        => 'number',
 				'step'        => '1',
-				'description' => __( 'Maximum total number of exercise gear products to store in the catalog (default 100). Once reached, no new products will be imported (existing products can still update prices). Set to 0 for unlimited.', 'gear-engine' ),
+				'description' => __( 'Maks antall produkter som lagres totalt i katalogen (standard 2500). Eksisterende produkter fortsetter å oppdatere priser. Sett 0 for ubegrenset.', 'gear-engine' ),
 			)
 		);
 
@@ -436,37 +441,46 @@ class Gear_Engine_Settings {
 			$saved = array();
 			if ( ! empty( $legacy_adtraction ) ) {
 				$saved[] = array(
-					'name'    => 'Adtraction Partner 1',
-					'network' => 'Adtraction',
-					'url'     => $legacy_adtraction,
-					'enabled' => 1,
+					'name'     => 'Adtraction Partner 1',
+					'network'  => 'Adtraction',
+					'url'      => $legacy_adtraction,
+					'enabled'  => 1,
+					'mode'     => 'filtered',
+					'keywords' => '',
 				);
 			}
 			if ( ! empty( $legacy_tradetracker ) ) {
 				$saved[] = array(
-					'name'    => 'TradeTracker Partner 1',
-					'network' => 'TradeTracker',
-					'url'     => $legacy_tradetracker,
-					'enabled' => 1,
+					'name'     => 'TradeTracker Partner 1',
+					'network'  => 'TradeTracker',
+					'url'      => $legacy_tradetracker,
+					'enabled'  => 1,
+					'mode'     => 'filtered',
+					'keywords' => '',
 				);
 			}
 		}
 
-		$slots = array();
-		for ( $i = 0; $i < 5; $i++ ) {
+		$slot_count = max( self::MIN_FEED_SLOTS, min( self::MAX_FEED_SLOTS, count( $saved ) ) );
+		$slots      = array();
+		for ( $i = 0; $i < $slot_count; $i++ ) {
 			if ( isset( $saved[ $i ] ) && is_array( $saved[ $i ] ) ) {
 				$slots[ $i ] = array(
 					'name'    => (string) ( $saved[ $i ]['name'] ?? '' ),
 					'network' => (string) ( $saved[ $i ]['network'] ?? 'Adtraction' ),
 					'url'     => (string) ( $saved[ $i ]['url'] ?? '' ),
-					'enabled' => ! empty( $saved[ $i ]['enabled'] ) ? 1 : 0,
+					'enabled'  => ! empty( $saved[ $i ]['enabled'] ) ? 1 : 0,
+					'mode'     => in_array( (string) ( $saved[ $i ]['mode'] ?? '' ), array( 'all', 'filtered' ), true ) ? (string) $saved[ $i ]['mode'] : 'filtered',
+					'keywords' => (string) ( $saved[ $i ]['keywords'] ?? '' ),
 				);
 			} else {
 				$slots[ $i ] = array(
 					'name'    => '',
 					'network' => 'Adtraction',
 					'url'     => '',
-					'enabled' => 0,
+					'enabled'  => 0,
+					'mode'     => 'all',
+					'keywords' => '',
 				);
 			}
 		}
@@ -489,14 +503,20 @@ class Gear_Engine_Settings {
 		$count     = 0;
 
 		foreach ( $input as $slot ) {
-			if ( $count >= 5 || ! is_array( $slot ) ) {
+			if ( $count >= self::MAX_FEED_SLOTS || ! is_array( $slot ) ) {
 				break;
 			}
 
 			$url     = $this->sanitize_feed_url( (string) ( $slot['url'] ?? '' ) );
 			$name    = sanitize_text_field( (string) ( $slot['name'] ?? '' ) );
 			$network = sanitize_text_field( (string) ( $slot['network'] ?? 'Adtraction' ) );
-			$enabled = ! empty( $slot['enabled'] ) ? 1 : 0;
+			$enabled  = ! empty( $slot['enabled'] ) ? 1 : 0;
+			$raw_mode = strtolower( sanitize_key( (string) ( $slot['mode'] ?? 'filtered' ) ) );
+			$mode     = in_array( $raw_mode, array( 'all', 'filtered' ), true ) ? $raw_mode : 'filtered';
+			$keywords = sanitize_text_field( (string) ( $slot['keywords'] ?? '' ) );
+			if ( '' === $url && '' === $name && 0 === $enabled ) {
+				continue;
+			}
 
 			if ( ! in_array( $network, array( 'Adtraction', 'TradeTracker', 'TradeDoubler', 'Addrevenue', 'Generic' ), true ) ) {
 				$network = 'Adtraction';
@@ -506,7 +526,9 @@ class Gear_Engine_Settings {
 				'name'    => $name,
 				'network' => $network,
 				'url'     => $url,
-				'enabled' => $enabled,
+				'enabled'  => $enabled,
+				'mode'     => $mode,
+				'keywords' => $keywords,
 			);
 
 			$count++;
@@ -521,7 +543,21 @@ class Gear_Engine_Settings {
 	 * @return void
 	 */
 	public function render_feeds_table(): void {
-		$slots        = self::get_feed_slots();
+		$slots      = self::get_feed_slots();
+		$feed_stats = get_option( 'gae_feed_stats', array() );
+		if ( ! is_array( $feed_stats ) ) {
+			$feed_stats = array();
+		}
+		for ( $pad_i = count( $slots ); $pad_i < self::MAX_FEED_SLOTS; $pad_i++ ) {
+			$slots[ $pad_i ] = array(
+				'name'     => '',
+				'network'  => 'Adtraction',
+				'url'      => '',
+				'enabled'  => 0,
+				'mode'     => 'all',
+				'keywords' => '',
+			);
+		}
 		$active_count = 0;
 		$placeholders = array(
 			'e.g. Gymgrossisten (Adtraction)',
@@ -551,15 +587,15 @@ class Gear_Engine_Settings {
 				<div class="gae-feeds-card-title">
 					<span class="dashicons dashicons-rss"></span>
 					<div>
-						<h3><?php esc_html_e( 'Affiliate Partner Feeds (Up to 5 Feeds)', 'gear-engine' ); ?></h3>
+						<h3><?php esc_html_e( 'Partnerfeeder (opptil 15 feeds)', 'gear-engine' ); ?></h3>
 						<p class="description">
-							<?php esc_html_e( 'Configure up to 5 partner product feeds. Toggle feeds active or paused, test connectivity, and auto-detect networks.', 'gear-engine' ); ?>
+							<?php esc_html_e( 'Velg «Alt utstyr» for rene trenings-/rehab-butikker (Treningspartner, Sportgymbutikken), eller «Kun utvalgte kategorier» for apotek og varehus (Farmasiet, XXL).', 'gear-engine' ); ?>
 						</p>
 					</div>
 				</div>
 				<div class="gae-feeds-card-badge">
 					<span class="gae-feed-active-counter" id="gae-feed-active-badge">
-						<?php printf( esc_html__( '%d / %d Active', 'gear-engine' ), $active_count, count( $slots ) ); ?>
+						<?php printf( esc_html__( '%d aktiv(e) av %d', 'gear-engine' ), $active_count, count( $slots ) ); ?>
 					</span>
 				</div>
 			</div>
@@ -568,11 +604,12 @@ class Gear_Engine_Settings {
 				<table class="widefat fixed gae-feeds-table">
 					<thead>
 						<tr>
-							<th style="width: 120px;"><?php esc_html_e( 'Status', 'gear-engine' ); ?></th>
-							<th style="width: 220px;"><?php esc_html_e( 'Partner Name', 'gear-engine' ); ?></th>
-							<th style="width: 140px;"><?php esc_html_e( 'Network', 'gear-engine' ); ?></th>
-							<th><?php esc_html_e( 'Feed URL (XML, JSON, GZIP)', 'gear-engine' ); ?></th>
-							<th style="width: 130px; text-align: right;"><?php esc_html_e( 'Actions', 'gear-engine' ); ?></th>
+							<th style="width: 115px;"><?php esc_html_e( 'Status', 'gear-engine' ); ?></th>
+							<th style="width: 180px;"><?php esc_html_e( 'Partnernavn', 'gear-engine' ); ?></th>
+							<th style="width: 130px;"><?php esc_html_e( 'Nettverk', 'gear-engine' ); ?></th>
+							<th style="width: 175px;"><?php esc_html_e( 'Importmodus', 'gear-engine' ); ?></th>
+							<th><?php esc_html_e( 'Feed-URL (XML, JSON, GZIP)', 'gear-engine' ); ?></th>
+							<th style="width: 245px; text-align: right;"><?php esc_html_e( 'Handlinger', 'gear-engine' ); ?></th>
 						</tr>
 					</thead>
 					<tbody id="gae-feeds-tbody">
@@ -580,7 +617,11 @@ class Gear_Engine_Settings {
 						foreach ( $slots as $i => $slot ) :
 							$has_data   = ! empty( $slot['url'] ) || ! empty( $slot['name'] );
 							$is_visible = ( 0 === $i ) || $has_data || ! empty( $slot['enabled'] );
-							$row_class  = 'gae-feed-row' . ( ! $is_visible ? ' gae-slot-hidden' : '' ) . ( empty( $slot['enabled'] ) ? ' is-paused' : '' );
+							$slot_mode     = in_array( (string) ( $slot['mode'] ?? '' ), array( 'all', 'filtered' ), true ) ? (string) $slot['mode'] : 'filtered';
+							$slot_keywords = (string) ( $slot['keywords'] ?? '' );
+							$slot_label    = '' !== trim( (string) $slot['name'] ) ? trim( (string) $slot['name'] ) : sprintf( '%s #%d', (string) $slot['network'], (int) $i + 1 );
+							$slot_stat     = isset( $feed_stats[ $slot_label ] ) && is_array( $feed_stats[ $slot_label ] ) ? $feed_stats[ $slot_label ] : array();
+							$row_class     = 'gae-feed-row' . ( ! $is_visible ? ' gae-slot-hidden' : '' ) . ( empty( $slot['enabled'] ) ? ' is-paused' : '' );
 							?>
 							<tr class="<?php echo esc_attr( $row_class ); ?>" data-slot="<?php echo (int) $i; ?>">
 								<td style="vertical-align: middle;">
@@ -590,7 +631,7 @@ class Gear_Engine_Settings {
 											<span class="gae-slider"></span>
 										</label>
 										<span class="gae-status-pill <?php echo ! empty( $slot['enabled'] ) ? 'is-active' : 'is-paused'; ?>">
-											<?php echo ! empty( $slot['enabled'] ) ? esc_html__( 'Active', 'gear-engine' ) : esc_html__( 'Paused', 'gear-engine' ); ?>
+											<?php echo ! empty( $slot['enabled'] ) ? esc_html__( 'Aktiv', 'gear-engine' ) : esc_html__( 'Pauset', 'gear-engine' ); ?>
 										</span>
 									</div>
 								</td>
@@ -607,13 +648,43 @@ class Gear_Engine_Settings {
 									</select>
 								</td>
 								<td>
+									<select name="gae_feeds[<?php echo (int) $i; ?>][mode]" class="gae-mode-select" style="width: 100%;" title="<?php esc_attr_e( 'Alt utstyr = spesialistbutikk (hopp over kategorikrav). Kun utvalgte kategorier = apotek/varehus.', 'gear-engine' ); ?>">
+										<option value="all" <?php selected( $slot_mode, 'all' ); ?>><?php esc_html_e( 'Alt utstyr (spesialist)', 'gear-engine' ); ?></option>
+										<option value="filtered" <?php selected( $slot_mode, 'filtered' ); ?>><?php esc_html_e( 'Kun utvalgte kategorier', 'gear-engine' ); ?></option>
+									</select>
+									<input type="text" name="gae_feeds[<?php echo (int) $i; ?>][keywords]" value="<?php echo esc_attr( $slot_keywords ); ?>" placeholder="<?php esc_attr_e( 'Ekstra nøkkelord (valgfritt)...', 'gear-engine' ); ?>" class="gae-feed-keywords-input <?php echo 'filtered' === $slot_mode ? '' : 'is-hidden'; ?>" style="width: 100%; margin-top: 4px; font-size: 11px; height: 26px;" />
+								</td>
+								<td>
 									<div class="gae-url-col">
 										<input type="url" name="gae_feeds[<?php echo (int) $i; ?>][url]" value="<?php echo esc_attr( $slot['url'] ); ?>" placeholder="https://..." class="large-text gae-feed-url-input" style="width: 100%;" />
+										<div class="gae-feed-meta-row">
+											<?php if ( ! empty( $slot_stat['last_synced'] ) ) : ?>
+												<span class="gae-feed-stat-badge <?php echo ! empty( $slot_stat['last_error'] ) ? 'has-error' : ''; ?>">
+													<?php
+													printf(
+														/* translators: 1: synced timestamp, 2: inserted count, 3: updated count */
+														esc_html__( 'Sist synk: %1$s · +%2$d nye · %3$d oppdatert', 'gear-engine' ),
+														esc_html( (string) $slot_stat['last_synced'] ),
+														absint( $slot_stat['inserted'] ?? 0 ),
+														absint( $slot_stat['updated'] ?? 0 )
+													);
+													?>
+												</span>
+											<?php endif; ?>
+										</div>
 										<div class="gae-feed-test-result"></div>
 									</div>
 								</td>
 								<td style="text-align: right; vertical-align: middle;">
 									<div class="gae-row-actions">
+										<button type="button" class="button button-small gae-sync-single-feed-btn" title="<?php esc_attr_e( 'Synkroniser bare denne feeden', 'gear-engine' ); ?>">
+											<span class="dashicons dashicons-update" style="font-size:14px; width:14px; height:14px; vertical-align:middle;"></span>
+											<?php esc_html_e( 'Synk', 'gear-engine' ); ?>
+										</button>
+										<button type="button" class="button button-small gae-preview-feed-btn" title="<?php esc_attr_e( 'Forhåndsvis hva som matcher uten å lagre', 'gear-engine' ); ?>">
+											<span class="dashicons dashicons-visibility" style="font-size:14px; width:14px; height:14px; vertical-align:middle;"></span>
+											<?php esc_html_e( 'Forhåndsvis', 'gear-engine' ); ?>
+										</button>
 										<button type="button" class="button button-small gae-test-feed-btn" title="<?php esc_attr_e( 'Test connection to this feed URL', 'gear-engine' ); ?>">
 											<span class="dashicons dashicons-rest-api" style="font-size:14px; width:14px; height:14px; vertical-align:middle;"></span>
 											<?php esc_html_e( 'Test', 'gear-engine' ); ?>
@@ -630,24 +701,25 @@ class Gear_Engine_Settings {
 			</div>
 
 			<div class="gae-feeds-card-footer">
-				<button type="button" id="gae-add-feed-btn" class="button button-secondary" <?php disabled( $visible_count >= 5 ); ?>>
+				<button type="button" id="gae-add-feed-btn" class="button button-secondary" <?php disabled( $visible_count >= self::MAX_FEED_SLOTS ); ?>>
 					<span class="dashicons dashicons-plus-alt2"></span>
 					<span class="gae-add-feed-text">
 						<?php
-						$remaining = max( 0, 5 - $visible_count );
+						$remaining = max( 0, self::MAX_FEED_SLOTS - $visible_count );
 						if ( $remaining > 0 ) {
-							printf( esc_html__( 'Add Partner Feed (%d slots remaining)', 'gear-engine' ), $remaining );
+							printf( esc_html__( 'Legg til partnerfeed (%d ledige plasser)', 'gear-engine' ), $remaining );
 						} else {
-							esc_html_e( 'All 5 Slots In Use', 'gear-engine' );
+							esc_html_e( 'Alle 15 feedplasser er i bruk', 'gear-engine' );
 						}
 						?>
 					</span>
 				</button>
 				<p class="description" style="margin: 0; font-size: 12px; color: #64748b;">
-					<?php esc_html_e( 'Paste an Adtraction, TradeTracker, TradeDoubler or Addrevenue URL to auto-detect its network. Feeds marked "Active" are automatically refreshed during scheduled daily cron syncs.', 'gear-engine' ); ?>
+					<?php esc_html_e( 'Lim inn en Adtraction-, TradeTracker-, TradeDoubler- eller Addrevenue-URL for automatisk gjenkjenning. Aktive feeder synkroniseres automatisk daglig.', 'gear-engine' ); ?>
 				</p>
-			</div>
 		</div>
+		<div id="gae-preview-panel" class="gae-admin-card gae-preview-panel" style="display:none;"></div>
+		<div class="gae-legacy-end-spacer" style="display:none;"></div>
 		<?php
 	}
 
@@ -670,8 +742,8 @@ class Gear_Engine_Settings {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'gear-engine' ) ), 403 );
 		}
 
-		$url = sanitize_text_field( wp_unslash( $_POST['url'] ?? '' ) );
-		$url = html_entity_decode( trim( $url ), ENT_QUOTES, 'UTF-8' );
+		$url = Gear_Engine_Sync_Engine::normalize_feed_url( sanitize_text_field( wp_unslash( $_POST['url'] ?? '' ) ) );
+		// Adtraction gzip normalization handled by Gear_Engine_Sync_Engine::normalize_feed_url().
 		$url = str_replace( '&amp;', '&', $url );
 
 		if ( empty( $url ) || ! preg_match( '#^https?://#i', $url ) ) {
@@ -693,7 +765,7 @@ class Gear_Engine_Settings {
 			$url,
 			array(
 				'timeout'    => 15,
-				'sslverify'  => false,
+				'sslverify'  => (bool) apply_filters( 'gear_engine_http_sslverify', true, $url ),
 				'headers'    => array( 'Range' => 'bytes=0-8191' ),
 				'user-agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 			)
@@ -900,20 +972,30 @@ class Gear_Engine_Settings {
 			return;
 		}
 
+		$css_path = GEAR_ENGINE_PATH . 'assets/css/admin.css';
+		$js_path  = GEAR_ENGINE_PATH . 'assets/js/admin.js';
+		$css_ver  = file_exists( $css_path ) ? (string) filemtime( $css_path ) : GEAR_ENGINE_VERSION;
+		$js_ver   = file_exists( $js_path ) ? (string) filemtime( $js_path ) : GEAR_ENGINE_VERSION;
+
 		wp_enqueue_style(
 			'gae-admin-style',
 			GEAR_ENGINE_URL . 'assets/css/admin.css',
 			array(),
-			GEAR_ENGINE_VERSION
+			$css_ver
 		);
 
 		wp_enqueue_script(
 			'gae-admin-script',
 			GEAR_ENGINE_URL . 'assets/js/admin.js',
 			array( 'jquery' ),
-			GEAR_ENGINE_VERSION,
+			$js_ver,
 			true
 		);
+
+		$feed_stats = get_option( 'gae_feed_stats', array() );
+		if ( ! is_array( $feed_stats ) ) {
+			$feed_stats = array();
+		}
 
 		wp_localize_script(
 			'gae-admin-script',
@@ -925,7 +1007,10 @@ class Gear_Engine_Settings {
 				'allowedCategories'  => (string) get_option( 'gae_allowed_categories', 'Tredemølle, Romaskin, Spinningsykkel, Vektstang, Vektvest, Treningsbenk, Crosstrainer, Styrkepakke' ),
 				'excludedKeywords'   => (string) get_option( 'gae_excluded_keywords', 'reservedel, bruksanvisning, brukermanual, reservedeler, kabel, skrue, mutter, smøremiddel, underlagsmatte, sokker, drikkeflaske, plakat' ),
 				'maxItemsPerSync'    => (int) get_option( 'gae_max_items_per_sync', 100 ),
-				'maxTotalProducts'   => (int) get_option( 'gae_max_total_products', 100 ),
+				'maxTotalProducts'   => (int) get_option( 'gae_max_total_products', 2500 ),
+				'minFeedSlots'       => self::MIN_FEED_SLOTS,
+				'maxFeedSlots'       => self::MAX_FEED_SLOTS,
+				'feedStats'          => $feed_stats,
 				'strings'            => array(
 					'syncing'        => __( 'Syncing feeds in streaming mode... Please wait.', 'gear-engine' ),
 					'syncSuccess'    => __( 'Sync completed successfully!', 'gear-engine' ),
@@ -958,7 +1043,7 @@ class Gear_Engine_Settings {
 		$published    = $total_gear->publish ?? 0;
 		$next_cron    = wp_next_scheduled( 'gae_daily_sync_event' );
 		$last_report  = get_option( 'gae_last_sync_report', array() );
-		$catalog_cap  = (int) get_option( 'gae_max_total_products', 100 );
+		$catalog_cap  = (int) get_option( 'gae_max_total_products', 2500 );
 		$sync_limit   = (int) get_option( 'gae_max_items_per_sync', 100 );
 		$min_price    = (float) get_option( 'gae_min_price', 0 );
 		$max_price    = (float) get_option( 'gae_max_price', 0 );
@@ -1077,7 +1162,7 @@ class Gear_Engine_Settings {
 			$cap_notice .= ' — ' . sprintf( __( 'Batch run cap reached (%d products).', 'gear-engine' ), (int) ( $override_rules['max_items_per_sync'] ?? get_option( 'gae_max_items_per_sync', 100 ) ) );
 		}
 		if ( ! empty( $report['total_capped'] ) ) {
-			$cap_notice .= ' — ' . sprintf( __( 'Catalog limit reached (%d total products).', 'gear-engine' ), (int) get_option( 'gae_max_total_products', 100 ) );
+			$cap_notice .= ' — ' . sprintf( __( 'Catalog limit reached (%d total products).', 'gear-engine' ), (int) get_option( 'gae_max_total_products', 2500 ) );
 		}
 		if ( ! empty( $report['scan_capped'] ) ) {
 			$cap_notice .= ' — ' . sprintf( __( 'Feed scan cap reached (%d items).', 'gear-engine' ), (int) get_option( 'gae_max_scan_items', 5000 ) );
@@ -1220,6 +1305,219 @@ class Gear_Engine_Settings {
 	 *
 	 * @return void
 	 */
+	/**
+	 * Extract runtime filter overrides from POST and optionally persist defaults.
+	 *
+	 * @param Gear_Engine_Sync_Engine $sync_engine Sync engine instance for list parsing.
+	 * @return array<string, mixed>
+	 */
+	protected function extract_override_rules_from_post( Gear_Engine_Sync_Engine $sync_engine ): array {
+		$override_rules = array();
+		$save_defaults  = ! empty( $_POST['save_filters'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+
+		if ( isset( $_POST['max_items'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$override_rules['max_items_per_sync'] = absint( $_POST['max_items'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			if ( $save_defaults ) {
+				update_option( 'gae_max_items_per_sync', $override_rules['max_items_per_sync'] );
+			}
+		}
+
+		if ( isset( $_POST['target_feed'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$override_rules['target_feed'] = sanitize_text_field( wp_unslash( $_POST['target_feed'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		}
+
+		if ( isset( $_POST['only_in_stock'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$override_rules['only_in_stock'] = ! empty( $_POST['only_in_stock'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			if ( $save_defaults ) {
+				update_option( 'gae_only_in_stock', $override_rules['only_in_stock'] );
+			}
+		}
+
+		if ( isset( $_POST['min_price'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$override_rules['min_price'] = (float) sanitize_text_field( wp_unslash( $_POST['min_price'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			if ( $save_defaults ) {
+				update_option( 'gae_min_price', $override_rules['min_price'] );
+			}
+		}
+
+		if ( isset( $_POST['max_price'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$override_rules['max_price'] = (float) sanitize_text_field( wp_unslash( $_POST['max_price'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			if ( $save_defaults ) {
+				update_option( 'gae_max_price', $override_rules['max_price'] );
+			}
+		}
+
+		if ( isset( $_POST['min_discount_pct'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$override_rules['min_discount_pct'] = (float) sanitize_text_field( wp_unslash( $_POST['min_discount_pct'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			if ( $save_defaults ) {
+				update_option( 'gae_min_discount_pct', $override_rules['min_discount_pct'] );
+			}
+		}
+
+		if ( isset( $_POST['categories'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$raw_cats                             = sanitize_textarea_field( wp_unslash( $_POST['categories'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$override_rules['allowed_categories'] = $sync_engine->parse_delimited_list( $raw_cats );
+			if ( $save_defaults ) {
+				update_option( 'gae_allowed_categories', $raw_cats );
+			}
+		}
+
+		if ( isset( $_POST['excluded_keywords'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$raw_kw                              = sanitize_textarea_field( wp_unslash( $_POST['excluded_keywords'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+			$override_rules['excluded_keywords'] = $sync_engine->parse_delimited_list( $raw_kw );
+			if ( $save_defaults ) {
+				update_option( 'gae_excluded_keywords', $raw_kw );
+			}
+		}
+
+		return $override_rules;
+	}
+
+	/**
+	 * AJAX handler for chunked streaming sync (prevents timeouts & Playground crashes).
+	 *
+	 * @return void
+	 */
+	public function ajax_sync_chunk(): void {
+		check_ajax_referer( 'gae_manual_sync_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'gear-engine' ) ), 403 );
+		}
+
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
+
+		if ( ! class_exists( 'Gear_Engine_Sync_Engine' ) ) {
+			require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-sync-engine.php';
+		}
+
+		$sync_engine = new Gear_Engine_Sync_Engine();
+		$session_id  = isset( $_POST['session_id'] ) ? sanitize_key( wp_unslash( $_POST['session_id'] ) ) : '';
+		$cancel      = ! empty( $_POST['cancel'] );
+
+		$options = array(
+			'cancel'       => $cancel,
+			'force_unlock' => ( '' === $session_id ),
+		);
+
+		if ( '' === $session_id && ! $cancel ) {
+			$override_rules            = $this->extract_override_rules_from_post( $sync_engine );
+			$options['target_feed']    = isset( $override_rules['target_feed'] ) ? (string) $override_rules['target_feed'] : '';
+			$options['override_rules'] = $override_rules;
+		}
+
+		$result = $sync_engine->run_sync_chunk( $session_id, $options );
+
+		while ( ob_get_level() > 0 ) {
+			ob_end_clean();
+		}
+
+		if ( isset( $result['status'] ) && 'locked' === $result['status'] ) {
+			wp_send_json_error( array( 'message' => implode( ' | ', (array) ( $result['errors'] ?? array() ) ) ) );
+			return;
+		}
+
+		if ( ! empty( $result['errors'] ) && 0 === (int) ( $result['scanned'] ?? 0 ) && ! empty( $result['done'] ) ) {
+			wp_send_json_error( array( 'message' => implode( ' | ', (array) $result['errors'] ) ) );
+			return;
+		}
+
+		wp_send_json_success( $result );
+	}
+
+	/**
+	 * AJAX handler for dry-run feed preview (no DB writes).
+	 *
+	 * @return void
+	 */
+	public function ajax_preview_feed(): void {
+		check_ajax_referer( 'gae_manual_sync_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'gear-engine' ) ), 403 );
+		}
+
+		$feed_url  = isset( $_POST['url'] ) ? $this->sanitize_feed_url( wp_unslash( $_POST['url'] ) ) : '';
+		$feed_name = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : __( 'Feed', 'gear-engine' );
+
+		if ( '' === $feed_url || ! preg_match( '#^https?://#i', $feed_url ) ) {
+			wp_send_json_error( array( 'message' => __( 'Skriv inn en gyldig HTTP/HTTPS feed-URL først.', 'gear-engine' ) ) );
+			return;
+		}
+
+		if ( ! class_exists( 'Gear_Engine_Sync_Engine' ) ) {
+			require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-sync-engine.php';
+		}
+
+		$sync_engine    = new Gear_Engine_Sync_Engine();
+		$override_rules = $this->extract_override_rules_from_post( $sync_engine );
+
+		// Allow live unsaved mode / keywords / network from the admin table row.
+		$row_mode     = isset( $_POST['mode'] ) ? strtolower( sanitize_key( wp_unslash( $_POST['mode'] ) ) ) : '';
+		$row_network  = isset( $_POST['network'] ) ? sanitize_text_field( wp_unslash( $_POST['network'] ) ) : '';
+		$row_keywords = isset( $_POST['keywords'] ) ? sanitize_text_field( wp_unslash( $_POST['keywords'] ) ) : '';
+
+		if ( '' !== $row_network ) {
+			$override_rules['feed_network'] = $row_network;
+		}
+		if ( 'all' === $row_mode ) {
+			$override_rules['allowed_categories'] = array();
+			$override_rules['required_keywords']  = array();
+		} elseif ( 'filtered' === $row_mode && '' !== $row_keywords ) {
+			$extra_kw                             = $sync_engine->parse_delimited_list( $row_keywords );
+			$base_allowed                         = isset( $override_rules['allowed_categories'] ) && is_array( $override_rules['allowed_categories'] ) ? $override_rules['allowed_categories'] : array();
+			$override_rules['allowed_categories'] = array_values( array_unique( array_merge( $base_allowed, $extra_kw ) ) );
+		}
+
+		$preview = $sync_engine->preview_feed( $feed_url, $feed_name, $override_rules, 2000 );
+		if ( ! empty( $preview['errors'] ) && 0 === (int) $preview['scanned'] ) {
+			wp_send_json_error( array( 'message' => implode( ' | ', (array) $preview['errors'] ) ) );
+			return;
+		}
+
+		$preview['feed_name'] = $feed_name;
+		if ( in_array( $row_mode, array( 'all', 'filtered' ), true ) ) {
+			$preview['mode'] = $row_mode;
+		}
+
+		wp_send_json_success( $preview );
+	}
+
+	/**
+	 * AJAX handler to queue a full background sync via Action Scheduler / WP-Cron.
+	 *
+	 * @return void
+	 */
+	public function ajax_queue_background_sync(): void {
+		check_ajax_referer( 'gae_manual_sync_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'gear-engine' ) ), 403 );
+		}
+
+		if ( ! class_exists( 'Gear_Engine_Sync_Engine' ) ) {
+			require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-sync-engine.php';
+		}
+
+		$sync_engine = new Gear_Engine_Sync_Engine();
+		$backend     = $sync_engine->queue_background_sync();
+
+		if ( 'none' === $backend ) {
+			wp_send_json_error( array( 'message' => __( 'Kunne ikke legge til bakgrunnsjobb.', 'gear-engine' ) ) );
+			return;
+		}
+
+		$label = ( 'action_scheduler' === $backend ) ? 'Action Scheduler' : 'WP-Cron';
+		wp_send_json_success(
+			array(
+				'backend' => $backend,
+				'message' => sprintf( __( 'Bakgrunnssynk lagt i kø (%s). Du kan lukke denne fanen trygt.', 'gear-engine' ), $label ),
+			)
+		);
+	}
+
 	public function ajax_refresh_models(): void {
 		check_ajax_referer( 'gae_refresh_models_nonce', 'nonce' );
 

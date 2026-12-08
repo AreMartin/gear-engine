@@ -42,6 +42,7 @@ class Gear_Engine_CPT {
 	public const META_LOCK_CATEGORIES = '_gear_engine_lock_categories';
 	public const META_DEPARTMENT      = '_gear_engine_department';
 	public const META_SPECS           = '_gear_engine_specs';
+	public const META_FEED_SOURCE     = '_gear_engine_feed_source';
 
 	/**
 	 * Constructor.
@@ -52,7 +53,7 @@ class Gear_Engine_CPT {
 		add_action( 'init', array( $this, 'register_meta_fields' ) );
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_boxes' ) );
 		add_action( 'save_post_' . self::POST_TYPE, array( $this, 'save_meta_boxes' ), 10, 2 );
-		add_action( 'admin_init', array( $this, 'maybe_seed_sample_products' ) );
+		// Sample seeding is manual/test-only on live installs.
 
 		// Admin columns.
 		add_filter( 'manage_' . self::POST_TYPE . '_posts_columns', array( $this, 'register_admin_columns' ) );
@@ -345,6 +346,20 @@ class Gear_Engine_CPT {
 				'type'          => 'object',
 				'description'   => __( 'Structured key-value specifications array.', 'gear-engine' ),
 				'auth_callback' => array( $this, 'meta_auth_callback' ),
+			)
+		);
+
+		// 15. _gear_engine_feed_source
+		register_post_meta(
+			self::POST_TYPE,
+			self::META_FEED_SOURCE,
+			array(
+				'show_in_rest'      => true,
+				'single'            => true,
+				'type'              => 'string',
+				'description'       => __( 'Source feed name for this product.', 'gear-engine' ),
+				'sanitize_callback' => 'sanitize_text_field',
+				'auth_callback'     => array( $this, 'meta_auth_callback' ),
 			)
 		);
 	}

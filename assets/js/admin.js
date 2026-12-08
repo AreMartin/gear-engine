@@ -10,13 +10,19 @@
 			'Tredemølle',
 			'Romaskin',
 			'Spinningsykkel',
+			'Ergometersykkel',
+			'Ellipsemaskin',
 			'Treningsbenk',
 			'Vektstang',
 			'Vektvest',
-			'Crosstrainer',
-			'Styrkepakke',
 			'Manualer',
-			'Kettlebell'
+			'Kettlebell',
+			'Knestøtte',
+			'Ankelstøtte',
+			'Ryggbelte',
+			'Massasjepistol',
+			'Foam roller',
+			'Treningsstrikk'
 		];
 
 		// Parse initial categories
@@ -67,7 +73,7 @@
 
 				var $pill = $('<span class="gae-pill' + (isActive ? ' is-active' : '') + '"></span>');
 				$pill.append('<span class="gae-pill-check">✓</span>');
-				$pill.append('<span class="gae-pill-label">' + $('<div>').text(cat).html() + '</span>');
+				$pill.append($('<span class="gae-pill-label"></span>').text(cat));
 
 				// Allow custom categories to be deleted
 				var isDefault = false;
@@ -79,7 +85,7 @@
 				});
 
 				if (!isDefault) {
-					var $remove = $('<span class="gae-pill-remove" title="Remove category">×</span>');
+					var $remove = $('<span class="gae-pill-remove" title="Fjern kategori">×</span>');
 					$remove.on('click', function(e) {
 						e.stopPropagation();
 						allCategoryNames = allCategoryNames.filter(function(c) {
@@ -199,8 +205,8 @@
 
 			$.each(blockedKeywords, function(i, kw) {
 				var $chip = $('<span class="gae-chip"></span>');
-				$chip.append('<span class="gae-chip-label">' + $('<div>').text(kw).html() + '</span>');
-				var $remove = $('<span class="gae-chip-remove" title="Unblock keyword">×</span>');
+				$chip.append($('<span class="gae-chip-label"></span>').text(kw));
+				var $remove = $('<span class="gae-chip-remove" title="Fjern blokkering">×</span>');
 				$remove.on('click', function() {
 					blockedKeywords.splice(i, 1);
 					renderKeywordChips();
@@ -274,7 +280,7 @@
 			}
 		});
 
-		// Synchronize Quick Filters with Bottom Settings Form
+		// Synchronize Quick Filters with Settings Form
 		$('#gae-quick-in-stock').on('change', function() {
 			var checked = $(this).is(':checked');
 			$('#gae_only_in_stock').val(checked ? '1' : '0').prop('checked', checked);
@@ -295,8 +301,43 @@
 		// ==========================================
 		// Partner Feeds Card Interactive Management
 		// ==========================================
+		var maxFeedSlots = (gaeAdminData && gaeAdminData.maxFeedSlots) ? parseInt(gaeAdminData.maxFeedSlots, 10) : 15;
+		var isSyncRunning = false;
+		var isSyncCancelled = false;
+		var activeSessionId = '';
+		var hasUnsavedFeeds = false;
+
+		$(document).on('change input', '.gae-feed-enabled-toggle, .gae-feed-name-input, .gae-network-select, .gae-mode-select, .gae-feed-url-input, .gae-feed-keywords-input', function() {
+			hasUnsavedFeeds = true;
+		});
+
+		$(document).on('change', '.gae-mode-select', function() {
+			var $row = $(this).closest('.gae-feed-row');
+			$row.find('.gae-feed-keywords-input').toggleClass('is-hidden', $(this).val() !== 'filtered');
+		});
+
+		function syncHiddenFormFields() {
+			if ($catTextarea.length) {
+				$catTextarea.val(getActiveCategories().join(', '));
+			}
+			if ($kwTextarea.length) {
+				$kwTextarea.val(blockedKeywords.join(', '));
+			}
+			$('#gae_min_price').val($('#gae-quick-min-price').val());
+			$('#gae_max_price').val($('#gae-quick-max-price').val());
+			$('#gae_min_discount_pct').val($('#gae-quick-min-discount').val());
+			var inStock = $('#gae-quick-in-stock').is(':checked');
+			$('#gae_only_in_stock').val(inStock ? '1' : '0');
+			$('#gae_max_items_per_sync').val($('#gae-quick-limit-input').val());
+		}
+
+		$('#gae-main-settings-form').on('submit', function() {
+			syncHiddenFormFields();
+			hasUnsavedFeeds = false;
+		});
+
 		function updateFeedCounters() {
-			var totalSlots = 5;
+			var totalSlots = maxFeedSlots;
 			var visibleSlots = $('.gae-feed-row:not(.gae-slot-hidden)').length;
 			var activeSlots = 0;
 
@@ -308,14 +349,15 @@
 				}
 			});
 
-			$('#gae-feed-active-badge').text(activeSlots + ' / ' + totalSlots + ' Active');
+			$('#gae-feed-active-badge').text(activeSlots + ' aktiv(e) av ' + totalSlots);
+			$('#gae-active-feeds-stat').text(activeSlots + ' av ' + totalSlots);
 
 			var remaining = totalSlots - visibleSlots;
 			var $addBtn = $('#gae-add-feed-btn');
 			if (remaining > 0) {
-				$addBtn.prop('disabled', false).find('.gae-add-feed-text').text('Add Partner Feed (' + remaining + ' slots remaining)');
+				$addBtn.prop('disabled', false).find('.gae-add-feed-text').text('Legg til partnerfeed (' + remaining + ' ledige plasser)');
 			} else {
-				$addBtn.prop('disabled', true).find('.gae-add-feed-text').text('All 5 Slots In Use');
+				$addBtn.prop('disabled', true).find('.gae-add-feed-text').text('Alle ' + totalSlots + ' feedplasser er i bruk');
 			}
 		}
 
@@ -327,10 +369,10 @@
 
 			if (isChecked) {
 				$row.removeClass('is-paused');
-				$pill.removeClass('is-paused').addClass('is-active').text('Active');
+				$pill.removeClass('is-paused').addClass('is-active').text('Aktiv');
 			} else {
 				$row.addClass('is-paused');
-				$pill.removeClass('is-active').addClass('is-paused').text('Paused');
+				$pill.removeClass('is-active').addClass('is-paused').text('Pauset');
 			}
 			updateFeedCounters();
 		});
@@ -341,13 +383,13 @@
 			var $row = $(this).closest('.gae-feed-row');
 			var $select = $row.find('.gae-network-select');
 
-			if (val.indexOf('adtraction.com') !== -1) {
+			if (val.indexOf('adtraction.') !== -1) {
 				$select.val('Adtraction');
 			} else if (val.indexOf('tradetracker.') !== -1) {
 				$select.val('TradeTracker');
 			} else if (val.indexOf('tradedoubler.') !== -1) {
 				$select.val('TradeDoubler');
-			} else if (val.indexOf('addrevenue.io') !== -1) {
+			} else if (val.indexOf('addrevenue.') !== -1) {
 				$select.val('Addrevenue');
 			}
 			updateFeedCounters();
@@ -371,6 +413,8 @@
 			$row.find('.gae-feed-name-input').val('');
 			$row.find('.gae-feed-url-input').val('');
 			$row.find('.gae-network-select').val('Adtraction');
+			$row.find('.gae-mode-select').val('all');
+			$row.find('.gae-feed-keywords-input').val('').addClass('is-hidden');
 			$row.find('.gae-feed-test-result').empty();
 			$row.find('.gae-feed-enabled-toggle').prop('checked', false).trigger('change');
 
@@ -391,12 +435,12 @@
 			var $result = $row.find('.gae-feed-test-result');
 
 			if (!url) {
-				$result.html('<span class="gae-badge-error">⚠ Enter URL first</span>');
+				$result.html('<span class="gae-badge-error">⚠ Skriv inn feed-URL først</span>');
 				return;
 			}
 
 			$btn.prop('disabled', true);
-			$result.html('<span class="spinner is-active" style="float:none; margin:0 4px 0 0; vertical-align:middle;"></span> <span style="color:#64748b;">Testing...</span>');
+			$result.html('<span class="spinner is-active" style="float:none; margin:0 4px 0 0; vertical-align:middle;"></span> <span style="color:#64748b;">Tester tilkobling...</span>');
 
 			$.ajax({
 				url: gaeAdminData.ajaxUrl,
@@ -410,210 +454,418 @@
 			})
 			.done(function(response) {
 				if (response.success) {
-					$result.html('<span class="gae-badge-success">✓ ' + $('<div>').text(response.data.message).html() + '</span>');
+					$result.empty().append($('<span class="gae-badge-success"></span>').text('✓ ' + response.data.message));
 				} else {
-					var err = (response.data && response.data.message) ? response.data.message : 'Connection failed';
-					$result.html('<span class="gae-badge-error">⚠ ' + $('<div>').text(err).html() + '</span>');
+					var err = (response.data && response.data.message) ? response.data.message : 'Tilkobling feilet';
+					$result.empty().append($('<span class="gae-badge-error"></span>').text('⚠ ' + err));
 				}
 			})
 			.fail(function(xhr, status, error) {
-				$result.html('<span class="gae-badge-error">⚠ Request failed (' + error + ')</span>');
+				$result.empty().append($('<span class="gae-badge-error"></span>').text('⚠ Forespørsel feilet (' + error + ')'));
 			})
 			.always(function() {
 				$btn.prop('disabled', false);
 			});
 		});
 
-		// 1. Manual Sync Handler
+		// 1. Chunked Sync + Background Queue + Dry-Run Preview
 		var $syncBtn = $('#gae-sync-now-btn');
+		var $bgSyncBtn = $('#gae-bg-sync-btn');
 		var $syncSpinner = $('#gae-sync-spinner');
 		var $syncStatus = $('#gae-sync-status-msg');
+		var $progressBox = $('#gae-sync-progress');
+		var $progressFill = $('#gae-progress-fill');
+		var $progressLabel = $('#gae-progress-feed-label');
+		var $progressCounters = $('#gae-progress-counters');
+		var $cancelSyncBtn = $('#gae-cancel-sync-btn');
+		var $previewPanel = $('#gae-preview-panel');
 
-		if ($syncBtn.length) {
-			$syncBtn.on('click', function(e) {
-				e.preventDefault();
+		function collectFilterPostData(targetFeed) {
+			return {
+				nonce: gaeAdminData.syncNonce,
+				max_items: $('#gae-quick-limit-input').val(),
+				target_feed: targetFeed || '',
+				only_in_stock: $('#gae-quick-in-stock').is(':checked') ? 1 : 0,
+				min_price: $('#gae-quick-min-price').val(),
+				max_price: $('#gae-quick-max-price').val(),
+				min_discount_pct: $('#gae-quick-min-discount').val(),
+				categories: getActiveCategories().join(', '),
+				excluded_keywords: blockedKeywords.join(', '),
+				save_filters: 1
+			};
+		}
 
-				if ($syncBtn.prop('disabled')) {
-					return;
+		function setSyncControlsDisabled(disabled) {
+			$syncBtn.prop('disabled', disabled);
+			$bgSyncBtn.prop('disabled', disabled);
+			$('.gae-sync-single-feed-btn').prop('disabled', disabled);
+		}
+
+		function updateCatalogCounter(totalProducts) {
+			if (typeof totalProducts !== 'number') return;
+			var $totalEl = $('#gae-total-products-val');
+			if ($totalEl.length) {
+				var capHtml = $totalEl.find('span').prop('outerHTML') || '';
+				$totalEl.html(totalProducts.toLocaleString() + (capHtml ? ' ' + capHtml : ''));
+			}
+		}
+
+		function updateLastReportBanner(rep) {
+			if (!rep) return;
+			$('#gae-last-sync-val').text('Akkurat nå');
+			var $repEl = $('#gae-last-sync-report');
+			if (!$repEl.length) return;
+
+			var summaryText = 'Nye: ' + (rep.inserted || 0) +
+				' | Oppdatert: ' + (rep.updated || 0) +
+				' | Uendret: ' + (rep.unchanged || 0) +
+				' | Merket utsolgt: ' + (rep.marked_out_of_stock || 0) +
+				' | Filtrert bort: ' + (rep.skipped || 0) +
+				' | Behandlet: ' + (rep.processed || 0);
+			$repEl.find('span').first().text(summaryText);
+
+			$repEl.find('.gae-report-errors').remove();
+			if (rep.errors && rep.errors.length) {
+				$('<div class="gae-report-errors" style="color:#ef4444; margin-top:4px;"></div>').text(rep.errors.join(' | ')).appendTo($repEl);
+			}
+			$repEl.find('.gae-report-skips').remove();
+			if (rep.skip_reasons && Object.keys(rep.skip_reasons).length) {
+				var skipGroups = {};
+				Object.keys(rep.skip_reasons).forEach(function(reason) {
+					var group = String(reason).replace(/\s*\([^()]*\)\s*$/, '').trim() || String(reason);
+					skipGroups[group] = (skipGroups[group] || 0) + rep.skip_reasons[reason];
+				});
+				var skipEntries = Object.keys(skipGroups).map(function(k) { return [k, skipGroups[k]]; }).sort(function(a, b) { return b[1] - a[1]; });
+				var fmt = function(list) { return list.map(function(e) { return e[0] + ' \u00d7' + e[1]; }).join(' | '); };
+				var $skipDiv = $('<div class="gae-report-skips" style="color:#b45309; margin-top:4px; font-size:12px;"></div>');
+				$skipDiv.text(fmt(skipEntries.slice(0, 5)));
+				if (skipEntries.length > 5) {
+					var $det = $('<details style="margin-top:2px;"></details>');
+					$('<summary style="cursor:pointer;"></summary>').text('Vis alle årsaker (' + skipEntries.length + ')').appendTo($det);
+					$('<div></div>').text(fmt(skipEntries)).appendTo($det);
+					$skipDiv.append($det);
 				}
+				var $errDiv = $repEl.find('.gae-report-errors');
+				if ($errDiv.length) {
+					$skipDiv.insertBefore($errDiv);
+				} else {
+					$skipDiv.appendTo($repEl);
+				}
+			}
+		}
 
-				$syncBtn.prop('disabled', true);
-				$syncSpinner.addClass('is-active');
-				$syncStatus.css('color', '#475569').text(gaeAdminData.strings.syncing);
+		function runChunkedSync(targetFeed) {
+			if (isSyncRunning) return;
+			if (hasUnsavedFeeds) {
+				$syncStatus.css('color', '#b45309').text('Tips: Klikk «Lagre alle innstillinger» først hvis du har endret feed-URL eller importmodus.');
+			} else {
+				$syncStatus.text('');
+			}
 
-				var postData = {
-					action: 'gae_trigger_manual_sync',
-					nonce: gaeAdminData.syncNonce,
-					max_items: $('#gae-quick-limit-input').val(),
-					target_feed: $('input[name="gae_quick_feed"]:checked').val() || 'all',
-					only_in_stock: $('#gae-quick-in-stock').is(':checked') ? 1 : 0,
-					min_price: $('#gae-quick-min-price').val(),
-					max_price: $('#gae-quick-max-price').val(),
-					min_discount_pct: $('#gae-quick-min-discount').val(),
-					categories: getActiveCategories().join(', '),
-					excluded_keywords: blockedKeywords.join(', '),
-					save_filters: 1
-				};
+			isSyncRunning = true;
+			isSyncCancelled = false;
+			activeSessionId = '';
+			setSyncControlsDisabled(true);
+			$syncSpinner.addClass('is-active');
+			$progressBox.slideDown(150);
+			$progressFill.css('width', '8%');
+			$progressLabel.text(targetFeed ? ('Synkroniserer ' + targetFeed + '...') : 'Starter synkronisering...');
+			$progressCounters.text('Laster ned feed og forbereder indeksering...');
+
+			function stepChunk() {
+				if (isSyncCancelled) return;
+
+				var payload;
+				if (!activeSessionId) {
+					payload = collectFilterPostData(targetFeed);
+					payload.action = 'gae_sync_chunk';
+				} else {
+					payload = {
+						action: 'gae_sync_chunk',
+						nonce: gaeAdminData.syncNonce,
+						session_id: activeSessionId
+					};
+				}
 
 				$.ajax({
 					url: gaeAdminData.ajaxUrl,
 					type: 'POST',
 					dataType: 'json',
-					timeout: 300000,
-					data: postData
+					timeout: 120000,
+					data: payload
 				})
 				.done(function(response) {
-					if (response.success) {
-						$syncStatus.css('color', '#16a34a').text(response.data.message || gaeAdminData.strings.syncSuccess);
-						if (typeof response.data.total_products === 'number') {
-							var $totalEl = $('#gae-total-products-val');
-							if ($totalEl.length) {
-								var capHtml = $totalEl.find('span').prop('outerHTML') || '';
-								$totalEl.html(response.data.total_products.toLocaleString() + (capHtml ? ' ' + capHtml : ''));
-							}
-						}
-						$('#gae-last-sync-val').text('Just now');
-						if (response.data.report) {
-							var rep = response.data.report;
-							var $repEl = $('#gae-last-sync-report');
-							if ($repEl.length) {
-								var summaryText = 'Inserted: ' + (rep.inserted || 0) + ' | Updated: ' + (rep.updated || 0) + ' | Skipped (Filtered): ' + (rep.skipped || 0) + ' | Total Processed: ' + (rep.processed || 0);
-								$repEl.find('span').first().text(summaryText);
-							$repEl.find('.gae-report-errors').remove();
-							if (rep.errors && rep.errors.length) {
-								$('<div class="gae-report-errors" style="color:#ef4444; margin-top:4px;"></div>').text(rep.errors.join(' | ')).appendTo($repEl);
-							}
-							$repEl.find('.gae-report-skips').remove();
-							if (rep.skip_reasons && Object.keys(rep.skip_reasons).length) {
-								var skipGroups = {};
-								Object.keys(rep.skip_reasons).forEach(function(reason) {
-									var group = String(reason).replace(/\s*\([^()]*\)\s*$/, '').trim() || String(reason);
-									skipGroups[group] = (skipGroups[group] || 0) + rep.skip_reasons[reason];
-								});
-								var skipEntries = Object.keys(skipGroups).map(function(k) { return [k, skipGroups[k]]; }).sort(function(a, b) { return b[1] - a[1]; });
-								var fmt = function(list) { return list.map(function(e) { return e[0] + ' \u00d7' + e[1]; }).join(' | '); };
-								var $skipDiv = $('<div class="gae-report-skips" style="color:#b45309; margin-top:4px; font-size:12px;"></div>');
-								$skipDiv.text(fmt(skipEntries.slice(0, 5)));
-								if (skipEntries.length > 5) {
-									var $det = $('<details style="margin-top:2px;"></details>');
-									$('<summary style="cursor:pointer;"></summary>').text('Show all (' + skipEntries.length + ')').appendTo($det);
-									$('<div></div>').text(fmt(skipEntries)).appendTo($det);
-									$skipDiv.append($det);
-								}
-								var $errDiv = $repEl.find('.gae-report-errors');
-								if ($errDiv.length) {
-									$skipDiv.insertBefore($errDiv);
-								} else {
-									$skipDiv.appendTo($repEl);
-								}
-							}
-							}
-						}
-					} else {
+					if (isSyncCancelled) return;
+					if (!response.success) {
 						var err = (response.data && response.data.message) ? response.data.message : gaeAdminData.strings.syncFailed;
 						$syncStatus.css('color', '#ef4444').text(err);
+						$progressLabel.text('Synkronisering stoppet med feil.');
+						isSyncRunning = false;
+						setSyncControlsDisabled(false);
+						$syncSpinner.removeClass('is-active');
+						return;
+					}
+
+					var d = response.data || {};
+					if (d.session_id) {
+						activeSessionId = d.session_id;
+					}
+
+					var totalFeeds = Math.max(1, parseInt(d.total_feeds || 1, 10));
+					var feedIdx = Math.max(1, parseInt(d.feed_index || 1, 10));
+					var pct = d.done ? 100 : Math.min(95, Math.round((((feedIdx - 1) + Math.min(0.9, (d.feed_offset || 0) / 3000)) / totalFeeds) * 100));
+					if (pct < 8) pct = 8;
+
+					$progressFill.css('width', pct + '%');
+					if (d.done) {
+						$progressLabel.text('Fullført (' + totalFeeds + ' av ' + totalFeeds + ' feeder)');
+					} else {
+						$progressLabel.text('Synkroniserer ' + (d.feed_name || 'feed') + ' (' + feedIdx + '/' + totalFeeds + ')...');
+					}
+
+					$progressCounters.text(
+						'Skannet: ' + (d.scanned || 0) +
+						' · Nye: ' + (d.inserted || 0) +
+						' · Oppdatert: ' + (d.updated || 0) +
+						' · Uendret: ' + (d.unchanged || 0) +
+						' · Filtrert: ' + (d.skipped || 0) +
+						' · Merket utsolgt: ' + (d.marked_out_of_stock || 0)
+					);
+
+					updateCatalogCounter(d.total_products);
+
+					if (!d.done) {
+						stepChunk();
+						return;
+					}
+
+					isSyncRunning = false;
+					setSyncControlsDisabled(false);
+					$syncSpinner.removeClass('is-active');
+
+					var finishMsg = 'Synkronisering fullført! Nye: ' + (d.inserted || 0) +
+						', Oppdatert: ' + (d.updated || 0) +
+						', Uendret: ' + (d.unchanged || 0) +
+						(d.marked_out_of_stock ? (', Utsolgt: ' + d.marked_out_of_stock) : '');
+					if (d.errors && d.errors.length) {
+						finishMsg += ' (' + d.errors.length + ' feil)';
+					}
+					$syncStatus.css('color', (d.errors && d.errors.length) ? '#b45309' : '#16a34a').text(finishMsg);
+					if (d.report) {
+						updateLastReportBanner(d.report);
 					}
 				})
 				.fail(function(xhr, status, error) {
-					if (!xhr.responseJSON && xhr.responseText) {
-						var jsonMatch = xhr.responseText.match(/\{.*"success".*\}/s);
-						if (jsonMatch) {
-							try {
-								var parsed = JSON.parse(jsonMatch[0]);
-								if (parsed && parsed.success) {
-									$syncStatus.css('color', '#16a34a').text(parsed.data.message || gaeAdminData.strings.syncSuccess);
-									setTimeout(function() {
-										window.location.reload();
-									}, 2500);
-									return;
-								} else if (parsed && parsed.data && parsed.data.message) {
-									$syncStatus.css('color', '#ef4444').text(parsed.data.message);
-									return;
-								}
-							} catch (e) {}
-						}
-					}
-
+					if (isSyncCancelled) return;
 					var errText = gaeAdminData.strings.syncFailed;
 					if (xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message) {
 						errText = xhr.responseJSON.data.message;
-					} else if (xhr.status === 0 || status === 'timeout') {
-						errText = 'Sync completed or processing in background. Refreshing dashboard...';
-						$syncStatus.css('color', '#16a34a').text(errText);
-						setTimeout(function() {
-							window.location.reload();
-						}, 2500);
-						return;
-					} else if (xhr.responseText) {
-						var stripped = xhr.responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-						if (stripped.length > 0 && stripped.length < 300) {
-							errText = stripped;
-						} else if (error) {
-							errText += ' (' + error + ' - HTTP ' + xhr.status + ')';
-						}
 					} else if (error) {
 						errText += ' (' + error + ')';
 					}
 					$syncStatus.css('color', '#ef4444').text(errText);
-				})
-				.always(function() {
-					$syncBtn.prop('disabled', false);
+					$progressLabel.text('Nettverks- eller serverfeil under synkronisering.');
+					isSyncRunning = false;
+					setSyncControlsDisabled(false);
 					$syncSpinner.removeClass('is-active');
 				});
+			}
+
+			stepChunk();
+		}
+
+		if ($syncBtn.length) {
+			$syncBtn.on('click', function(e) {
+				e.preventDefault();
+				runChunkedSync('');
 			});
 		}
 
-		// 2. Save Filters as Defaults Handler
-		var $saveFiltersBtn = $('#gae-save-filters-btn');
-		if ($saveFiltersBtn.length) {
-			$saveFiltersBtn.on('click', function(e) {
+		$(document).on('click', '.gae-sync-single-feed-btn', function(e) {
+			e.preventDefault();
+			var $row = $(this).closest('.gae-feed-row');
+			var targetName = $.trim($row.find('.gae-feed-name-input').val()) || $.trim($row.find('.gae-network-select').val());
+			if (!$.trim($row.find('.gae-feed-url-input').val())) {
+				$syncStatus.css('color', '#ef4444').text('Skriv inn en feed-URL før du synkroniserer.');
+				return;
+			}
+			runChunkedSync(targetName);
+		});
+
+		if ($cancelSyncBtn.length) {
+			$cancelSyncBtn.on('click', function(e) {
 				e.preventDefault();
-				if ($saveFiltersBtn.prop('disabled')) return;
+				if (!isSyncRunning) {
+					$progressBox.slideUp(150);
+					return;
+				}
+				isSyncCancelled = true;
+				isSyncRunning = false;
+				setSyncControlsDisabled(false);
+				$syncSpinner.removeClass('is-active');
+				$progressLabel.text('Synkronisering avbrutt.');
+				$syncStatus.css('color', '#b45309').text('Synkronisering avbrutt av bruker.');
 
-				$saveFiltersBtn.prop('disabled', true);
+				if (activeSessionId) {
+					$.post(gaeAdminData.ajaxUrl, {
+						action: 'gae_sync_chunk',
+						nonce: gaeAdminData.syncNonce,
+						session_id: activeSessionId,
+						cancel: 1
+					});
+					activeSessionId = '';
+				}
+			});
+		}
+
+		// Queue background sync (Action Scheduler / WP-Cron)
+		if ($bgSyncBtn.length) {
+			$bgSyncBtn.on('click', function(e) {
+				e.preventDefault();
+				if (isSyncRunning) return;
+				$bgSyncBtn.prop('disabled', true);
 				$syncSpinner.addClass('is-active');
-				$syncStatus.css('color', '#475569').text(gaeAdminData.strings.savingFilters);
-
-				var postData = {
-					action: 'gae_save_dashboard_filters',
-					nonce: gaeAdminData.syncNonce,
-					max_items: $('#gae-quick-limit-input').val(),
-					only_in_stock: $('#gae-quick-in-stock').is(':checked') ? 1 : 0,
-					min_price: $('#gae-quick-min-price').val(),
-					max_price: $('#gae-quick-max-price').val(),
-					min_discount_pct: $('#gae-quick-min-discount').val(),
-					categories: getActiveCategories().join(', '),
-					excluded_keywords: blockedKeywords.join(', '),
-					save_filters: 1
-				};
+				$syncStatus.css('color', '#475569').text('Legger synkronisering i bakgrunnskø...');
 
 				$.ajax({
 					url: gaeAdminData.ajaxUrl,
 					type: 'POST',
 					dataType: 'json',
-					data: postData
+					data: {
+						action: 'gae_queue_background_sync',
+						nonce: gaeAdminData.syncNonce
+					}
 				})
 				.done(function(response) {
 					if (response.success) {
-						$syncStatus.css('color', '#16a34a').text(response.data.message || gaeAdminData.strings.filtersSaved);
+						$syncStatus.css('color', '#16a34a').text(response.data.message);
 					} else {
-						$syncStatus.css('color', '#ef4444').text(response.data.message || 'Error saving filters.');
+						$syncStatus.css('color', '#ef4444').text((response.data && response.data.message) ? response.data.message : 'Kunne ikke legge til bakgrunnsjobb.');
 					}
 				})
 				.fail(function(xhr, status, error) {
-					$syncStatus.css('color', '#ef4444').text('Save failed: ' + error);
+					$syncStatus.css('color', '#ef4444').text('Feil ved køing: ' + error);
 				})
 				.always(function() {
-					$saveFiltersBtn.prop('disabled', false);
+					$bgSyncBtn.prop('disabled', false);
 					$syncSpinner.removeClass('is-active');
-					setTimeout(function() {
-						$syncStatus.fadeOut(400, function() {
-							$(this).text('').show();
-						});
-					}, 3500);
 				});
 			});
 		}
+
+		// Dry-run feed preview panel
+		function renderPreviewPanel(data) {
+			$previewPanel.empty();
+			var modeText = (data.mode === 'all') ? 'Alt utstyr (spesialist)' : 'Kun utvalgte kategorier';
+
+			var $header = $('<div class="gae-preview-header"></div>');
+			var $titleWrap = $('<div></div>');
+			$titleWrap.append($('<h4></h4>').text('Forhåndsvisning: ' + (data.feed_name || 'Feed')));
+			$titleWrap.append(
+				$('<p class="gae-preview-meta"></p>').text(
+					'Modus: ' + modeText +
+					' · Skannet: ' + (data.scanned || 0) + (data.truncated ? '+' : '') +
+					' · Passer filter: ' + (data.matched || 0) +
+					' · Filtrert bort: ' + (data.skipped || 0)
+				)
+			);
+			$header.append($titleWrap);
+
+			var $closeBtn = $('<button type="button" class="button button-small">Lukk</button>');
+			$closeBtn.on('click', function() {
+				$previewPanel.slideUp(150);
+			});
+			$header.append($closeBtn);
+			$previewPanel.append($header);
+
+			if (data.categories && Object.keys(data.categories).length) {
+				var $catsSec = $('<div class="gae-preview-section"></div>');
+				$catsSec.append($('<strong></strong>').text('Kategorifordeling på matchende produkter:'));
+				var $catsWrap = $('<div class="gae-preview-cats"></div>');
+				Object.keys(data.categories).slice(0, 14).forEach(function(cat) {
+					$catsWrap.append(
+						$('<span class="gae-preview-cat-pill"></span>').text(cat + ' (' + data.categories[cat] + ')')
+					);
+				});
+				$catsSec.append($catsWrap);
+				$previewPanel.append($catsSec);
+			}
+
+			if (data.sample_titles && data.sample_titles.length) {
+				var $sampSec = $('<div class="gae-preview-section"></div>');
+				$sampSec.append($('<strong></strong>').text('Eksempler på produkter som vil importeres:'));
+				var $ul = $('<ul class="gae-preview-samples"></ul>');
+				data.sample_titles.forEach(function(item) {
+					$ul.append(
+						$('<li></li>').text(item.title + ' — ' + Math.round(item.price || 0) + ' kr (' + item.category + ')')
+					);
+				});
+				$sampSec.append($ul);
+				$previewPanel.append($sampSec);
+			}
+
+			if (data.skip_reasons && Object.keys(data.skip_reasons).length) {
+				var $skipSec = $('<div class="gae-preview-section"></div>');
+				$skipSec.append($('<strong></strong>').text('Vanligste grunner til bortfiltrering:'));
+				var reasonsList = Object.keys(data.skip_reasons).slice(0, 4).map(function(r) {
+					return r + ' (×' + data.skip_reasons[r] + ')';
+				}).join(' · ');
+				$skipSec.append($('<div class="gae-preview-skips"></div>').text(reasonsList));
+				$previewPanel.append($skipSec);
+			}
+
+			$previewPanel.slideDown(150);
+		}
+
+		$(document).on('click', '.gae-preview-feed-btn', function(e) {
+			e.preventDefault();
+			var $btn = $(this);
+			var $row = $btn.closest('.gae-feed-row');
+			var url = $.trim($row.find('.gae-feed-url-input').val());
+			var name = $.trim($row.find('.gae-feed-name-input').val()) || $.trim($row.find('.gae-network-select').val());
+			var $result = $row.find('.gae-feed-test-result');
+
+			if (!url) {
+				$result.empty().append($('<span class="gae-badge-error"></span>').text('⚠ Skriv inn feed-URL først'));
+				return;
+			}
+
+			$btn.prop('disabled', true);
+			$result.html('<span class="spinner is-active" style="float:none; margin:0 4px 0 0; vertical-align:middle;"></span> <span style="color:#64748b;">Skannet test (skriver ingenting)...</span>');
+
+			var postData = collectFilterPostData(name);
+			postData.action = 'gae_preview_feed';
+			postData.url = url;
+			postData.name = name;
+			postData.network = $row.find('.gae-network-select').val();
+			postData.mode = $row.find('.gae-mode-select').val();
+			postData.keywords = $row.find('.gae-feed-keywords-input').val();
+
+			$.ajax({
+				url: gaeAdminData.ajaxUrl,
+				type: 'POST',
+				dataType: 'json',
+				timeout: 120000,
+				data: postData
+			})
+			.done(function(response) {
+				if (response.success) {
+					$result.empty().append(
+						$('<span class="gae-badge-success"></span>').text('✓ Fant ' + (response.data.matched || 0) + ' matcher av ' + (response.data.scanned || 0) + ' skannet')
+					);
+					renderPreviewPanel(response.data);
+				} else {
+					var err = (response.data && response.data.message) ? response.data.message : 'Forhåndsvisning feilet';
+					$result.empty().append($('<span class="gae-badge-error"></span>').text('⚠ ' + err));
+				}
+			})
+			.fail(function(xhr, status, error) {
+				$result.empty().append($('<span class="gae-badge-error"></span>').text('⚠ Forespørsel feilet (' + error + ')'));
+			})
+			.always(function() {
+				$btn.prop('disabled', false);
+			});
+		});
 
 		// 3. Clear All Synced Products Handler
 		var $clearBtn = $('#gae-clear-products-btn');

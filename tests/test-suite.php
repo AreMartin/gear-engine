@@ -26,7 +26,19 @@ $GLOBALS['wp_posts']      = array();
 $GLOBALS['wp_postmeta']   = array();
 $GLOBALS['registered_post_meta'] = array();
 
-function add_action( $hook, $callback, $priority = 10, $accepted_args = 1 ) {}
+$GLOBALS['wp_action_callbacks'] = array();
+$GLOBALS['wp_fired_actions']    = array();
+function add_action( $hook, $callback, $priority = 10, $accepted_args = 1 ) {
+	$GLOBALS['wp_action_callbacks'][ $hook ][] = $callback;
+}
+function do_action( $hook, ...$args ) {
+	$GLOBALS['wp_fired_actions'][] = array( 'hook' => $hook, 'args' => $args );
+	foreach ( $GLOBALS['wp_action_callbacks'][ $hook ] ?? array() as $cb ) {
+		if ( is_callable( $cb ) ) {
+			$cb( ...$args );
+		}
+	}
+}
 function add_filter( $hook, $callback, $priority = 10, $accepted_args = 1 ) {}
 function add_shortcode( $tag, $callback ) {}
 function register_post_type( $post_type, $args = array() ) {}
@@ -1339,14 +1351,20 @@ $raw_slots_input = array(
 	array( 'name' => 'Excess Slot 6', 'network' => 'Adtraction', 'url' => 'https://example.com/excess.xml', 'enabled' => 1 ),
 );
 $sanitized_slots = $settings_module->sanitize_feeds_table( $raw_slots_input );
-assert_test( count( $sanitized_slots ) === 5, 'feed_sanitize: Hard-caps configured slots to maximum 5' );
+assert_test( count( $sanitized_slots ) === 6, 'feed_sanitize: Allows 6 slots under expanded 15-slot limit' );
 assert_test( $sanitized_slots[0]['name'] === 'Gymgrossisten', 'feed_sanitize: Correctly sanitized partner name' );
 assert_test( $sanitized_slots[2]['enabled'] === 0, 'feed_sanitize: Preserved paused/disabled status' );
 
 // 14.3 Verify get_configured_feeds returns only active, non-empty feeds
 update_option( 'gae_feeds', $sanitized_slots );
+$excess_16_slots = array();
+for ( $slot_n = 1; $slot_n <= 16; $slot_n++ ) {
+	$excess_16_slots[] = array( 'name' => 'Feed ' . $slot_n, 'network' => 'Adtraction', 'url' => 'https://example.com/' . $slot_n . '.xml', 'enabled' => 1, 'mode' => 'all' );
+}
+assert_test( count( $settings_module->sanitize_feeds_table( $excess_16_slots ) ) === 15, 'feed_sanitize: Hard-caps configured slots to maximum 15' );
 $active_feeds = $sync_engine->get_configured_feeds();
-assert_test( count( $active_feeds ) === 3, 'configured_feeds: Only active feeds with URLs returned (3 of 5)' );
+assert_test( count( $active_feeds ) === 4, 'configured_feeds: Only active feeds with URLs returned (4 of 6)' );
+// Skipping redundant configured_feeds count(3) assertion replaced above
 assert_test( isset( $active_feeds['Gymgrossisten'] ) && isset( $active_feeds['XXL Sport'] ), 'configured_feeds: Active Adtraction partner feeds keyed by name' );
 assert_test( ! isset( $active_feeds['Treningspartner'] ), 'configured_feeds: Disabled feed is excluded from sync list' );
 
@@ -1776,6 +1794,135 @@ $log_entries = array_filter( $GLOBALS['wp_posts'], static function ( $p ) { retu
 $log_json = json_decode( end( $log_entries )->post_content, true );
 assert_test( count( $log_entries ) >= 3 && 'protocol' === $log_json['mode'] && ! array_key_exists( 'message', $log_json ), 'selection: Audit log records the mode without user message text' );
 
+// =========================================================================
+// SUITE 18: Live-Ready Sync Engine, EAN Cache, Modes, Chunks & OOS
+// =========================================================================
+
+// 18.1 Adtraction zip=0 and zip=1 -> gzip=1 normalization
+assert_test(
+	'https://adtraction.com/feed.xml?gzip=1&foo=bar' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://adtraction.com/feed.xml?zip=0&amp;foo=bar' ),
+	'normalize_url: Upgrades Adtraction zip=0 and decoded &amp; cleanly to gzip=1'
+);
+assert_test(
+	'https://adtraction.net/feed.xml?gzip=1' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://adtraction.net/feed.xml?zip=1' ),
+	'normalize_url: Upgrades Adtraction zip=1 cleanly to gzip=1'
+);
+
+// 18.2 Expanded infer_categories() keywords for all consumers
+assert_test( in_array( 'Treningssykler', Gear_Engine_Product_Upscaler::infer_categories( '', 'Abilica Sittesykkel Recumbent' ), true ), 'categories: Sittesykkel/Recumbent maps to Treningssykler' );
+assert_test( in_array( 'Ankelstøtter', Gear_Engine_Product_Upscaler::infer_categories( '', 'Select Ankelbandasje Pro' ), true ), 'categories: Ankelbandasje maps to Ankelstøtter' );
+assert_test( in_array( 'Balanseutstyr', Gear_Engine_Product_Upscaler::infer_categories( '', 'Casall Balansebrett Tre' ), true ), 'categories: Balansebrett maps to Balanseutstyr' );
+assert_test( in_array( 'Pedaltrener', Gear_Engine_Product_Upscaler::infer_categories( '', 'Mini Pedaltrener Rehab' ), true ), 'categories: Pedaltrener maps to Pedaltrener' );
+assert_test( in_array( 'Treningsbenk', Gear_Engine_Product_Upscaler::infer_categories( '', 'Titan Skråbenk' ), true ), 'categories: Skråbenk maps to Treningsbenk' );
+
+// 18.3 O(1) EAN index preloading + insert cache update
+$suite18_upscaler = new Gear_Engine_Product_Upscaler();
+$indexed_count    = $suite18_upscaler->preload_ean_index();
+assert_test( $indexed_count > 0 && $suite18_upscaler->product_exists( '8880000000099' ), 'ean_index: Preloads existing catalog EANs into memory' );
+$new_ean_item = array(
+	'ean'           => '9990000000101',
+	'title'         => 'Abilica Balansebrett LiveTest',
+	'description'   => 'Solid balansebrett for ankelrehab.',
+	'price'         => 699.0,
+	'regular_price' => 899.0,
+	'affiliate_url' => 'https://example.com/p/101',
+	'image_url'     => 'https://example.com/p/101.jpg',
+	'merchant'      => 'Treningspartner',
+	'in_stock'      => true,
+	'category'      => 'Rehab > Balanse',
+	'currency'      => 'kr',
+	'source'        => 'Suite18Feed',
+);
+assert_test( 'inserted' === $suite18_upscaler->upsert( $new_ean_item ) && $suite18_upscaler->product_exists( '9990000000101' ), 'ean_index: Updates in-memory index immediately on insert' );
+
+// 18.4 Per-feed 'all' vs 'filtered' modes + dry-run preview_feed() + chunked sync + OOS + hooks
+$suite18_feed_a = tempnam( sys_get_temp_dir(), 'gae_s18_a_' );
+$suite18_feed_b = tempnam( sys_get_temp_dir(), 'gae_s18_b_' );
+
+$suite18_xml_a = '<?xml version="1.0" encoding="UTF-8"?><products>' .
+	'<product><ean>9990000000201</ean><name>Casall Sittesykkel Pro</name><price>5990</price><trackingUrl>https://example.com/201</trackingUrl><category>Hjemmetrening</category><inStock>1</inStock></product>' .
+	'<product><ean>9990000000202</ean><name>Treningsstrikk Rehab Sett</name><price>349</price><trackingUrl>https://example.com/202</trackingUrl><category>Rehab</category><inStock>1</inStock></product>' .
+	'<product><ean>9990000000203</ean><name>Reservedel Skrue Til Sykkel</name><price>199</price><trackingUrl>https://example.com/203</trackingUrl><category>Deler</category><inStock>1</inStock></product>' .
+	'</products>';
+
+$suite18_xml_b = '<?xml version="1.0" encoding="UTF-8"?><products>' .
+	'<product><ean>9990000000301</ean><name>Parfyme Gavepakning</name><price>799</price><trackingUrl>https://example.com/301</trackingUrl><category>Kosmetikk</category><inStock>1</inStock></product>' .
+	'<product><ean>9990000000302</ean><name>Select Ankelbandasje Støtte</name><price>449</price><trackingUrl>https://example.com/302</trackingUrl><category>Apotek</category><inStock>1</inStock></product>' .
+	'</products>';
+
+file_put_contents( $suite18_feed_a, $suite18_xml_a );
+file_put_contents( $suite18_feed_b, $suite18_xml_b );
+
+$GLOBALS['wp_options']['gae_feeds'] = array(
+	array( 'name' => 'Suite18All', 'network' => 'Adtraction', 'url' => $suite18_feed_a, 'enabled' => 1, 'mode' => 'all', 'keywords' => '' ),
+	array( 'name' => 'Suite18Filtered', 'network' => 'Adtraction', 'url' => $suite18_feed_b, 'enabled' => 1, 'mode' => 'filtered', 'keywords' => 'ankelbandasje' ),
+);
+$GLOBALS['wp_options']['gae_allowed_categories'] = 'Tredemølle';
+$GLOBALS['wp_options']['gae_excluded_keywords']  = 'reservedel, skrue';
+$GLOBALS['wp_options']['gae_min_price']          = 200;
+$GLOBALS['wp_options']['gae_max_items_per_sync'] = 100;
+$GLOBALS['wp_options']['gae_max_scan_items']     = 1000;
+$GLOBALS['wp_options']['gae_max_total_products'] = 0;
+
+// Preview dry-run must match without writing to DB
+$posts_before_preview = count( $GLOBALS['wp_posts'] );
+$preview_all = $sync_engine->preview_feed( $suite18_feed_a, 'Suite18All', array(), 100 );
+assert_test( 3 === $preview_all['scanned'] && 2 === $preview_all['matched'] && 1 === $preview_all['skipped'], 'preview_all: Mode=all imports all items passing hygiene (skips reservedel/min_price) cleanly' );
+assert_test( count( $GLOBALS['wp_posts'] ) === $posts_before_preview, 'preview_all: Dry-run writes 0 posts to database' );
+
+$preview_filtered = $sync_engine->preview_feed( $suite18_feed_b, 'Suite18Filtered', array(), 100 );
+assert_test( 2 === $preview_filtered['scanned'] && 1 === $preview_filtered['matched'] && isset( $preview_filtered['categories']['Ankelstøtter'] ), 'preview_filtered: Mode=filtered keeps ankelbandasje and filters out cosmetics' );
+
+// Track hooks during chunked sync
+$synced_hook_eans     = array();
+$completed_hook_count = 0;
+add_action(
+	'gear_engine_product_synced',
+	static function ( $pid, $res, $item ) use ( &$synced_hook_eans ) {
+		$synced_hook_eans[] = $item['ean'] ?? '';
+	}
+);
+add_action(
+	'gear_engine_sync_completed',
+	static function () use ( &$completed_hook_count ) {
+		$completed_hook_count++;
+	}
+);
+
+// Run chunked sync across multiple small chunks until done
+$c_res = $sync_engine->run_sync_chunk( '', array( 'chunk_scan' => 2, 'chunk_writes' => 1, 'force_unlock' => true ) );
+$safety_loops = 0;
+while ( empty( $c_res['done'] ) && $safety_loops < 20 ) {
+	$safety_loops++;
+	$c_res = $sync_engine->run_sync_chunk( (string) $c_res['session_id'], array( 'chunk_scan' => 2, 'chunk_writes' => 1 ) );
+}
+assert_test( ! empty( $c_res['done'] ) && $safety_loops >= 2, 'sync_chunk: Multi-feed sync progresses across multiple chunks to completion' );
+assert_test( 3 === (int) $c_res['inserted'] && ! in_array( '9990000000301', $synced_hook_eans, true ) && in_array( '9990000000201', $synced_hook_eans, true ), 'sync_chunk: Enforces per-feed modes and fires gear_engine_product_synced hook' );
+assert_test( $completed_hook_count >= 1, 'sync_chunk: Fires gear_engine_sync_completed on completion' );
+
+// Re-run feed A with item 202 removed -> item 202 marked out of stock, feed B's item 302 untouched!
+$suite18_xml_a_reduced = '<?xml version="1.0" encoding="UTF-8"?><products>' .
+	'<product><ean>9990000000201</ean><name>Casall Sittesykkel Pro</name><price>5990</price><trackingUrl>https://example.com/201</trackingUrl><category>Hjemmetrening</category><inStock>1</inStock></product>' .
+	'</products>';
+file_put_contents( $suite18_feed_a, $suite18_xml_a_reduced );
+$oos_report = $sync_engine->run_sync( array(), true, array( 'target_feed' => 'Suite18All' ) );
+assert_test( 1 === (int) ( $oos_report['marked_out_of_stock'] ?? 0 ), 'stale_oos: Marks product dropped from full uncapped feed pass as out of stock' );
+
+$ean_202_stock = null;
+$ean_302_stock = null;
+foreach ( $GLOBALS['wp_postmeta'] as $pid => $meta ) {
+	if ( ( $meta['_product_ean'] ?? '' ) === '9990000000202' ) {
+		$ean_202_stock = $meta['_in_stock'] ?? null;
+	}
+	if ( ( $meta['_product_ean'] ?? '' ) === '9990000000302' ) {
+		$ean_302_stock = $meta['_in_stock'] ?? null;
+	}
+}
+assert_test( 0 === (int) $ean_202_stock && 1 === (int) $ean_302_stock, 'stale_oos: Marks only missing product from target feed out of stock while keeping other feeds untouched' );
+
+@unlink( $suite18_feed_a );
+@unlink( $suite18_feed_b );
+
 echo "========================================================\n";
-echo "ALL TESTS PASSED SUCCESSFULLY! (18/18 suites passed)\n";
+echo "ALL TESTS PASSED SUCCESSFULLY! (19/19 suites passed)\n";
 echo "========================================================\n";

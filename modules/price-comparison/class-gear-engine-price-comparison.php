@@ -105,6 +105,9 @@ class Gear_Engine_Price_Comparison {
 	 * @return void
 	 */
 	public static function flush_cache(): void {
+		if ( class_exists( 'Gear_Engine_Sync_Engine' ) && Gear_Engine_Sync_Engine::is_bulk_syncing() ) {
+			return;
+		}
 		update_option( self::OPTION_CACHE_VERSION, time(), false );
 	}
 

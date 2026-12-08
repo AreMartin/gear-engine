@@ -18,14 +18,77 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Gear_Engine_Product_Upscaler {
 
 	/**
-	 * Check whether a product with this EAN already exists in the catalog.
+	 * In-memory EAN => post_id lookup map preloaded for fast bulk syncs.
+	 *
+	 * @var array<string, int>|null
+	 */
+	private $ean_map = null;
+
+	/**
+	 * Preload all `_product_ean => post_id` entries into memory in a single query.
+	 *
+	 * @return int Number of indexed EAN entries.
+	 */
+	public function preload_ean_index(): int {
+		$this->ean_map = array();
+		global $wpdb;
+
+		if ( isset( $wpdb ) && method_exists( $wpdb, 'get_results' ) && method_exists( $wpdb, 'prepare' ) ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value <> ''",
+					Gear_Engine_CPT::META_EAN
+				)
+			);
+			if ( is_array( $rows ) ) {
+				foreach ( $rows as $row ) {
+					$ean_val = is_object( $row ) ? (string) ( $row->meta_value ?? '' ) : (string) ( $row['meta_value'] ?? '' );
+					$pid_val = is_object( $row ) ? (int) ( $row->post_id ?? 0 ) : (int) ( $row['post_id'] ?? 0 );
+					if ( '' !== $ean_val && $pid_val > 0 && ! isset( $this->ean_map[ $ean_val ] ) ) {
+						$this->ean_map[ $ean_val ] = $pid_val;
+					}
+				}
+				return count( $this->ean_map );
+			}
+		}
+
+		// Standalone unit-test harness fallback where `$wpdb` mocks only `get_var()`.
+		if ( isset( $GLOBALS['wp_postmeta'] ) && is_array( $GLOBALS['wp_postmeta'] ) ) {
+			foreach ( $GLOBALS['wp_postmeta'] as $pid => $meta ) {
+				if ( is_array( $meta ) && ! empty( $meta[ Gear_Engine_CPT::META_EAN ] ) ) {
+					$ean_val = (string) $meta[ Gear_Engine_CPT::META_EAN ];
+					if ( ! isset( $this->ean_map[ $ean_val ] ) ) {
+						$this->ean_map[ $ean_val ] = (int) $pid;
+					}
+				}
+			}
+		}
+
+		return count( $this->ean_map );
+	}
+
+	/**
+	 * Clear the in-memory EAN index.
+	 *
+	 * @return void
+	 */
+	public function reset_ean_index(): void {
+		$this->ean_map = null;
+	}
+
+	/**
+	 * Find post ID by EAN using the in-memory index when loaded, or DB lookup otherwise.
 	 *
 	 * @param string $ean Deduplication key.
-	 * @return bool
+	 * @return int Post ID or 0 when not found.
 	 */
-	public function product_exists( string $ean ): bool {
+	protected function find_post_id_by_ean( string $ean ): int {
 		if ( '' === $ean ) {
-			return false;
+			return 0;
+		}
+
+		if ( null !== $this->ean_map ) {
+			return isset( $this->ean_map[ $ean ] ) ? (int) $this->ean_map[ $ean ] : 0;
 		}
 
 		global $wpdb;
@@ -38,7 +101,17 @@ class Gear_Engine_Product_Upscaler {
 			)
 		);
 
-		return ! empty( $found );
+		return $found ? (int) $found : 0;
+	}
+
+	/**
+	 * Check whether a product with this EAN already exists in the catalog.
+	 *
+	 * @param string $ean Deduplication key.
+	 * @return bool
+	 */
+	public function product_exists( string $ean ): bool {
+		return $this->find_post_id_by_ean( $ean ) > 0;
 	}
 
 	/**
@@ -52,22 +125,13 @@ class Gear_Engine_Product_Upscaler {
 	 * @return string 'inserted', 'updated', 'unchanged', 'catalog_capped', or 'failed'
 	 */
 	public function upsert( array $item, bool $prevent_new_insert = false ): string {
-		global $wpdb;
+		$ean              = (string) $item['ean'];
+		$existing_post_id = $this->find_post_id_by_ean( $ean );
 
-		$ean = (string) $item['ean'];
+		$now         = current_time( 'mysql' );
+		$source_name = sanitize_text_field( (string) ( $item['source'] ?? '' ) );
 
-		// Fast indexed query by EAN meta value.
-		$existing_post_id = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value = %s LIMIT 1",
-				Gear_Engine_CPT::META_EAN,
-				$ean
-			)
-		);
-
-		$now = current_time( 'mysql' );
-
-		if ( $existing_post_id ) {
+		if ( $existing_post_id > 0 ) {
 			$post_id = (int) $existing_post_id;
 			$post    = get_post( $post_id );
 			$changed = false;
@@ -102,6 +166,9 @@ class Gear_Engine_Product_Upscaler {
 			if ( ! empty( $item['image_url'] ) ) {
 				$meta_candidates[ Gear_Engine_CPT::META_IMAGE_URL ] = esc_url_raw( $item['image_url'] );
 			}
+			if ( '' !== $source_name ) {
+				$meta_candidates[ Gear_Engine_CPT::META_FEED_SOURCE ] = $source_name;
+			}
 
 			foreach ( $meta_candidates as $meta_key => $new_value ) {
 				$stored = get_post_meta( $post_id, $meta_key, true );
@@ -114,7 +181,10 @@ class Gear_Engine_Product_Upscaler {
 				}
 				if ( ! $is_same ) {
 					update_post_meta( $post_id, $meta_key, $new_value );
-					$changed = true;
+					// Feed source stamping alone shouldn't count as a product price/content change on legacy mocks unless data changed.
+					if ( Gear_Engine_CPT::META_FEED_SOURCE !== $meta_key ) {
+						$changed = true;
+					}
 				}
 			}
 
@@ -127,7 +197,12 @@ class Gear_Engine_Product_Upscaler {
 				$this->assign_category( $post_id, (string) ( $item['category'] ?? '' ), (string) ( $item['title'] ?? '' ) );
 			}
 
-			return $changed ? 'updated' : 'unchanged';
+			$result = $changed ? 'updated' : 'unchanged';
+			if ( 'updated' === $result && function_exists( 'do_action' ) ) {
+				do_action( 'gear_engine_product_synced', $post_id, $result, $item );
+			}
+
+			return $result;
 		}
 
 		// If catalog cap is reached and this is a new product, block new insert.
@@ -149,6 +224,8 @@ class Gear_Engine_Product_Upscaler {
 			return 'failed';
 		}
 
+		$new_post_id = (int) $new_post_id;
+
 		// Populate all affiliate meta fields.
 		update_post_meta( $new_post_id, Gear_Engine_CPT::META_EAN, sanitize_text_field( $ean ) );
 		update_post_meta( $new_post_id, Gear_Engine_CPT::META_PRICE, (float) $item['price'] );
@@ -159,11 +236,193 @@ class Gear_Engine_Product_Upscaler {
 		update_post_meta( $new_post_id, Gear_Engine_CPT::META_IMAGE_URL, esc_url_raw( $item['image_url'] ) );
 		update_post_meta( $new_post_id, Gear_Engine_CPT::META_CURRENCY, sanitize_text_field( $item['currency'] ) );
 		update_post_meta( $new_post_id, Gear_Engine_CPT::META_LAST_SYNCED, $now );
+		if ( '' !== $source_name ) {
+			update_post_meta( $new_post_id, Gear_Engine_CPT::META_FEED_SOURCE, $source_name );
+		}
+
+		if ( null !== $this->ean_map && '' !== $ean ) {
+			$this->ean_map[ $ean ] = $new_post_id;
+		}
 
 		// Assign taxonomy term.
 		$this->assign_category( $new_post_id, (string) ( $item['category'] ?? '' ), (string) ( $item['title'] ?? '' ) );
 
+		if ( function_exists( 'do_action' ) ) {
+			do_action( 'gear_engine_product_synced', $new_post_id, 'inserted', $item );
+		}
+
 		return 'inserted';
+	}
+
+	/**
+	 * Mark products from a feed whose EAN was not seen during a full uncapped pass as out of stock.
+	 *
+	 * Never deletes posts so article embeds, manual spec overrides, and product-score links stay intact.
+	 *
+	 * @param string   $source_name Feed partner/source name stored in META_FEED_SOURCE.
+	 * @param string[] $seen_eans   List of EANs seen during the full feed pass.
+	 * @return int Number of products marked out of stock.
+	 */
+	public function mark_missing_out_of_stock( string $source_name, array $seen_eans ): int {
+		$source_name = sanitize_text_field( $source_name );
+		if ( '' === $source_name || empty( $seen_eans ) ) {
+			return 0;
+		}
+
+		$seen_map = array_flip( array_map( 'strval', $seen_eans ) );
+		$marked   = 0;
+
+		global $wpdb;
+		if ( isset( $wpdb ) && method_exists( $wpdb, 'get_results' ) && method_exists( $wpdb, 'prepare' ) ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT p.ID AS post_id, ean.meta_value AS ean, stock.meta_value AS in_stock
+					 FROM {$wpdb->posts} p
+					 INNER JOIN {$wpdb->postmeta} src
+					   ON src.post_id = p.ID AND src.meta_key = %s AND src.meta_value = %s
+					 LEFT JOIN {$wpdb->postmeta} ean
+					   ON ean.post_id = p.ID AND ean.meta_key = %s
+					 LEFT JOIN {$wpdb->postmeta} stock
+					   ON stock.post_id = p.ID AND stock.meta_key = %s
+					 WHERE p.post_type = %s AND p.post_status = 'publish'",
+					Gear_Engine_CPT::META_FEED_SOURCE,
+					$source_name,
+					Gear_Engine_CPT::META_EAN,
+					Gear_Engine_CPT::META_IN_STOCK,
+					Gear_Engine_CPT::POST_TYPE
+				)
+			);
+
+			if ( is_array( $rows ) ) {
+				foreach ( $rows as $row ) {
+					$pid      = is_object( $row ) ? (int) ( $row->post_id ?? 0 ) : (int) ( $row['post_id'] ?? 0 );
+					$ean      = is_object( $row ) ? (string) ( $row->ean ?? '' ) : (string) ( $row['ean'] ?? '' );
+					$in_stock = is_object( $row ) ? ( $row->in_stock ?? '' ) : ( $row['in_stock'] ?? '' );
+					if ( $pid > 0 && '' !== $ean && ! isset( $seen_map[ $ean ] ) && (int) $in_stock > 0 ) {
+						update_post_meta( $pid, Gear_Engine_CPT::META_IN_STOCK, 0 );
+						$marked++;
+					}
+				}
+				return $marked;
+			}
+		}
+
+		// Standalone unit-test harness fallback.
+		if ( isset( $GLOBALS['wp_posts'], $GLOBALS['wp_postmeta'] ) && is_array( $GLOBALS['wp_posts'] ) && is_array( $GLOBALS['wp_postmeta'] ) ) {
+			foreach ( $GLOBALS['wp_posts'] as $pid => $post ) {
+				$post_id = is_object( $post ) ? (int) ( $post->ID ?? $pid ) : (int) ( $post['ID'] ?? $pid );
+				$pt      = is_object( $post ) ? ( $post->post_type ?? '' ) : ( $post['post_type'] ?? '' );
+				$ps      = is_object( $post ) ? ( $post->post_status ?? 'publish' ) : ( $post['post_status'] ?? 'publish' );
+				if ( $pt !== Gear_Engine_CPT::POST_TYPE || 'publish' !== $ps ) {
+					continue;
+				}
+				$meta = $GLOBALS['wp_postmeta'][ $post_id ] ?? array();
+				if ( (string) ( $meta[ Gear_Engine_CPT::META_FEED_SOURCE ] ?? '' ) !== $source_name ) {
+					continue;
+				}
+				$ean      = (string) ( $meta[ Gear_Engine_CPT::META_EAN ] ?? '' );
+				$in_stock = (int) ( $meta[ Gear_Engine_CPT::META_IN_STOCK ] ?? 0 );
+				if ( '' !== $ean && ! isset( $seen_map[ $ean ] ) && $in_stock > 0 ) {
+					update_post_meta( $post_id, Gear_Engine_CPT::META_IN_STOCK, 0 );
+					$marked++;
+				}
+			}
+		}
+
+		return $marked;
+	}
+
+	/**
+	 * Infer standardized category names from raw feed category + product title.
+	 *
+	 * Used both on upsert (`assign_category`) and during dry-run feed previews.
+	 *
+	 * @param string $category Raw category string from feed.
+	 * @param string $title    Product title.
+	 * @return string[] Standardized category names.
+	 */
+	public static function infer_categories( string $category, string $title = '' ): array {
+		if ( empty( $category ) && empty( $title ) ) {
+			return array();
+		}
+
+		$target_categories = array();
+		$search_text       = mb_strtolower( $category . ' ' . $title, 'UTF-8' );
+
+		if ( preg_match( '/tredem[øo]lle|treadmill/ui', $search_text ) ) {
+			$target_categories[] = 'Tredemøller';
+		}
+		if ( preg_match( '/romaskin|rowing\s*machine|rowerg/ui', $search_text ) ) {
+			$target_categories[] = 'Romaskiner';
+		}
+		if ( preg_match( '/spinningsykkel|ergometersykkel|treningssykkel|motionscykel|sittesykkel|trimsykkel|recumbent|liggesykkel/ui', $search_text ) ) {
+			$target_categories[] = 'Treningssykler';
+		}
+		if ( preg_match( '/ellipsemaskin|crosstrainer/ui', $search_text ) ) {
+			$target_categories[] = 'Ellipsemaskiner';
+		}
+		if ( preg_match( '/manual|manualer|dumbbell|dumbell|hantel/ui', $search_text ) ) {
+			$target_categories[] = 'Manualer';
+		}
+		if ( preg_match( '/vektstang|vektstenger|barbell|olympiastang/ui', $search_text ) ) {
+			$target_categories[] = 'Vektstenger';
+		}
+		if ( preg_match( '/kettlebell/ui', $search_text ) ) {
+			$target_categories[] = 'Kettlebells';
+		}
+		if ( preg_match( '/power\s*rack|squat\s*rack|kneb[øo]ystativ|treningsstativ|vektstativ/ui', $search_text ) ) {
+			$target_categories[] = 'Racks og stativer';
+		}
+		if ( preg_match( '/knest[øo]tte|genutrain|kneskinne|knebandasje|kneortose|patella/ui', $search_text ) ) {
+			$target_categories[] = 'Knestøtter';
+		}
+		if ( preg_match( '/ankelst[øo]tte|malleotrain|ankelskinne|ankelbandasje|ankelortose/ui', $search_text ) ) {
+			$target_categories[] = 'Ankelstøtter';
+		}
+		if ( preg_match( '/ryggbelte|l[øo]ftebelte|lumbal/ui', $search_text ) ) {
+			$target_categories[] = 'Ryggbelter';
+		}
+		if ( preg_match( '/treningsstrikk|strikk|powerband|miniband|resistance\s*band/ui', $search_text ) ) {
+			$target_categories[] = 'Treningsstrikker';
+		}
+		if ( preg_match( '/massasjepistol|theragun|hypervolt|massage\s*gun/ui', $search_text ) ) {
+			$target_categories[] = 'Massasjepistoler';
+		}
+		if ( preg_match( '/foam\s*roller|foamroller|massasjerulle/ui', $search_text ) ) {
+			$target_categories[] = 'Foam Rollers';
+		}
+		if ( preg_match( '/tens|elektrisk\s*stimulering/ui', $search_text ) ) {
+			$target_categories[] = 'TENS-apparater';
+		}
+		if ( preg_match( '/balansebrett|balansepute|bosu|wobble/ui', $search_text ) ) {
+			$target_categories[] = 'Balanseutstyr';
+		}
+		if ( preg_match( '/pedaltrener|sittepedal|mini[- ]?sykkel/ui', $search_text ) ) {
+			$target_categories[] = 'Pedaltrener';
+		}
+		if ( preg_match( '/treningsbenk|skr[åa]benk|flatbenk|weight\s*bench/ui', $search_text ) ) {
+			$target_categories[] = 'Treningsbenk';
+		}
+		if ( preg_match( '/multigym|kabelstasjon|cable\s*crossover|smith[- ]?maskin/ui', $search_text ) ) {
+			$target_categories[] = 'Multigym';
+		}
+		if ( preg_match( '/h[åa]ndleddsst[øo]tte|handleddsstotte|albuest[øo]tte|skulderst[øo]tte|ryggst[øo]tte|tommelst[øo]tte|ortose/ui', $search_text ) ) {
+			$target_categories[] = 'Støtte & Bandasje';
+		}
+		if ( preg_match( '/kuldepakning|ispose|varmepute|varmepakning|hot.?cold/ui', $search_text ) ) {
+			$target_categories[] = 'Kulde & Varme';
+		}
+
+		// Non-destructive fallback if no keywords matched.
+		if ( empty( $target_categories ) && ! empty( $category ) ) {
+			$parts     = explode( '>', $category );
+			$leaf_name = sanitize_text_field( trim( end( $parts ) ) );
+			if ( ! empty( $leaf_name ) ) {
+				$target_categories[] = $leaf_name;
+			}
+		}
+
+		return array_values( array_unique( $target_categories ) );
 	}
 
 	/**
@@ -192,64 +451,7 @@ class Gear_Engine_Product_Upscaler {
 
 		static $term_cache = array();
 
-		$target_categories = array();
-		$search_text       = mb_strtolower( $category . ' ' . $title, 'UTF-8' );
-
-		// 2. Keyword Mapping (Rule A).
-		if ( preg_match( '/tredem[øo]lle|treadmill/ui', $search_text ) ) {
-			$target_categories[] = 'Tredemøller';
-		}
-		if ( preg_match( '/romaskin|rowing\s*machine|rowerg/ui', $search_text ) ) {
-			$target_categories[] = 'Romaskiner';
-		}
-		if ( preg_match( '/spinningsykkel|ergometersykkel|treningssykkel|motionscykel/ui', $search_text ) ) {
-			$target_categories[] = 'Treningssykler';
-		}
-		if ( preg_match( '/ellipsemaskin|crosstrainer/ui', $search_text ) ) {
-			$target_categories[] = 'Ellipsemaskiner';
-		}
-		if ( preg_match( '/manual|manualer|dumbbell|dumbell|hantel/ui', $search_text ) ) {
-			$target_categories[] = 'Manualer';
-		}
-		if ( preg_match( '/vektstang|vektstenger|barbell|olympiastang/ui', $search_text ) ) {
-			$target_categories[] = 'Vektstenger';
-		}
-		if ( preg_match( '/kettlebell/ui', $search_text ) ) {
-			$target_categories[] = 'Kettlebells';
-		}
-		if ( preg_match( '/power\s*rack|squat\s*rack|kneb[øo]ystativ|treningsstativ|vektstativ/ui', $search_text ) ) {
-			$target_categories[] = 'Racks og stativer';
-		}
-		if ( preg_match( '/knest[øo]tte|genutrain|kneskinne/ui', $search_text ) ) {
-			$target_categories[] = 'Knestøtter';
-		}
-		if ( preg_match( '/ankelst[øo]tte|malleotrain/ui', $search_text ) ) {
-			$target_categories[] = 'Ankelstøtter';
-		}
-		if ( preg_match( '/ryggbelte|l[øo]ftebelte|lumbal/ui', $search_text ) ) {
-			$target_categories[] = 'Ryggbelter';
-		}
-		if ( preg_match( '/treningsstrikk|strikk|powerband|miniband|resistance\s*band/ui', $search_text ) ) {
-			$target_categories[] = 'Treningsstrikker';
-		}
-		if ( preg_match( '/massasjepistol|theragun|hypervolt|massage\s*gun/ui', $search_text ) ) {
-			$target_categories[] = 'Massasjepistoler';
-		}
-		if ( preg_match( '/foam\s*roller|foamroller|massasjerulle/ui', $search_text ) ) {
-			$target_categories[] = 'Foam Rollers';
-		}
-		if ( preg_match( '/tens|elektrisk\s*stimulering/ui', $search_text ) ) {
-			$target_categories[] = 'TENS-apparater';
-		}
-
-		// 3. Non-destructive fallback if no keywords matched.
-		if ( empty( $target_categories ) && ! empty( $category ) ) {
-			$parts     = explode( '>', $category );
-			$leaf_name = sanitize_text_field( trim( end( $parts ) ) );
-			if ( ! empty( $leaf_name ) ) {
-				$target_categories[] = $leaf_name;
-			}
-		}
+		$target_categories = self::infer_categories( $category, $title );
 
 		if ( empty( $target_categories ) ) {
 			return;

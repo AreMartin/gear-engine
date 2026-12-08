@@ -40,7 +40,68 @@ class Gear_Engine_Sync_Engine {
 	/**
 	 * Option storing per-feed scan cursors for chunked syncing.
 	 */
-	public const CURSOR_OPTION = 'gae_sync_cursor';
+	public const CURSOR_OPTION        = 'gae_sync_cursor';
+	public const FEED_STATS_OPTION    = 'gae_feed_stats';
+	public const CHUNK_SESSION_PREFIX = 'gear_engine_chunk_';
+
+	/**
+	 * Whether a bulk sync run/chunk is currently in progress.
+	 *
+	 * @var bool
+	 */
+	private static $bulk_syncing = false;
+
+	/**
+	 * EANs seen during the current feed pass (used for stale out-of-stock marking).
+	 *
+	 * @var array<string, bool>
+	 */
+	private $current_seen_eans = array();
+
+	/**
+	 * Whether bulk syncing is currently active (suppresses per-post cache flushes).
+	 *
+	 * @return bool
+	 */
+	public static function is_bulk_syncing(): bool {
+		return self::$bulk_syncing;
+	}
+
+	/**
+	 * Flush consumer module caches once after a bulk sync pass or chunk.
+	 *
+	 * @return void
+	 */
+	protected function flush_consumer_caches(): void {
+		self::$bulk_syncing = false;
+		if ( class_exists( 'Gear_Engine_Gear_Picker' ) ) {
+			Gear_Engine_Gear_Picker::flush_cache();
+		}
+		if ( class_exists( 'Gear_Engine_Price_Comparison' ) ) {
+			Gear_Engine_Price_Comparison::flush_cache();
+		}
+	}
+
+	/**
+	 * Normalize a remote feed URL (including upgrading Adtraction zip=0/zip=1 to gzip=1).
+	 *
+	 * @param string $url Raw feed URL.
+	 * @return string Normalized URL.
+	 */
+	public static function normalize_feed_url( string $url ): string {
+		$url = html_entity_decode( trim( $url ), ENT_QUOTES, 'UTF-8' );
+		$url = str_replace( '&amp;', '&', $url );
+
+		if ( false !== stripos( $url, 'adtraction.' ) ) {
+			if ( preg_match( '/([?&])zip=[01](&|$)/i', $url ) ) {
+				$url = (string) preg_replace( '/([?&])zip=[01](&|$)/i', '${1}gzip=1${2}', $url );
+			} elseif ( ! preg_match( '/[?&](?:gzip|zip)=/i', $url ) ) {
+				$url .= ( false !== strpos( $url, '?' ) ? '&' : '?' ) . 'gzip=1';
+			}
+		}
+
+		return $url;
+	}
 
 	/**
 	 * Whether the current run was started by a background (cron/queue) hook.
@@ -197,13 +258,26 @@ class Gear_Engine_Sync_Engine {
 			$cursor = array();
 		}
 
+		$this->upscaler()->preload_ean_index();
+		self::$bulk_syncing = true;
+
+		try {
 		foreach ( $feeds as $source_name => $feed_source ) {
 			if ( empty( $feed_source ) ) {
 				continue;
 			}
 
 			$feed_rules = $filter_rules;
-			$feed_rules['feed_network'] = $this->resolve_feed_network( (string) $source_name, (string) $feed_source );
+			$feed_config                = $this->resolve_feed_config( (string) $source_name, (string) $feed_source );
+			$feed_rules                 = $this->apply_feed_mode_to_rules( $feed_rules, $feed_config );
+			$feed_rules['feed_network'] = $feed_config['network'] ? $feed_config['network'] : $this->resolve_feed_network( (string) $source_name, (string) $feed_source );
+			$this->current_seen_eans    = array();
+			$snap_inserted              = (int) ( $report['inserted'] ?? 0 );
+			$snap_updated               = (int) ( $report['updated'] ?? 0 );
+			$snap_unchanged             = (int) ( $report['unchanged'] ?? 0 );
+			$snap_skipped               = (int) ( $report['skipped'] ?? 0 );
+			$snap_errors                = count( $report['errors'] );
+			$report['feed_scanned']     = 0;
 			if ( $in_cron && isset( $cursor[ $source_name ]['scanned'] ) && ( time() - (int) ( $cursor[ $source_name ]['ts'] ?? 0 ) ) < 6 * HOUR_IN_SECONDS ) {
 				$feed_rules['start_offset'] = max( 0, (int) $cursor[ $source_name ]['scanned'] );
 			}
@@ -223,6 +297,26 @@ class Gear_Engine_Sync_Engine {
 			$capped = ! empty( $report['batch_capped'] ) || ! empty( $report['scan_capped'] );
 
 			if ( ! $capped ) {
+				$start_offset     = max( 0, (int) ( $feed_rules['start_offset'] ?? 0 ) );
+				$feed_error_delta = count( $report['errors'] ) - $snap_errors;
+				$feed_marked_oos  = 0;
+				if ( 0 === $start_offset && empty( $report['total_capped'] ) && 0 === $feed_error_delta && ! empty( $this->current_seen_eans ) ) {
+					$feed_marked_oos = $this->upscaler()->mark_missing_out_of_stock( (string) $source_name, array_keys( $this->current_seen_eans ) );
+					$report['marked_out_of_stock'] = (int) ( $report['marked_out_of_stock'] ?? 0 ) + $feed_marked_oos;
+				}
+				$this->update_feed_stat(
+					(string) $source_name,
+					array(
+						'last_synced'         => current_time( 'mysql' ),
+						'scanned'             => (int) ( $report['feed_scanned'] ?? 0 ),
+						'inserted'            => (int) $report['inserted'] - $snap_inserted,
+						'updated'             => (int) $report['updated'] - $snap_updated,
+						'unchanged'           => (int) $report['unchanged'] - $snap_unchanged,
+						'skipped'             => (int) $report['skipped'] - $snap_skipped,
+						'marked_out_of_stock' => $feed_marked_oos,
+						'last_error'          => $feed_error_delta > 0 ? (string) end( $report['errors'] ) : '',
+					)
+				);
 				// Feed fully consumed within this batch: drop its stale cursor.
 				if ( isset( $cursor[ $source_name ] ) ) {
 					unset( $cursor[ $source_name ] );
@@ -253,6 +347,10 @@ class Gear_Engine_Sync_Engine {
 			break;
 		}
 
+		} finally {
+			$this->flush_consumer_caches();
+		}
+
 		// Re-enable term and comment counting and recalculate deferred counts.
 		if ( function_exists( 'wp_defer_term_counting' ) ) {
 			wp_defer_term_counting( false );
@@ -271,6 +369,10 @@ class Gear_Engine_Sync_Engine {
 
 		// Release lock.
 		$this->release_lock();
+
+		if ( function_exists( 'do_action' ) ) {
+			do_action( 'gear_engine_sync_completed', $report );
+		}
 
 		return $report;
 	}
@@ -374,6 +476,665 @@ class Gear_Engine_Sync_Engine {
 	 *
 	 * @return int Total published products.
 	 */
+	/**
+	 * Resolve configured feed metadata (network, import mode, custom keywords).
+	 *
+	 * @param string $source_name Feed label used in sync loops.
+	 * @param string $feed_source Feed URL or local file path.
+	 * @return array{network: string, mode: string, keywords: string[]}
+	 */
+	public function resolve_feed_config( string $source_name, string $feed_source ): array {
+		$network  = $this->resolve_feed_network( $source_name, $feed_source );
+		$mode     = 'legacy';
+		$keywords = array();
+
+		if ( function_exists( 'get_option' ) ) {
+			$feeds_option = get_option( 'gae_feeds', array() );
+			if ( is_array( $feeds_option ) ) {
+				foreach ( $feeds_option as $index => $slot ) {
+					if ( ! is_array( $slot ) ) {
+						continue;
+					}
+					$slot_url     = trim( (string) ( $slot['url'] ?? '' ) );
+					$slot_network = trim( (string) ( $slot['network'] ?? '' ) );
+					$slot_name    = trim( (string) ( $slot['name'] ?? '' ) );
+					if ( '' === $slot_name ) {
+						$slot_name = sprintf( '%s #%d', '' !== $slot_network ? $slot_network : 'Feed', (int) $index + 1 );
+					}
+
+					$matches = ( '' !== $feed_source && $slot_url === $feed_source ) || ( '' !== $source_name && $slot_name === $source_name );
+					if ( ! $matches ) {
+						continue;
+					}
+
+					if ( '' !== $slot_network ) {
+						$network = $slot_network;
+					}
+					$raw_mode = isset( $slot['mode'] ) ? strtolower( trim( (string) $slot['mode'] ) ) : '';
+					if ( in_array( $raw_mode, array( 'all', 'filtered' ), true ) ) {
+						$mode = $raw_mode;
+					}
+					if ( ! empty( $slot['keywords'] ) ) {
+						$keywords = $this->parse_delimited_list( (string) $slot['keywords'] );
+					}
+					break;
+				}
+			}
+		}
+
+		return array(
+			'network'  => $network,
+			'mode'     => $mode,
+			'keywords' => $keywords,
+		);
+	}
+
+	/**
+	 * Apply per-feed import mode and optional keywords onto global filter rules.
+	 *
+	 * - 'all': bypasses allowed_categories and required_keywords while preserving hygiene filters.
+	 * - 'filtered': merges feed-specific keywords with global allowed_categories.
+	 * - 'legacy': leaves global filter rules untouched (backward compatibility).
+	 *
+	 * @param array<string, mixed> $base_rules  Base filter rules.
+	 * @param array<string, mixed> $feed_config Resolved feed config from resolve_feed_config().
+	 * @return array<string, mixed>
+	 */
+	protected function apply_feed_mode_to_rules( array $base_rules, array $feed_config ): array {
+		$rules = $base_rules;
+		$mode  = (string) ( $feed_config['mode'] ?? 'legacy' );
+
+		if ( ! empty( $feed_config['network'] ) ) {
+			$rules['feed_network'] = (string) $feed_config['network'];
+		}
+
+		if ( 'all' === $mode ) {
+			$rules['allowed_categories'] = array();
+			$rules['required_keywords']  = array();
+		} elseif ( 'filtered' === $mode ) {
+			$feed_keywords = isset( $feed_config['keywords'] ) && is_array( $feed_config['keywords'] ) ? $feed_config['keywords'] : array();
+			if ( ! empty( $feed_keywords ) ) {
+				$base_allowed                = isset( $rules['allowed_categories'] ) && is_array( $rules['allowed_categories'] ) ? $rules['allowed_categories'] : array();
+				$rules['allowed_categories'] = array_values( array_unique( array_merge( $base_allowed, $feed_keywords ) ) );
+			}
+		}
+
+		return $rules;
+	}
+
+	/**
+	 * Persist per-feed sync metrics to the admin stats option.
+	 *
+	 * @param string               $source_name Feed name.
+	 * @param array<string, mixed> $stat        Stats payload.
+	 * @return void
+	 */
+	protected function update_feed_stat( string $source_name, array $stat ): void {
+		if ( '' === $source_name || ! function_exists( 'get_option' ) || ! function_exists( 'update_option' ) ) {
+			return;
+		}
+		$all_stats = get_option( self::FEED_STATS_OPTION, array() );
+		if ( ! is_array( $all_stats ) ) {
+			$all_stats = array();
+		}
+		$all_stats[ $source_name ] = $stat;
+		update_option( self::FEED_STATS_OPTION, $all_stats, false );
+	}
+
+	/**
+	 * Queue a full background sync using Action Scheduler when available, or WP-Cron fallback.
+	 *
+	 * @return string Queue backend used ('action_scheduler', 'wp_cron', or 'none').
+	 */
+	public function queue_background_sync(): string {
+		if ( function_exists( 'as_enqueue_async_action' ) ) {
+			as_enqueue_async_action( self::CRON_HOOK );
+			return 'action_scheduler';
+		}
+		if ( function_exists( 'wp_schedule_single_event' ) ) {
+			wp_schedule_single_event( time() + 5, self::CRON_HOOK );
+			return 'wp_cron';
+		}
+		return 'none';
+	}
+
+	/**
+	 * Dry-run preview of a feed without modifying the catalog database.
+	 *
+	 * Scans up to `$max_scan` feed items, evaluates pre-filters + feed mode,
+	 * and aggregates standardized category matches and skip reasons.
+	 *
+	 * @param string               $feed_source    Remote URL or local file path.
+	 * @param string               $source_name    Feed partner label.
+	 * @param array<string, mixed> $override_rules Optional filter rules override.
+	 * @param int                  $max_scan       Maximum nodes to scan during preview.
+	 * @return array<string, mixed>
+	 */
+	public function preview_feed( string $feed_source, string $source_name, array $override_rules = array(), int $max_scan = 2000 ): array {
+		$tmp_file    = '';
+		$stream_path = $feed_source;
+		$errors      = array();
+
+		if ( preg_match( '#^https?://#i', $feed_source ) ) {
+			$download_result = $this->stream_remote_feed_to_file( $feed_source );
+			if ( is_wp_error( $download_result ) ) {
+				return array(
+					'scanned'       => 0,
+					'matched'       => 0,
+					'skipped'       => 0,
+					'categories'    => array(),
+					'skip_reasons'  => array(),
+					'sample_titles' => array(),
+					'errors'        => array( $download_result->get_error_message() ),
+					'truncated'     => false,
+					'mode'          => 'legacy',
+				);
+			}
+			$tmp_file    = (string) $download_result;
+			$stream_path = $tmp_file;
+		}
+
+		if ( ! file_exists( $stream_path ) || ! is_readable( $stream_path ) ) {
+			if ( $tmp_file && file_exists( $tmp_file ) ) {
+				@unlink( $tmp_file ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+			}
+			return array(
+				'scanned'       => 0,
+				'matched'       => 0,
+				'skipped'       => 0,
+				'categories'    => array(),
+				'skip_reasons'  => array(),
+				'sample_titles' => array(),
+				'errors'        => array( sprintf( '[%s] Feed file is unreadable.', $source_name ) ),
+				'truncated'     => false,
+				'mode'          => 'legacy',
+			);
+		}
+
+		$base_rules = $this->load_filter_rules();
+		if ( ! empty( $override_rules ) ) {
+			$base_rules = array_merge( $base_rules, $override_rules );
+		}
+		$feed_config = $this->resolve_feed_config( $source_name, $feed_source );
+		$feed_rules  = $this->apply_feed_mode_to_rules( $base_rules, $feed_config );
+		if ( empty( $feed_rules['feed_network'] ) ) {
+			$feed_rules['feed_network'] = $this->resolve_feed_network( $source_name, $feed_source );
+		}
+		$feed_rules['max_items_per_sync'] = 0;
+		$feed_rules['max_scan_items']     = max( 1, $max_scan );
+		$feed_rules['start_offset']       = 0;
+
+		$preview_stats = array(
+			'scanned'       => 0,
+			'matched'       => 0,
+			'skipped'       => 0,
+			'categories'    => array(),
+			'skip_reasons'  => array(),
+			'sample_titles' => array(),
+		);
+
+		$feed_rules['item_callback'] = function ( array $item, array $rules, array &$rep ) use ( &$preview_stats ) {
+			$preview_stats['scanned']++;
+			$skip_reason = '';
+			if ( ! $this->passes_pre_filters( $item, $rules, $skip_reason ) ) {
+				$preview_stats['skipped']++;
+				if ( '' !== $skip_reason ) {
+					$preview_stats['skip_reasons'][ $skip_reason ] = ( $preview_stats['skip_reasons'][ $skip_reason ] ?? 0 ) + 1;
+				}
+				return;
+			}
+
+			$preview_stats['matched']++;
+			$cats = Gear_Engine_Product_Upscaler::infer_categories( (string) ( $item['category'] ?? '' ), (string) ( $item['title'] ?? '' ) );
+			if ( empty( $cats ) ) {
+				$cats = array( 'Ukategorisert' );
+			}
+			foreach ( $cats as $cat_label ) {
+				$preview_stats['categories'][ $cat_label ] = ( $preview_stats['categories'][ $cat_label ] ?? 0 ) + 1;
+			}
+			if ( count( $preview_stats['sample_titles'] ) < 8 ) {
+				$preview_stats['sample_titles'][] = array(
+					'title'    => (string) ( $item['title'] ?? '' ),
+					'price'    => (float) ( $item['price'] ?? 0 ),
+					'category' => $cats[0],
+				);
+			}
+		};
+
+		$dummy_report = array(
+			'processed'    => 0,
+			'inserted'     => 0,
+			'updated'      => 0,
+			'unchanged'    => 0,
+			'skipped'      => 0,
+			'skip_reasons' => array(),
+			'errors'       => $errors,
+		);
+
+		try {
+			$format = $this->detect_feed_format( $stream_path );
+			if ( 'json' === $format ) {
+				$this->stream_parse_json( $stream_path, $source_name, $feed_rules, $dummy_report );
+			} else {
+				$this->stream_parse_xml( $stream_path, $source_name, $feed_rules, $dummy_report );
+			}
+		} finally {
+			if ( $tmp_file && file_exists( $tmp_file ) ) {
+				@unlink( $tmp_file ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+			}
+		}
+
+		arsort( $preview_stats['categories'] );
+		arsort( $preview_stats['skip_reasons'] );
+
+		return array(
+			'scanned'       => $preview_stats['scanned'],
+			'matched'       => $preview_stats['matched'],
+			'skipped'       => $preview_stats['skipped'],
+			'categories'    => $preview_stats['categories'],
+			'skip_reasons'  => $preview_stats['skip_reasons'],
+			'sample_titles' => $preview_stats['sample_titles'],
+			'errors'        => $dummy_report['errors'],
+			'truncated'     => ! empty( $dummy_report['scan_capped'] ),
+			'mode'          => $feed_config['mode'],
+		);
+	}
+
+	/**
+	 * Execute one fast chunk of a resumable interactive sync session.
+	 *
+	 * Downloads each remote feed once to a short-lived temp file, processes up to
+	 * `chunk_writes` (default 50) or `chunk_scan` (default 600) nodes per call, and
+	 * advances across all queued feeds until completion.
+	 *
+	 * @param string               $session_id Existing session token (empty to start new session).
+	 * @param array<string, mixed> $options    Optional settings: target_feed, feeds, override_rules, chunk_scan, chunk_writes, force_unlock, cancel.
+	 * @return array<string, mixed> Progress snapshot and completion flag.
+	 */
+	public function run_sync_chunk( string $session_id = '', array $options = array() ): array {
+		$transient_key = '' !== $session_id ? self::CHUNK_SESSION_PREFIX . sanitize_key( $session_id ) : '';
+
+		// Handle explicit cancellation.
+		if ( ! empty( $options['cancel'] ) ) {
+			if ( '' !== $transient_key ) {
+				$existing = get_transient( $transient_key );
+				if ( is_array( $existing ) && ! empty( $existing['is_tmp'] ) && ! empty( $existing['tmp_file'] ) && file_exists( (string) $existing['tmp_file'] ) ) {
+					@unlink( (string) $existing['tmp_file'] ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+				}
+				delete_transient( $transient_key );
+			}
+			$this->flush_consumer_caches();
+			$this->release_lock();
+			return array(
+				'done'      => true,
+				'cancelled' => true,
+			);
+		}
+
+		if ( ! ini_get( 'safe_mode' ) && function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 0 ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+		}
+		if ( function_exists( 'wp_raise_memory_limit' ) ) {
+			wp_raise_memory_limit( 'admin' );
+		}
+
+		// Initialize a new chunked sync session.
+		if ( '' === $session_id ) {
+			if ( ! empty( $options['force_unlock'] ) ) {
+				$this->release_lock();
+			}
+			if ( ! $this->acquire_lock() ) {
+				return array(
+					'done'   => true,
+					'status' => 'locked',
+					'errors' => array( __( 'En annen synkronisering kjører allerede.', 'gear-engine' ) ),
+				);
+			}
+
+			$feeds = ! empty( $options['feeds'] ) && is_array( $options['feeds'] ) ? $options['feeds'] : $this->get_configured_feeds();
+			if ( ! empty( $options['target_feed'] ) && 'all' !== strtolower( (string) $options['target_feed'] ) ) {
+				$target_key = strtolower( trim( (string) $options['target_feed'] ) );
+				$filtered   = array();
+				foreach ( $feeds as $s_name => $s_url ) {
+					if ( strtolower( (string) $s_name ) === $target_key || false !== stripos( (string) $s_name, $target_key ) ) {
+						$filtered[ $s_name ] = $s_url;
+					}
+				}
+				if ( ! empty( $filtered ) ) {
+					$feeds = $filtered;
+				}
+			}
+
+			if ( empty( $feeds ) ) {
+				$this->release_lock();
+				return array(
+					'done'   => true,
+					'errors' => array( __( 'Ingen aktive feeder funnet. Aktiver minst én feed og lagre innstillinger først.', 'gear-engine' ) ),
+				);
+			}
+
+			$queue = array();
+			foreach ( $feeds as $s_name => $s_url ) {
+				if ( ! empty( $s_url ) ) {
+					$queue[] = array(
+						'name' => (string) $s_name,
+						'url'  => (string) $s_url,
+					);
+				}
+			}
+
+			$session_id    = function_exists( 'wp_generate_password' ) ? strtolower( (string) wp_generate_password( 16, false, false ) ) : substr( md5( uniqid( '', true ) ), 0, 16 );
+			$transient_key = self::CHUNK_SESSION_PREFIX . $session_id;
+			$session       = array(
+				'session_id'     => $session_id,
+				'queue'          => $queue,
+				'feed_index'     => 0,
+				'offset'         => 0,
+				'tmp_file'       => '',
+				'is_tmp'         => false,
+				'seen_eans'      => array(),
+				'feed_acc'       => array( 'scanned' => 0, 'inserted' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'errors' => 0, 'last_error' => '' ),
+				'override_rules' => isset( $options['override_rules'] ) && is_array( $options['override_rules'] ) ? $options['override_rules'] : array(),
+				'totals'         => array(
+					'time'                => time(),
+					'date'                => current_time( 'mysql' ),
+					'scanned'             => 0,
+					'processed'           => 0,
+					'inserted'            => 0,
+					'updated'             => 0,
+					'unchanged'           => 0,
+					'skipped'             => 0,
+					'marked_out_of_stock' => 0,
+					'skip_reasons'        => array(),
+					'errors'              => array(),
+				),
+			);
+			set_transient( $transient_key, $session, 900 );
+		} else {
+			$session = get_transient( $transient_key );
+			if ( ! is_array( $session ) || empty( $session['queue'] ) ) {
+				$this->release_lock();
+				return array(
+					'done'   => true,
+					'errors' => array( __( 'Synk-økten utløp. Start synkroniseringen på nytt.', 'gear-engine' ) ),
+				);
+			}
+			// Extend lock while chunks keep arriving.
+			set_transient( self::LOCK_KEY, time(), 600 );
+		}
+
+		$chunk_scan   = max( 1, (int) ( $options['chunk_scan'] ?? 600 ) );
+		$chunk_writes = max( 1, (int) ( $options['chunk_writes'] ?? 50 ) );
+
+		$idx = (int) $session['feed_index'];
+		if ( ! isset( $session['queue'][ $idx ] ) ) {
+			delete_transient( $transient_key );
+			$this->release_lock();
+			return array_merge(
+				$session['totals'],
+				array(
+					'done'           => true,
+					'session_id'     => $session_id,
+					'total_products' => $this->get_catalog_product_count(),
+				)
+			);
+		}
+
+		$current_feed = $session['queue'][ $idx ];
+		$source_name  = (string) $current_feed['name'];
+		$feed_source  = (string) $current_feed['url'];
+
+		// Prepare local feed file once per feed.
+		if ( '' === (string) $session['tmp_file'] ) {
+			if ( preg_match( '#^https?://#i', $feed_source ) ) {
+				$download_result = $this->stream_remote_feed_to_file( $feed_source );
+				if ( is_wp_error( $download_result ) ) {
+					$err_msg                       = sprintf( '[%s] %s', $source_name, $download_result->get_error_message() );
+					$session['totals']['errors'][] = $err_msg;
+					$this->update_feed_stat(
+						$source_name,
+						array(
+							'last_synced'         => current_time( 'mysql' ),
+							'scanned'             => 0,
+							'inserted'            => 0,
+							'updated'             => 0,
+							'unchanged'           => 0,
+							'skipped'             => 0,
+							'marked_out_of_stock' => 0,
+							'last_error'          => $err_msg,
+						)
+					);
+					$session['feed_index']++;
+					$session['offset']    = 0;
+					$session['seen_eans'] = array();
+					return $this->finalize_chunk_response( $transient_key, $session );
+				}
+				$session['tmp_file'] = (string) $download_result;
+				$session['is_tmp']   = true;
+			} else {
+				$session['tmp_file'] = $feed_source;
+				$session['is_tmp']   = false;
+			}
+		}
+
+		$stream_path = (string) $session['tmp_file'];
+		if ( ! file_exists( $stream_path ) || ! is_readable( $stream_path ) ) {
+			$err_msg                       = sprintf( '[%s] Feed file unreadable.', $source_name );
+			$session['totals']['errors'][] = $err_msg;
+			$session['feed_index']++;
+			$session['tmp_file']  = '';
+			$session['is_tmp']    = false;
+			$session['offset']    = 0;
+			$session['seen_eans'] = array();
+			return $this->finalize_chunk_response( $transient_key, $session );
+		}
+
+		$base_rules = $this->load_filter_rules();
+		if ( ! empty( $session['override_rules'] ) ) {
+			$base_rules = array_merge( $base_rules, $session['override_rules'] );
+		}
+		$feed_config = $this->resolve_feed_config( $source_name, $feed_source );
+		$feed_rules  = $this->apply_feed_mode_to_rules( $base_rules, $feed_config );
+		if ( empty( $feed_rules['feed_network'] ) ) {
+			$feed_rules['feed_network'] = $this->resolve_feed_network( $source_name, $feed_source );
+		}
+
+		$global_max_writes = (int) ( $feed_rules['max_items_per_sync'] ?? 100 );
+		$global_max_scan   = (int) ( $feed_rules['max_scan_items'] ?? 5000 );
+		$total_writes_done = (int) $session['totals']['inserted'] + (int) $session['totals']['updated'];
+
+		$effective_write_cap = $chunk_writes;
+		if ( $global_max_writes > 0 ) {
+			$remaining_writes    = max( 0, $global_max_writes - $total_writes_done );
+			$effective_write_cap = min( $chunk_writes, $remaining_writes );
+			if ( 0 === $remaining_writes ) {
+				if ( $session['is_tmp'] && file_exists( $stream_path ) ) {
+					@unlink( $stream_path ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+				}
+				$session['feed_index'] = count( $session['queue'] );
+				return $this->finalize_chunk_response( $transient_key, $session );
+			}
+		}
+
+		$start_offset       = (int) $session['offset'];
+		$effective_scan_cap = $start_offset + $chunk_scan;
+		if ( $global_max_scan > 0 ) {
+			$effective_scan_cap = min( $effective_scan_cap, $global_max_scan );
+		}
+
+		$feed_rules['start_offset']       = $start_offset;
+		$feed_rules['max_items_per_sync'] = $effective_write_cap;
+		$feed_rules['max_scan_items']     = $effective_scan_cap;
+
+		$chunk_report = array(
+			'processed'    => 0,
+			'inserted'     => 0,
+			'updated'      => 0,
+			'unchanged'    => 0,
+			'skipped'      => 0,
+			'feed_scanned' => $start_offset,
+			'skip_reasons' => array(),
+			'errors'       => array(),
+		);
+
+		$this->upscaler()->preload_ean_index();
+		self::$bulk_syncing      = true;
+		$this->current_seen_eans = array();
+
+		if ( function_exists( 'wp_defer_term_counting' ) ) {
+			wp_defer_term_counting( true );
+		}
+		if ( function_exists( 'wp_defer_comment_counting' ) ) {
+			wp_defer_comment_counting( true );
+		}
+
+		try {
+			$format = $this->detect_feed_format( $stream_path );
+			if ( 'json' === $format ) {
+				$this->stream_parse_json( $stream_path, $source_name, $feed_rules, $chunk_report );
+			} else {
+				$this->stream_parse_xml( $stream_path, $source_name, $feed_rules, $chunk_report );
+			}
+		} finally {
+			if ( function_exists( 'wp_defer_term_counting' ) ) {
+				wp_defer_term_counting( false );
+			}
+			if ( function_exists( 'wp_defer_comment_counting' ) ) {
+				wp_defer_comment_counting( false );
+			}
+			$this->flush_consumer_caches();
+		}
+
+		$new_offset = max( $start_offset, (int) ( $chunk_report['feed_scanned'] ?? $start_offset ) );
+		$delta_scan = max( 0, $new_offset - $start_offset );
+
+		foreach ( $this->current_seen_eans as $ean_key => $flag ) {
+			$session['seen_eans'][ $ean_key ] = true;
+		}
+
+		$session['totals']['scanned']   += $delta_scan;
+		$session['totals']['processed'] += (int) $chunk_report['processed'];
+		$session['totals']['inserted']  += (int) $chunk_report['inserted'];
+		$session['totals']['updated']   += (int) $chunk_report['updated'];
+		$session['totals']['unchanged'] += (int) $chunk_report['unchanged'];
+		$session['totals']['skipped']   += (int) $chunk_report['skipped'];
+		foreach ( $chunk_report['skip_reasons'] as $r_key => $r_cnt ) {
+			$session['totals']['skip_reasons'][ $r_key ] = ( $session['totals']['skip_reasons'][ $r_key ] ?? 0 ) + (int) $r_cnt;
+		}
+		foreach ( $chunk_report['errors'] as $err ) {
+			$session['totals']['errors'][] = $err;
+		}
+
+		$session['feed_acc']['scanned']   += $delta_scan;
+		$session['feed_acc']['inserted']  += (int) $chunk_report['inserted'];
+		$session['feed_acc']['updated']   += (int) $chunk_report['updated'];
+		$session['feed_acc']['unchanged'] += (int) $chunk_report['unchanged'];
+		$session['feed_acc']['skipped']   += (int) $chunk_report['skipped'];
+		$session['feed_acc']['errors']    += count( $chunk_report['errors'] );
+		if ( ! empty( $chunk_report['errors'] ) ) {
+			$session['feed_acc']['last_error'] = (string) end( $chunk_report['errors'] );
+		}
+
+		$total_writes_after = (int) $session['totals']['inserted'] + (int) $session['totals']['updated'];
+		$global_writes_hit  = ( $global_max_writes > 0 && $total_writes_after >= $global_max_writes );
+		$global_scan_hit    = ( $global_max_scan > 0 && $new_offset >= $global_max_scan );
+		$chunk_paused       = ( ! empty( $chunk_report['scan_capped'] ) || ! empty( $chunk_report['batch_capped'] ) ) && ! $global_writes_hit && ! $global_scan_hit && $delta_scan > 0;
+
+		if ( $chunk_paused ) {
+			$session['offset'] = $new_offset;
+		} else {
+			$feed_marked_oos = 0;
+			$full_clean_pass = ( ! $global_scan_hit && ! $global_writes_hit && empty( $chunk_report['total_capped'] ) && 0 === (int) $session['feed_acc']['errors'] && ! empty( $session['seen_eans'] ) );
+			if ( $full_clean_pass ) {
+				$feed_marked_oos                           = $this->upscaler()->mark_missing_out_of_stock( $source_name, array_keys( $session['seen_eans'] ) );
+				$session['totals']['marked_out_of_stock'] += $feed_marked_oos;
+			}
+
+			$this->update_feed_stat(
+				$source_name,
+				array(
+					'last_synced'         => current_time( 'mysql' ),
+					'scanned'             => (int) $session['feed_acc']['scanned'],
+					'inserted'            => (int) $session['feed_acc']['inserted'],
+					'updated'             => (int) $session['feed_acc']['updated'],
+					'unchanged'           => (int) $session['feed_acc']['unchanged'],
+					'skipped'             => (int) $session['feed_acc']['skipped'],
+					'marked_out_of_stock' => $feed_marked_oos,
+					'last_error'          => (string) $session['feed_acc']['last_error'],
+				)
+			);
+
+			if ( $session['is_tmp'] && file_exists( $stream_path ) ) {
+				@unlink( $stream_path ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+			}
+
+			if ( $global_writes_hit ) {
+				$session['feed_index'] = count( $session['queue'] );
+			} else {
+				$session['feed_index']++;
+			}
+			$session['offset']    = 0;
+			$session['tmp_file']  = '';
+			$session['is_tmp']    = false;
+			$session['seen_eans'] = array();
+			$session['feed_acc']  = array( 'scanned' => 0, 'inserted' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'errors' => 0, 'last_error' => '' );
+		}
+
+		return $this->finalize_chunk_response( $transient_key, $session, $source_name );
+	}
+
+	/**
+	 * Build chunk response payload and finalize queue when all feeds have finished.
+	 *
+	 * @param string               $transient_key Transient key holding session state.
+	 * @param array<string, mixed> $session       Updated session state.
+	 * @param string               $active_feed   Name of the feed just processed.
+	 * @return array<string, mixed>
+	 */
+	protected function finalize_chunk_response( string $transient_key, array $session, string $active_feed = '' ): array {
+		$total_feeds = count( $session['queue'] );
+		$done        = ( (int) $session['feed_index'] >= $total_feeds );
+
+		if ( $done ) {
+			delete_transient( $transient_key );
+			$report = array_merge(
+				$session['totals'],
+				array(
+					'time' => time(),
+					'date' => current_time( 'mysql' ),
+				)
+			);
+			update_option( 'gae_last_sync_report', $report, false );
+			$this->release_lock();
+			if ( function_exists( 'do_action' ) ) {
+				do_action( 'gear_engine_sync_completed', $report );
+			}
+		} else {
+			set_transient( $transient_key, $session, 900 );
+		}
+
+		$next_feed = $session['queue'][ (int) $session['feed_index'] ]['name'] ?? $active_feed;
+
+		return array(
+			'done'                => $done,
+			'session_id'          => (string) $session['session_id'],
+			'feed_name'           => $done ? $active_feed : (string) $next_feed,
+			'feed_index'          => min( (int) $session['feed_index'] + ( $done ? 0 : 1 ), $total_feeds ),
+			'total_feeds'         => $total_feeds,
+			'feed_offset'         => (int) $session['offset'],
+			'scanned'             => (int) $session['totals']['scanned'],
+			'processed'           => (int) $session['totals']['processed'],
+			'inserted'            => (int) $session['totals']['inserted'],
+			'updated'             => (int) $session['totals']['updated'],
+			'unchanged'           => (int) $session['totals']['unchanged'],
+			'skipped'             => (int) $session['totals']['skipped'],
+			'marked_out_of_stock' => (int) $session['totals']['marked_out_of_stock'],
+			'total_products'      => $this->get_catalog_product_count(),
+			'errors'              => $session['totals']['errors'],
+			'report'              => $done ? $session['totals'] : null,
+		);
+	}
+
 	public function get_catalog_product_count(): int {
 		if ( function_exists( 'wp_count_posts' ) ) {
 			$counts = wp_count_posts( Gear_Engine_CPT::POST_TYPE );
@@ -401,7 +1162,7 @@ class Gear_Engine_Sync_Engine {
 	public function load_filter_rules(): array {
 		return array(
 			'max_items_per_sync' => (int) get_option( 'gae_max_items_per_sync', 100 ),
-			'max_total_products' => (int) get_option( 'gae_max_total_products', 100 ),
+			'max_total_products' => (int) get_option( 'gae_max_total_products', 2500 ),
 			'max_scan_items'     => (int) get_option( 'gae_max_scan_items', 5000 ),
 			'min_price'          => (float) get_option( 'gae_min_price', 0 ),
 			'max_price'          => (float) get_option( 'gae_max_price', 0 ),
@@ -552,8 +1313,8 @@ class Gear_Engine_Sync_Engine {
 	 */
 	protected function stream_remote_feed_to_file( string $url ) {
 		// Clean and normalize URL (decode &amp; and trim whitespace).
-		$url = html_entity_decode( trim( $url ), ENT_QUOTES, 'UTF-8' );
-		$url = str_replace( '&amp;', '&', $url );
+		$url = self::normalize_feed_url( $url );
+		// Adtraction gzip normalization is applied in normalize_feed_url().
 
 		$cooldown_key = 'gear_engine_feed_429_' . md5( $url );
 		if ( function_exists( 'get_transient' ) ) {
@@ -607,7 +1368,7 @@ class Gear_Engine_Sync_Engine {
 				'timeout'    => 300,
 				'stream'     => true,
 				'filename'   => $tmp_file,
-				'sslverify'  => false,
+				'sslverify'  => (bool) ( function_exists( 'apply_filters' ) ? apply_filters( 'gear_engine_http_sslverify', true, $url ) : true ),
 				'user-agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 			)
 		);
@@ -896,7 +1657,7 @@ class Gear_Engine_Sync_Engine {
 								$raw = json_decode( $buffer, true );
 								if ( is_array( $raw ) ) {
 									$feed_scanned++;
-									if ( $feed_scanned <= $start_offset ) {
+									if ( $feed_scanned <= $start_offset ) { $buffer = '';
 										continue;
 									}
 									if ( $max_limit > 0 && ( $report['inserted'] + $report['updated'] ) >= $max_limit ) {
@@ -939,6 +1700,15 @@ class Gear_Engine_Sync_Engine {
 	 * @return void
 	 */
 	public function process_single_item( array $item, array $filter_rules, array &$report, int &$batch_counter ): void {
+		if ( ! empty( $filter_rules['item_callback'] ) && is_callable( $filter_rules['item_callback'] ) ) {
+			call_user_func_array( $filter_rules['item_callback'], array( $item, $filter_rules, &$report ) );
+			return;
+		}
+
+		$seen_ean = (string) ( $item['ean'] ?? '' );
+		if ( '' !== $seen_ean ) {
+			$this->current_seen_eans[ $seen_ean ] = true;
+		}
 		$report['processed']++;
 		$batch_counter++;
 

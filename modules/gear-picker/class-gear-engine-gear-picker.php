@@ -103,6 +103,9 @@ class Gear_Engine_Gear_Picker {
 	 * @return void
 	 */
 	public static function flush_cache(): void {
+		if ( class_exists( 'Gear_Engine_Sync_Engine' ) && Gear_Engine_Sync_Engine::is_bulk_syncing() ) {
+			return;
+		}
 		self::$product_counts_cache = null;
 		self::$enriched_cache       = array();
 		if ( function_exists( 'update_option' ) ) {
