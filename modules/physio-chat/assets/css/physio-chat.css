@@ -10,7 +10,7 @@
 .fysio-app-container,
 #fysio-modal-overlay,
 #print-container {
-	font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+	font-family: var(--ge-font-family, 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif) !important;
 	box-sizing: border-box;
 	-webkit-tap-highlight-color: transparent;
 }
@@ -39,7 +39,7 @@
 .fysio-app-container h4,
 .fysio-app-container h5,
 .fysio-app-container h6 {
-	font-family: 'Poppins', sans-serif !important;
+	font-family: var(--ge-font-family, 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif) !important;
 	margin: 0 !important;
 	line-height: 1.25 !important;
 	display: block !important;
@@ -47,7 +47,7 @@
 }
 
 .fysio-app-container p {
-	font-family: 'Poppins', sans-serif !important;
+	font-family: var(--ge-font-family, 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif) !important;
 	margin: 0 !important;
 	display: block !important;
 }
@@ -106,8 +106,37 @@
 	outline-offset: 2px !important;
 }
 
+.fysio-app-container .fysio-chat-scroll {
+	padding-bottom: calc(185px + env(safe-area-inset-bottom, 0px)) !important;
+	scroll-padding-bottom: calc(175px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+.fysio-app-container .fysio-chat-footer {
+	position: absolute !important;
+	left: 0 !important;
+	right: 0 !important;
+	bottom: 0 !important;
+	z-index: 40 !important;
+	pointer-events: none !important;
+	padding: 32px 16px max(22px, calc(env(safe-area-inset-bottom, 0px) + 18px)) !important;
+	background: linear-gradient(to top, #F8FAFC 76%, rgba(248, 250, 252, 0.92) 88%, rgba(248, 250, 252, 0)) !important;
+}
+
+@media (min-width: 640px) {
+	.fysio-app-container .fysio-chat-footer {
+		padding: 36px 24px max(28px, calc(env(safe-area-inset-bottom, 0px) + 24px)) !important;
+	}
+}
+
+.fysio-app-container .fysio-chat-footer__inner {
+	width: 100% !important;
+	max-width: 860px !important;
+	margin: 0 auto !important;
+	pointer-events: auto !important;
+}
+
 .fysio-app-container .fysio-chat-disclaimer {
-	margin: 8px 0 0 !important;
+	margin: 10px 0 0 !important;
 	padding: 0 8px !important;
 	text-align: center !important;
 	font-size: 11px !important;
@@ -1733,7 +1762,7 @@ a.fysio-article-card:hover {
 		margin: 0;
 		padding: 1cm;
 		color: #1f2937;
-		font-family: 'Poppins', sans-serif !important;
+		font-family: var(--ge-font-family, 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif) !important;
 	}
 	.print-force-bg {
 		-webkit-print-color-adjust: exact !important;

@@ -42,7 +42,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 	</header>
 
 	<!-- Main Chat Scrollable Stream -->
-	<main id="fysio-chat-scroll" class="absolute inset-0 overflow-y-auto no-scrollbar w-full flex flex-col items-center pt-32 pb-40">
+	<main id="fysio-chat-scroll" class="fysio-chat-scroll absolute inset-0 overflow-y-auto no-scrollbar w-full flex flex-col items-center pt-32 pb-44">
 		<div class="w-full px-4 sm:px-6 flex flex-col gap-6 relative" style="max-width: 900px;">
 			
 			<!-- Default Greeting -->
@@ -84,29 +84,31 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 	</main>
 
 	<!-- Input Floating Pill Bar (Material 3 Omnisearch-aligned with Speech-to-Text Mic) -->
-	<footer class="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 print-hidden w-[calc(100%-2rem)] max-w-[860px]" style="position: absolute !important; bottom: 0.75rem !important; left: 50% !important; transform: translateX(-50%) !important; width: calc(100% - 2rem) !important; max-width: 860px !important; z-index: 40 !important;">
-		<form id="fysio-form" class="w-full m-0 p-0" style="margin: 0 !important; padding: 0 !important; width: 100% !important;">
-			<div class="fysio-input-bar">
-				<textarea id="fysio-input" rows="1" placeholder="<?php echo esc_attr__( 'Beskriv plagene dine eller spør om øvelser og utstyr...', 'gear-engine' ); ?>" aria-label="<?php echo esc_attr__( 'Melding til Digital Fysio', 'gear-engine' ); ?>"
-					class="w-full bg-transparent border-none outline-none resize-none m-0 min-h-[44px] max-h-[120px] no-scrollbar"></textarea>
+	<footer class="fysio-chat-footer print-hidden">
+		<div class="fysio-chat-footer__inner">
+			<form id="fysio-form" class="w-full m-0 p-0" style="margin: 0 !important; padding: 0 !important; width: 100% !important;">
+				<div class="fysio-input-bar">
+					<textarea id="fysio-input" rows="1" placeholder="<?php echo esc_attr__( 'Beskriv plagene dine eller spør om øvelser og utstyr...', 'gear-engine' ); ?>" aria-label="<?php echo esc_attr__( 'Melding til Digital Fysio', 'gear-engine' ); ?>"
+						class="w-full bg-transparent border-none outline-none resize-none m-0 min-h-[44px] max-h-[120px] no-scrollbar"></textarea>
 
-				<div class="fysio-input-actions">
-					<button id="fysio-mic-btn" type="button" class="fysio-mic-btn" aria-label="<?php echo esc_attr__( 'Snakk inn melding', 'gear-engine' ); ?>" title="<?php echo esc_attr__( 'Snakk inn melding', 'gear-engine' ); ?>">
-						<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false">
-							<path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
-						</svg>
-					</button>
+					<div class="fysio-input-actions">
+						<button id="fysio-mic-btn" type="button" class="fysio-mic-btn" aria-label="<?php echo esc_attr__( 'Snakk inn melding', 'gear-engine' ); ?>" title="<?php echo esc_attr__( 'Snakk inn melding', 'gear-engine' ); ?>">
+							<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false">
+								<path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+							</svg>
+						</button>
 
-					<button id="fysio-send-btn" type="submit" aria-label="<?php echo esc_attr__( 'Send melding', 'gear-engine' ); ?>" title="<?php echo esc_attr__( 'Send melding', 'gear-engine' ); ?>" aria-disabled="true"
-						class="fysio-send-disabled w-[40px] h-[40px] rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer">
-						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<path d="M12 19V5M5 12l7-7 7 7"/>
-						</svg>
-					</button>
+						<button id="fysio-send-btn" type="submit" aria-label="<?php echo esc_attr__( 'Send melding', 'gear-engine' ); ?>" title="<?php echo esc_attr__( 'Send melding', 'gear-engine' ); ?>" aria-disabled="true"
+							class="fysio-send-disabled w-[40px] h-[40px] rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M12 19V5M5 12l7-7 7 7"/>
+							</svg>
+						</button>
+					</div>
 				</div>
-			</div>
-		</form>
-		<p class="fysio-chat-disclaimer"><?php esc_html_e( 'AI-veiledning erstatter ikke lege eller fysioterapeut. Ikke del personnummer. Ved akutt fare, ring 113 / legevakt 116 117.', 'gear-engine' ); ?></p>
+			</form>
+			<p class="fysio-chat-disclaimer"><?php esc_html_e( 'AI-veiledning erstatter ikke lege eller fysioterapeut. Ikke del personnummer. Ved akutt fare, ring 113 / legevakt 116 117.', 'gear-engine' ); ?></p>
+		</div>
 	</footer>
 
 	<!-- MODAL FOR EXORLIVE / ØVELSER -->

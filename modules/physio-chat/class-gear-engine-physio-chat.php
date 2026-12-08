@@ -88,14 +88,6 @@ class Gear_Engine_Physio_Chat {
 			'6.4.0'
 		);
 
-		// Google Fonts Poppins.
-		wp_register_style(
-			'gae-poppins-font',
-			'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap',
-			array(),
-			null
-		);
-
 		$plugin_path = plugin_dir_path( GEAR_ENGINE_FILE );
 		$css_path    = $plugin_path . 'modules/physio-chat/assets/css/physio-chat.css';
 		$js_path     = $plugin_path . 'modules/physio-chat/assets/js/physio-chat.js';
@@ -106,7 +98,7 @@ class Gear_Engine_Physio_Chat {
 		wp_register_style(
 			'gae-physio-chat-css',
 			$plugin_url . 'modules/physio-chat/assets/css/physio-chat.css',
-			array( 'gear-engine-tokens', 'gear-engine-google-sans', 'gae-fontawesome', 'gae-poppins-font' ),
+			array( 'gear-engine-tokens', 'gear-engine-google-sans', 'gae-fontawesome' ),
 			$css_ver
 		);
 

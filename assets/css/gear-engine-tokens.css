@@ -113,7 +113,7 @@
 	--ge-transition: all 0.22s var(--ge-ease);
 
 	/* Typography Stack */
-	--ge-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+	--ge-font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
 
 	/* Material 3 Direct Mapping & Extended System Tokens */
 	--md-sys-color-primary:                    #0C2340;

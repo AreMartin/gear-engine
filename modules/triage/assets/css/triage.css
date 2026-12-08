@@ -360,6 +360,16 @@
 	border: 3px solid var(--md-sys-color-primary, #0C2340);
 	box-shadow: 0 2px 6px rgba(12, 35, 64, 0.2);
 }
+.gear-engine-triage input[type="range"].slider:focus,
+.gear-engine-triage input[type="range"].slider:focus-visible {
+	outline: none;
+}
+.gear-engine-triage .slider:focus-visible::-webkit-slider-thumb {
+	box-shadow: 0 0 0 4px rgba(12, 35, 64, 0.24), 0 2px 6px rgba(12, 35, 64, 0.2);
+}
+.gear-engine-triage .slider:focus-visible::-moz-range-thumb {
+	box-shadow: 0 0 0 4px rgba(12, 35, 64, 0.24), 0 2px 6px rgba(12, 35, 64, 0.2);
+}
 .gear-engine-triage .ticks { display: flex; justify-content: space-between; font-size: 12px; color: var(--md-sys-color-on-surface-variant, #667085); padding: 6px 2px 0; }
 .gear-engine-triage .chips-row { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 4px; }
 .gear-engine-triage .chip {
@@ -544,6 +554,16 @@
 	overflow: hidden;
 	flex-shrink: 0;
 	border: none;
+}
+.gear-engine-triage-picker .tile-img-box--icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--md-sys-color-primary, #0C2340);
+}
+.gear-engine-triage-picker .tile-img-box--icon svg {
+	width: 28px;
+	height: 28px;
 }
 .gear-engine-triage-picker .tile-img-box img {
 	width: 100%;

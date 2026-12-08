@@ -326,7 +326,7 @@
         const printContainer = document.getElementById('print-container');
         if (!printContainer) return;
 
-        let html = `<div class="print-header"><div><div class="print-meta-title">Klinisk Notat</div><h1 class="print-main-title">Triage & Vurdering</h1></div><div class="print-logo"><span style="color:#00A878 !important;">fysio</span>nett</div></div><div style="font-family: 'Poppins', sans-serif; color: #1f2937; max-width: 800px; margin: 0 auto;">${noteEl.innerHTML}</div><div class="print-footer">Autogenerert utskrift fra Digital Fysio • Gear Engine</div>`;
+        let html = `<div class="print-header"><div><div class="print-meta-title">Klinisk Notat</div><h1 class="print-main-title">Triage & Vurdering</h1></div><div class="print-logo"><span style="color:#00A878 !important;">fysio</span>nett</div></div><div style="font-family: var(--ge-font-family, 'Inter', sans-serif); color: #1f2937; max-width: 800px; margin: 0 auto;">${noteEl.innerHTML}</div><div class="print-footer">Autogenerert utskrift fra Digital Fysio • Gear Engine</div>`;
         printContainer.innerHTML = html;
         printContainer.querySelectorAll('.hidden').forEach(el => el.classList.remove('hidden'));
         window.print();
@@ -1199,6 +1199,10 @@
                 sendBtn.classList.remove('fysio-send-active');
                 sendBtn.setAttribute('aria-disabled', 'true');
             }
+        });
+
+        input.addEventListener('focus', () => {
+            setTimeout(scrollToSmart, 280);
         });
 
         input.addEventListener('keydown', (e) => {

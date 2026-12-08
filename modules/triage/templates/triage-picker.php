@@ -38,6 +38,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 						echo apply_filters( 'gear_engine_triage_region_card_media', $media_html, $card ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 						?>
 					</div>
+				<?php else : ?>
+					<div class="tile-img-box tile-img-box--icon" aria-hidden="true">
+						<?php echo Gear_Engine_Triage::get_icon_svg( (string) ( $card['icon'] ?? 'activity' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+					</div>
 				<?php endif; ?>
 				<div class="region-tile__body">
 					<span class="region-tile__label"><?php echo esc_html( $card['label'] ); ?></span>
