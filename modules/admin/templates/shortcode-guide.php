@@ -154,7 +154,7 @@ $gear_engine_group = '';
 					<?php esc_html_e( 'Testdata for Treningsprotokoller og Øvelser', 'gear-engine' ); ?>
 				</h3>
 				<p style="margin: 0; font-size: 13px; color: #4A5A6A; line-height: 1.5;">
-					<?php esc_html_e( 'Systemet har lagt inn testprotokoller og øvelser for de 6 triage-områdene slik at hele flyten kan testes. Ved overgang til produksjon kan du fjerne alle testdata med ett klikk uten å berøre egne data.', 'gear-engine' ); ?>
+					<?php esc_html_e( 'Systemet har lagt inn testprotokoller og øvelser for de 7 triage-områdene slik at hele flyten kan testes. Ved overgang til produksjon kan du fjerne alle testdata med ett klikk uten å berøre egne data.', 'gear-engine' ); ?>
 				</p>
 			</div>
 			<div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">

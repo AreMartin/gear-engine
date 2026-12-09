@@ -89,10 +89,11 @@ function page( $id, $content, $status = 'publish' ) {
 // Shortcode list.
 $list = Gear_Engine_Shortcode_Guide::get_shortcodes();
 $tags = array_column( $list, 'tag' );
-foreach ( array( 'gae_physio_chat', 'gear_engine_triage_picker', 'gear_engine_triage', 'gear_engine_protocol', 'gear_engine_gear_picker', 'gear_engine_price_comparison', 'gear_product' ) as $tag ) {
+foreach ( array( 'gear_engine_physio_chat', 'gear_engine_triage_picker', 'gear_engine_triage', 'gear_engine_protocol', 'gear_engine_gear_picker', 'gear_engine_price_comparison', 'gear_product' ) as $tag ) {
 	t( "lists $tag", in_array( $tag, $tags, true ) );
 }
 t( 'every example starts with its own tag', ! array_filter( $list, function ( $r ) { return 0 !== strpos( $r['example'], '[' . $r['tag'] ); } ) );
+t( 'every example is a single copyable shortcode without prose', ! array_filter( $list, function ( $r ) { return false !== strpos( $r['example'], ' eller ' ); } ) );
 
 // Region shortcodes follow the configs.
 $regions = Gear_Engine_Shortcode_Guide::get_region_shortcodes();
@@ -121,10 +122,10 @@ t( 'picker row ok', 'ok' === $by['symptomsjekker']['state'] );
 t( 'rygg row ok', 'ok' === $by['symptomsjekker/rygg']['state'] );
 t( 'other region page missing', 'missing' === $by['symptomsjekker/kne']['state'] );
 t( 'program page row uses configured path', isset( $by['treningsprogram'] ) && 'missing' === $by['treningsprogram']['state'] );
-t( 'chat row missing when no page uses it', 'missing' === $by['gae_physio_chat']['state'] );
+t( 'chat row missing when no page uses it', 'missing' === $by['gear_engine_physio_chat']['state'] );
 $GLOBALS['posts'] = array( page( 9, 'Chat: [gae_physio_chat height="80vh"]' ) );
-$chat = array_values( array_filter( Gear_Engine_Shortcode_Guide::get_page_map(), function ( $r ) { return 'gae_physio_chat' === $r['tag']; } ) )[0];
-t( 'chat found on any page', 'ok' === $chat['state'] && 9 === $chat['post_id'] );
+$chat = array_values( array_filter( Gear_Engine_Shortcode_Guide::get_page_map(), function ( $r ) { return 'gear_engine_physio_chat' === $r['tag']; } ) )[0];
+t( 'chat found on any page even with legacy gae alias', 'ok' === $chat['state'] && 9 === $chat['post_id'] );
 
 $GLOBALS['opts']['gear_engine_triage_base_path']  = 'pain';
 $GLOBALS['opts']['gear_engine_program_page_path'] = 'programs';

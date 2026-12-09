@@ -17,6 +17,13 @@ class Gear_Engine_Shortcode_Guide {
 	public const PAGE_SLUG = 'gear-engine-shortcodes';
 
 	/**
+	 * Hook suffix returned by add_options_page().
+	 *
+	 * @var string
+	 */
+	private string $page_hook = '';
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -32,7 +39,7 @@ class Gear_Engine_Shortcode_Guide {
 	 * @return void
 	 */
 	public function register_page(): void {
-		add_options_page(
+		$this->page_hook = (string) add_options_page(
 			__( 'Shortcodes & Pages', 'gear-engine' ),
 			__( 'Gear Engine: Shortcodes', 'gear-engine' ),
 			'manage_options',
@@ -48,11 +55,17 @@ class Gear_Engine_Shortcode_Guide {
 	 * @return void
 	 */
 	public function enqueue_assets( $hook ): void {
-		if ( 'settings_page_' . self::PAGE_SLUG !== $hook ) {
+		$expected = '' !== $this->page_hook ? $this->page_hook : 'settings_page_' . self::PAGE_SLUG;
+		if ( $expected !== $hook && 'settings_page_' . self::PAGE_SLUG !== $hook ) {
 			return;
 		}
-		wp_enqueue_style( 'gear-engine-shortcode-guide', GEAR_ENGINE_URL . 'modules/admin/assets/css/shortcode-guide.css', array(), GEAR_ENGINE_VERSION );
-		wp_enqueue_script( 'gear-engine-shortcode-guide', GEAR_ENGINE_URL . 'modules/admin/assets/js/shortcode-guide.js', array(), GEAR_ENGINE_VERSION, true );
+		$css_path = GEAR_ENGINE_PATH . 'modules/admin/assets/css/shortcode-guide.css';
+		$js_path  = GEAR_ENGINE_PATH . 'modules/admin/assets/js/shortcode-guide.js';
+		$css_ver  = file_exists( $css_path ) ? (string) filemtime( $css_path ) : GEAR_ENGINE_VERSION;
+		$js_ver   = file_exists( $js_path ) ? (string) filemtime( $js_path ) : GEAR_ENGINE_VERSION;
+
+		wp_enqueue_style( 'gear-engine-shortcode-guide', GEAR_ENGINE_URL . 'modules/admin/assets/css/shortcode-guide.css', array(), $css_ver );
+		wp_enqueue_script( 'gear-engine-shortcode-guide', GEAR_ENGINE_URL . 'modules/admin/assets/js/shortcode-guide.js', array(), $js_ver, true );
 	}
 
 	/**
@@ -64,10 +77,10 @@ class Gear_Engine_Shortcode_Guide {
 		return array(
 			array(
 				'group'       => __( 'Digital fysio (chat)', 'gear-engine' ),
-				'tag'         => 'gae_physio_chat',
-				'example'     => '[gae_physio_chat]',
+				'tag'         => 'gear_engine_physio_chat',
+				'example'     => '[gear_engine_physio_chat]',
 				'description' => __( 'The AI chat. Options: height="100dvh" fullscreen="true".', 'gear-engine' ),
-				'note'        => __( 'Alias: [digital_fysio_chat]. Put it on the page the "Digital fysio" card links to.', 'gear-engine' ),
+				'note'        => __( 'Aliaser (eldre format): [gae_physio_chat] og [digital_fysio_chat]. Brukes på /fysio-chat/ eller siden "Digital fysio"-kortet lenker til.', 'gear-engine' ),
 			),
 			array(
 				'group'       => __( 'Symptomsjekker (quiz)', 'gear-engine' ),
@@ -86,8 +99,8 @@ class Gear_Engine_Shortcode_Guide {
 			array(
 				'group'       => __( 'Treningsprogram', 'gear-engine' ),
 				'tag'         => Gear_Engine_Protocol_Viewer::SHORTCODE_TAG,
-				'example'     => '[' . Gear_Engine_Protocol_Viewer::SHORTCODE_TAG . '] eller [' . Gear_Engine_Protocol_Viewer::SHORTCODE_TAG . ' slug="akutt-overtrakk"]',
-				'description' => __( 'Viser treningsprogrammer. Uten parameter vises oversikt/dynamisk program basert på URL (?program=...). Kan også låses til én spesifikk protokoll med slug="...", perfekt for dedikerte SEO-landingssider.', 'gear-engine' ),
+				'example'     => '[' . Gear_Engine_Protocol_Viewer::SHORTCODE_TAG . ']',
+				'description' => __( 'Viser treningsprogrammer. Uten parameter vises oversikt/dynamisk program basert på URL (?program=...). Kan også låses til én spesifikk protokoll med slug="...", f.eks. [gear_engine_protocol slug="akutt-overtrakk"].', 'gear-engine' ),
 				'note'        => __( 'Hovedsiden ligger på /treningsprogram/. Slugen til hver protokoll finner du under Øvelser > Protokoller i WP-menyen.', 'gear-engine' ),
 			),
 			array(
@@ -217,8 +230,9 @@ class Gear_Engine_Shortcode_Guide {
 			'level'   => 0,
 			'title'   => __( 'Digital fysio', 'gear-engine' ),
 			'path'    => '',
-			'tag'     => 'gae_physio_chat',
-			'example' => '[gae_physio_chat]',
+			'tag'     => 'gear_engine_physio_chat',
+			'tags'    => array( 'gear_engine_physio_chat', 'gae_physio_chat', 'digital_fysio_chat' ),
+			'example' => '[gear_engine_physio_chat]',
 			'hint'    => __( 'Linked from the front page "Digital fysio" card. Standalone, links to nothing else.', 'gear-engine' ),
 		);
 		$map[] = array(
@@ -315,7 +329,14 @@ class Gear_Engine_Shortcode_Guide {
 			if ( '' !== $row['path'] ) {
 				$status = self::get_page_status( $row['path'], $row['tag'] );
 			} else {
-				$found  = self::find_pages_with_shortcode( $row['tag'] );
+				$tags_to_check = ! empty( $row['tags'] ) && is_array( $row['tags'] ) ? $row['tags'] : array( $row['tag'] );
+				$found         = array();
+				foreach ( $tags_to_check as $candidate_tag ) {
+					$found = self::find_pages_with_shortcode( (string) $candidate_tag );
+					if ( ! empty( $found ) ) {
+						break;
+					}
+				}
 				$status = array(
 					'state'   => $found ? 'ok' : 'missing',
 					'post_id' => $found ? $found[0] : 0,
