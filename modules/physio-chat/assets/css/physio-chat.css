@@ -101,7 +101,7 @@
    remove default outlines, so restore them for :focus-visible only. */
 .fysio-app-container :is(button, a, textarea:not(#fysio-input), [tabindex]):focus-visible,
 #fysio-modal-overlay :is(button, a, textarea, [tabindex]):focus-visible {
-	outline: 2px solid #1A2A3A !important;
+	outline: 2px solid var(--ge-navy-900, #0C2340) !important;
 	outline-offset: 2px !important;
 }
 
@@ -332,6 +332,172 @@ body.admin-bar .fysio-app-container.fysio-app-container--fullscreen {
 	color: #64748B !important;
 }
 
+.fysio-app-container .fysio-chat-stream {
+	min-height: 100% !important;
+}
+
+.fysio-app-container .fysio-welcome-stage {
+	margin: auto 0 !important;
+	padding: 12px 0 28px !important;
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: center !important;
+	gap: 28px !important;
+	width: 100% !important;
+}
+
+.fysio-app-container.has-messages .fysio-welcome-stage {
+	display: none !important;
+}
+
+.fysio-app-container .fysio-welcome-greeting {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: center !important;
+	text-align: center !important;
+	gap: 14px !important;
+	width: 100% !important;
+}
+
+.fysio-app-container .fysio-welcome-icon {
+	width: 56px !important;
+	height: 56px !important;
+	border-radius: 18px !important;
+	background: var(--ge-navy-100, #EAF0F6) !important;
+	color: var(--ge-navy-900, #0C2340) !important;
+	display: flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+}
+
+.fysio-app-container .fysio-welcome-title {
+	font-size: 24px !important;
+	font-weight: 700 !important;
+	letter-spacing: -0.025em !important;
+	line-height: 1.2 !important;
+	color: var(--ge-navy-900, #0C2340) !important;
+	margin: 0 !important;
+}
+
+@media (min-width: 640px) {
+	.fysio-app-container .fysio-welcome-title {
+		font-size: 28px !important;
+	}
+}
+
+.fysio-app-container .fysio-welcome-subtitle {
+	font-size: 15px !important;
+	line-height: 1.55 !important;
+	color: #475467 !important;
+	max-width: 440px !important;
+	margin: 0 auto !important;
+	text-wrap: balance !important;
+}
+
+.fysio-app-container .fysio-starter-grid {
+	display: grid !important;
+	grid-template-columns: 1fr !important;
+	gap: 10px !important;
+	width: 100% !important;
+	max-width: 640px !important;
+}
+
+@media (min-width: 520px) {
+	.fysio-app-container .fysio-starter-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+		gap: 12px !important;
+	}
+}
+
+.fysio-app-container button.fysio-starter-card {
+	display: flex !important;
+	align-items: flex-start !important;
+	gap: 12px !important;
+	width: 100% !important;
+	padding: 14px 16px !important;
+	text-align: left !important;
+	background: #FFFFFF !important;
+	border: 1px solid rgba(12, 35, 64, 0.09) !important;
+	border-radius: 16px !important;
+	box-shadow: 0 1px 3px rgba(12, 35, 64, 0.03) !important;
+	cursor: pointer !important;
+	transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease !important;
+}
+
+.fysio-app-container button.fysio-starter-card:hover {
+	background: #F5F8FC !important;
+	border-color: rgba(12, 35, 64, 0.22) !important;
+	box-shadow: 0 4px 14px rgba(12, 35, 64, 0.07) !important;
+	transform: translateY(-1px) !important;
+}
+
+.fysio-app-container .fysio-starter-card__icon {
+	width: 36px !important;
+	height: 36px !important;
+	border-radius: 10px !important;
+	background: var(--ge-navy-100, #EAF0F6) !important;
+	color: var(--ge-navy-900, #0C2340) !important;
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	flex-shrink: 0 !important;
+}
+
+.fysio-app-container .fysio-starter-card__body {
+	display: flex !important;
+	flex-direction: column !important;
+	min-width: 0 !important;
+}
+
+.fysio-app-container .fysio-starter-card__title {
+	display: block !important;
+	font-size: 14px !important;
+	font-weight: 600 !important;
+	color: var(--ge-navy-900, #0C2340) !important;
+	line-height: 1.3 !important;
+	margin-bottom: 2px !important;
+}
+
+.fysio-app-container .fysio-starter-card__sub {
+	display: block !important;
+	font-size: 12.5px !important;
+	font-weight: 400 !important;
+	color: #64748B !important;
+	line-height: 1.35 !important;
+}
+
+.fysio-app-container .fysio-scroll-bottom-btn {
+	position: absolute !important;
+	left: 50% !important;
+	bottom: calc(100% + 12px) !important;
+	z-index: 45 !important;
+	width: 38px !important;
+	height: 38px !important;
+	padding: 0 !important;
+	border-radius: 9999px !important;
+	background: #FFFFFF !important;
+	border: 1px solid rgba(12, 35, 64, 0.14) !important;
+	color: var(--ge-navy-900, #0C2340) !important;
+	box-shadow: 0 4px 14px rgba(12, 35, 64, 0.10) !important;
+	display: inline-flex !important;
+	align-items: center !important;
+	justify-content: center !important;
+	opacity: 0 !important;
+	pointer-events: none !important;
+	transform: translate(-50%, 8px) !important;
+	transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.15s ease !important;
+}
+
+.fysio-app-container .fysio-scroll-bottom-btn.is-visible {
+	opacity: 1 !important;
+	pointer-events: auto !important;
+	transform: translate(-50%, 0) !important;
+}
+
+.fysio-app-container .fysio-scroll-bottom-btn:hover {
+	background: var(--ge-navy-100, #EAF0F6) !important;
+}
+
 .fysio-app-container a {
 	text-decoration: none !important;
 }
@@ -463,14 +629,15 @@ button.fysio-mic-btn.is-listening {
 }
 
 .fysio-user-msg-bubble {
-	border-radius: 1.5rem !important;
-	border-bottom-right-radius: 8px !important;
-	background-color: #1A2A3A !important;
-	color: #ffffff !important;
+	border-radius: 20px !important;
+	border-bottom-right-radius: 6px !important;
+	background-color: var(--ge-navy-100, #EAF0F6) !important;
+	color: var(--ge-navy-900, #0C2340) !important;
+	border: 1px solid rgba(12, 35, 64, 0.06) !important;
 	font-size: 15px !important;
-	padding: 0.875rem 1.25rem !important;
-	box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
-	line-height: 1.6 !important;
+	padding: 12px 16px !important;
+	box-shadow: none !important;
+	line-height: 1.55 !important;
 	width: 100% !important;
 	overflow-wrap: break-word !important;
 }
@@ -680,6 +847,17 @@ button.fysio-header-btn--new.is-empty:hover {
 	display: none !important;
 }
 
+button.fysio-header-btn--new.is-confirming {
+	background-color: #FEE2E2 !important;
+	color: #991B1B !important;
+	opacity: 1 !important;
+	padding: 0 12px !important;
+}
+
+button.fysio-header-btn--new.is-confirming .fysio-header-btn__label {
+	display: inline !important;
+}
+
 @media (min-width: 640px) {
 	.fysio-header-btn__label {
 		display: inline !important;
@@ -727,12 +905,12 @@ button.fysio-quick-btn {
 
 button.fysio-quick-btn:hover {
 	background-color: #f9fafb !important;
-	border-color: #1A2A3A !important;
-	color: #1A2A3A !important;
+	border-color: var(--ge-navy-900, #0C2340) !important;
+	color: var(--ge-navy-900, #0C2340) !important;
 }
 
 button.fysio-exorlive-btn {
-	background-color: #1A2A3A !important;
+	background-color: var(--ge-navy-900, #0C2340) !important;
 	border: none !important;
 	color: #ffffff !important;
 }

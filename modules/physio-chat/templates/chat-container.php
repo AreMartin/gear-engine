@@ -67,27 +67,62 @@ $gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_r
 
 	<!-- Main Chat Scrollable Stream -->
 	<main id="fysio-chat-scroll" class="fysio-chat-scroll overflow-y-auto no-scrollbar w-full flex flex-col items-center">
-		<div class="w-full px-4 sm:px-6 flex flex-col gap-6 relative" style="max-width: 760px;">
+		<div class="fysio-chat-stream w-full px-4 sm:px-6 flex flex-col gap-6 relative" style="max-width: 760px;">
 			
-			<!-- Default Greeting -->
-			<div id="default-greeting" class="print-hidden flex flex-col gap-5 w-full items-center text-center mt-4 sm:mt-8 message-enter">
-				<div class="w-20 h-20 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-100">
-					<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#00A878" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
-						<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-					</svg>
+			<!-- Centered Empty-State Welcome Stage -->
+			<div id="fysio-welcome-stage" class="fysio-welcome-stage print-hidden">
+				<!-- Default Greeting -->
+				<div id="default-greeting" class="fysio-welcome-greeting print-hidden message-enter">
+					<div class="fysio-welcome-icon" aria-hidden="true">
+						<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+							<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+						</svg>
+					</div>
+					<h2 class="fysio-welcome-title"><?php esc_html_e( 'Hva kan jeg hjelpe deg med?', 'gear-engine' ); ?></h2>
+					<p class="fysio-welcome-subtitle">
+						<?php esc_html_e( 'Få faglige råd, skreddersydde øvelser, eller finn det perfekte utstyret lynraskt.', 'gear-engine' ); ?>
+					</p>
 				</div>
-				<h2 style="font-size: 26px !important; font-weight: 700 !important; color: #1A2A3A !important; margin-bottom: 4px !important;">Hva kan jeg hjelpe deg med?</h2>
-				<p style="font-size: 15px !important; color: #6b7280 !important; max-width: 28rem !important; margin: 0 auto !important; line-height: 1.6 !important;">
-					Få faglige råd, skreddersydde øvelser, eller finn det perfekte utstyret lynraskt.
-				</p>
-			</div>
-			
-			<!-- Quick Reply Suggestions -->
-			<div id="quick-replies" class="print-hidden flex flex-wrap justify-center gap-2 mt-2 w-full mx-auto" style="max-width: 600px;">
-				<button type="button" class="fysio-quick-btn px-4 py-2 text-[13px] font-medium transition-all shadow-sm cursor-pointer hover:shadow-md">Jeg har vondt et sted</button>
-				<button type="button" class="fysio-quick-btn px-4 py-2 text-[13px] font-medium transition-all shadow-sm cursor-pointer hover:shadow-md">Lag treningsprogram</button>
-				<button type="button" class="fysio-quick-btn px-4 py-2 text-[13px] font-medium transition-all shadow-sm cursor-pointer hover:shadow-md">Finn riktig treningsutstyr</button>
-				<button type="button" class="fysio-quick-btn px-4 py-2 text-[13px] font-medium transition-all shadow-sm cursor-pointer hover:shadow-md">Finn en fysioterapeut</button>
+				
+				<!-- 2x2 Material 3 Starter Cards -->
+				<div id="quick-replies" class="fysio-starter-grid print-hidden">
+					<button type="button" class="fysio-starter-card" data-prompt="<?php echo esc_attr__( 'Jeg har vondt et sted', 'gear-engine' ); ?>">
+						<span class="fysio-starter-card__icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+						</span>
+						<span class="fysio-starter-card__body">
+							<span class="fysio-starter-card__title"><?php esc_html_e( 'Jeg har vondt et sted', 'gear-engine' ); ?></span>
+							<span class="fysio-starter-card__sub"><?php esc_html_e( 'Få vurdering og konkrete råd', 'gear-engine' ); ?></span>
+						</span>
+					</button>
+					<button type="button" class="fysio-starter-card" data-prompt="<?php echo esc_attr__( 'Lag treningsprogram', 'gear-engine' ); ?>">
+						<span class="fysio-starter-card__icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+						</span>
+						<span class="fysio-starter-card__body">
+							<span class="fysio-starter-card__title"><?php esc_html_e( 'Lag treningsprogram', 'gear-engine' ); ?></span>
+							<span class="fysio-starter-card__sub"><?php esc_html_e( 'Skreddersydde øvelser med video', 'gear-engine' ); ?></span>
+						</span>
+					</button>
+					<button type="button" class="fysio-starter-card" data-prompt="<?php echo esc_attr__( 'Finn riktig treningsutstyr', 'gear-engine' ); ?>">
+						<span class="fysio-starter-card__icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5h11M6.5 17.5h11M4 10v4M20 10v4M7 8v8M17 8v8"/></svg>
+						</span>
+						<span class="fysio-starter-card__body">
+							<span class="fysio-starter-card__title"><?php esc_html_e( 'Finn riktig treningsutstyr', 'gear-engine' ); ?></span>
+							<span class="fysio-starter-card__sub"><?php esc_html_e( 'Sammenlign produkter og priser', 'gear-engine' ); ?></span>
+						</span>
+					</button>
+					<button type="button" class="fysio-starter-card" data-prompt="<?php echo esc_attr__( 'Finn en fysioterapeut', 'gear-engine' ); ?>">
+						<span class="fysio-starter-card__icon" aria-hidden="true">
+							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+						</span>
+						<span class="fysio-starter-card__body">
+							<span class="fysio-starter-card__title"><?php esc_html_e( 'Finn en fysioterapeut', 'gear-engine' ); ?></span>
+							<span class="fysio-starter-card__sub"><?php esc_html_e( 'Klinikker i nærheten av deg', 'gear-engine' ); ?></span>
+						</span>
+					</button>
+				</div>
 			</div>
 
 			<!-- Dynamic Messages Injection Container -->
@@ -109,6 +144,11 @@ $gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_r
 
 	<!-- Input Floating Pill Bar (Material 3 Omnisearch-aligned with Speech-to-Text Mic) -->
 	<footer class="fysio-chat-footer print-hidden">
+		<button type="button" id="fysio-scroll-bottom-btn" class="fysio-scroll-bottom-btn print-hidden" aria-label="<?php echo esc_attr__( 'Hopp til siste melding', 'gear-engine' ); ?>" title="<?php echo esc_attr__( 'Hopp til bunnen', 'gear-engine' ); ?>">
+			<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M12 5v14M19 12l-7 7-7-7"/>
+			</svg>
+		</button>
 		<div class="fysio-chat-footer__inner">
 			<form id="fysio-form" class="w-full m-0 p-0" style="margin: 0 !important; padding: 0 !important; width: 100% !important;">
 				<div class="fysio-input-bar">

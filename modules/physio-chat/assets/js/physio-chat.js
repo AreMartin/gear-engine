@@ -197,15 +197,58 @@
         messageCount = 0;
     }
 
-    function updateNewChatBtnState() {
+    let resetConfirmTimer = null;
+
+    function cancelResetConfirm() {
+        if (resetConfirmTimer) {
+            clearTimeout(resetConfirmTimer);
+            resetConfirmTimer = null;
+        }
         const btn = document.getElementById('fysio-new-chat-btn');
         if (!btn) return;
+        btn.dataset.confirmPending = 'false';
+        btn.classList.remove('is-confirming');
+        const label = btn.querySelector('.fysio-header-btn__label');
+        if (label) label.textContent = 'Ny samtale';
+    }
+
+    function syncScrollChrome() {
+        const scrollAreaEl = document.getElementById('fysio-chat-scroll');
+        const chatHeader = document.getElementById('fysio-chat-header');
+        const scrollBottomBtn = document.getElementById('fysio-scroll-bottom-btn');
+        const msgContainer = document.getElementById('fysio-message-container');
+        if (!scrollAreaEl) return;
+
+        if (chatHeader) {
+            chatHeader.classList.toggle('is-scrolled', scrollAreaEl.scrollTop > 4);
+        }
+        if (scrollBottomBtn) {
+            const hasMessages = Boolean((msgContainer && msgContainer.children.length > 0) || chatHistory.length > 0);
+            const distFromBottom = scrollAreaEl.scrollHeight - scrollAreaEl.scrollTop - scrollAreaEl.clientHeight;
+            scrollBottomBtn.classList.toggle('is-visible', hasMessages && distFromBottom > 180);
+        }
+    }
+
+    function updateNewChatBtnState() {
         const msgContainer = document.getElementById('fysio-message-container');
         const hasMessages = Boolean((msgContainer && msgContainer.children.length > 0) || chatHistory.length > 0);
-        btn.classList.toggle('is-empty', !hasMessages);
+
+        const appContainer = document.querySelector('.fysio-app-container');
+        if (appContainer) {
+            appContainer.classList.toggle('has-messages', hasMessages);
+        }
+
+        const btn = document.getElementById('fysio-new-chat-btn');
+        if (btn) {
+            btn.classList.toggle('is-empty', !hasMessages);
+            if (!hasMessages) {
+                cancelResetConfirm();
+            }
+        }
     }
 
     window.fysioSoftReset = function() {
+        cancelResetConfirm();
         clearSession();
         window.modalDataStore = [];
         copyStore = [];
@@ -214,15 +257,19 @@
         if (msgContainer) msgContainer.innerHTML = '';
 
         const greeting = document.getElementById('default-greeting');
-        if (greeting) greeting.style.setProperty('display', 'flex', 'important');
+        if (greeting) greeting.style.removeProperty('display');
 
         const qr = document.getElementById('quick-replies');
-        if (qr) qr.style.setProperty('display', 'flex', 'important');
+        if (qr) qr.style.removeProperty('display');
 
         const scroller = document.getElementById('fysio-chat-scroll');
         if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
 
+        const scrollBottomBtn = document.getElementById('fysio-scroll-bottom-btn');
+        if (scrollBottomBtn) scrollBottomBtn.classList.remove('is-visible');
+
         updateNewChatBtnState();
+        syncScrollChrome();
     };
 
     function parseInstructionSteps(desc) {
@@ -624,7 +671,7 @@
         const container = document.getElementById('fysio-message-container');
         if (!container) return;
         if (isUser) {
-            container.insertAdjacentHTML('beforeend', `<div class="fysio-user-msg-row flex flex-col max-w-[85%] sm:max-w-[70%] message-enter print-hidden" style="align-self: flex-end !important; display: flex !important; max-width: 85% !important; margin-bottom: 0.5rem !important;"><div class="text-white shadow-sm leading-relaxed w-full fysio-user-msg-bubble" style="background-color: #1A2A3A !important; color: #ffffff !important; font-size: 15px !important; padding: 0.875rem 1.25rem !important; border-radius: 1.5rem !important; border-bottom-right-radius: 8px !important; line-height: 1.6 !important; width: 100% !important;">${escHtml(text)}</div></div>`);
+            container.insertAdjacentHTML('beforeend', `<div class="fysio-user-msg-row flex flex-col max-w-[85%] sm:max-w-[70%] message-enter print-hidden" style="align-self: flex-end !important; display: flex !important; max-width: 85% !important; margin-bottom: 0.5rem !important;"><div class="fysio-user-msg-bubble">${escHtml(text)}</div></div>`);
         } else {
             container.insertAdjacentHTML('beforeend', `<div class="fysio-bot-msg-row message-enter print-hidden"><div class="fysio-bot-msg-bubble">${escHtml(text)}</div></div>`);
         }
@@ -1084,7 +1131,7 @@
         const printContainer = document.getElementById('print-container');
         const backLink = document.getElementById('fysio-back-link');
         const newChatBtn = document.getElementById('fysio-new-chat-btn');
-        const chatHeader = document.getElementById('fysio-chat-header');
+        const scrollBottomBtn = document.getElementById('fysio-scroll-bottom-btn');
         const scrollAreaEl = document.getElementById('fysio-chat-scroll');
 
         if (backLink) {
@@ -1105,17 +1152,42 @@
         }
 
         if (newChatBtn) {
-            newChatBtn.addEventListener('click', () => {
-                window.fysioSoftReset();
+            newChatBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const hasMessages = Boolean((msgContainer && msgContainer.children.length > 0) || chatHistory.length > 0);
+                if (!hasMessages) return;
+
+                if (newChatBtn.dataset.confirmPending === 'true') {
+                    cancelResetConfirm();
+                    window.fysioSoftReset();
+                    return;
+                }
+
+                newChatBtn.dataset.confirmPending = 'true';
+                newChatBtn.classList.add('is-confirming');
+                const label = newChatBtn.querySelector('.fysio-header-btn__label');
+                if (label) label.textContent = 'Nullstill?';
+
+                if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
+                resetConfirmTimer = setTimeout(cancelResetConfirm, 3500);
+            });
+
+            document.addEventListener('click', (e) => {
+                if (newChatBtn.dataset.confirmPending === 'true' && !newChatBtn.contains(e.target)) {
+                    cancelResetConfirm();
+                }
             });
         }
 
-        if (scrollAreaEl && chatHeader) {
-            const syncHeaderScroll = () => {
-                chatHeader.classList.toggle('is-scrolled', scrollAreaEl.scrollTop > 4);
-            };
-            scrollAreaEl.addEventListener('scroll', syncHeaderScroll, { passive: true });
-            syncHeaderScroll();
+        if (scrollBottomBtn) {
+            scrollBottomBtn.addEventListener('click', () => {
+                scrollToBottom();
+            });
+        }
+
+        if (scrollAreaEl) {
+            scrollAreaEl.addEventListener('scroll', syncScrollChrome, { passive: true });
+            syncScrollChrome();
         }
 
         function syncViewport() {
@@ -1433,9 +1505,11 @@
                 if (isSending) return;
                 const qBtn = e.target.closest('button');
                 if (qBtn) {
+                    const promptText = (qBtn.dataset.prompt || qBtn.innerText || '').trim();
+                    if (!promptText) return;
                     if (defGreeting) defGreeting.style.setProperty('display', 'none', 'important');
                     qrContainer.style.setProperty('display', 'none', 'important');
-                    processSend(qBtn.innerText);
+                    processSend(promptText);
                 }
             });
         }
