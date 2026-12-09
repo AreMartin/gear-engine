@@ -900,5 +900,14 @@ assert_pc(
 	'chat_agent: has_product_intent avoids false positives on beste/anbefal and matches styrkepakke'
 );
 
+// Clinic list template stays inert on page load so {BILDE_URL} is preserved.
+$chat_template_html = file_get_contents( __DIR__ . '/../modules/physio-chat/templates/chat-container.php' );
+assert_pc(
+	false !== $chat_template_html
+	&& false !== strpos( $chat_template_html, '<template id="tpl-klinikk-liste">' )
+	&& false !== strpos( $chat_template_html, 'src="{BILDE_URL}" alt="{TITTEL}" referrerpolicy="no-referrer" loading="lazy" class="fysio-clinic-card__img"' ),
+	'template: tpl-klinikk-liste uses inert <template> and lazy img preserving {BILDE_URL}'
+);
+
 echo "\n" . ( 0 === $failures ? 'PHYSIO CHAT TESTS OK' : 'PHYSIO CHAT TEST FAILURES: ' . $failures ) . "\n";
 exit( 0 === $failures ? 0 : 1 );
