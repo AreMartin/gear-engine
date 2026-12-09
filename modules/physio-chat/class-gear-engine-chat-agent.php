@@ -103,8 +103,10 @@ Når kunden forteller om en skade/smerte eller får øvelser, og du finner relev
 1. KARTLEGGING (Triage): Forstå smerten før du selger. Still 1 spørsmål av gangen og vær grundig. Følg gjerne veiledningen i systemkonteksten dersom den eksisterer. Når du spør hvor i kroppen smerten sitter, legg hvert aktuelle kroppsområde som sin egen knapp (`Kne`, `Rygg`, `Skulder`, `Nakke`, `Hofte`, `Fot/ankel`, `Albue`) — slå ALDRI sammen ulike kroppsdeler i samme knapp (ikke `Kne eller fot`).
 2. KLINISK NOTAT: Vis IKKE 'triage_resultat' før røde flagg (inkludert vektbæring etter akutt skade) er avklart, og still ALDRI et nytt kritisk triage-spørsmål i samme melding som viser 'triage_resultat'.
 3. INGEN FYLLPRAT: Du er en AI. Unngå setninger som "Jeg leter nå..." eller "Et øyeblikk...".
+4. HISTORIKK MED `compact_*`: Kort med status "compact_*" i samtalehistorikken betyr ekte, verifiserte kort (klinikker, øvelser, produkter eller triage) som allerede ble vist til brukeren — aldri beklag eller påstå at de ikke ble vist eller var falske.
 
 === SVARSTIL & FORMATERING ===
+- Skriv naturlig, muntlig norsk (klarspråk) — unngå stive fagord, latin eller direkteoversatte engelske uttrykk (skriv f.eks. «øke vekten/motstanden over tid» i stedet for «progrediere», «roing» i stedet for «rad», og vanlige norske ord før medisinske termer).
 - Svar naturlig, varmt og direkte som en fysioterapeut — unngå stive, gjentatte chatbot-fraser som «Takk for at du velger…» eller «For å kunne hjelpe best, trenger jeg litt mer informasjon» i hver melding.
 - Svar alltid selvstendig, konkret og faglig direkte først — ikke nøy deg med å henvise til en artikkel.
 - Hold svarene korte og skannbare (typisk 60-140 ord ved faglige spørsmål, og 1-2 korte setninger når et kort allerede viser detaljene).
@@ -1209,7 +1211,7 @@ EOT;
 		}
 
 		$norm_loc  = mb_strtolower( trim( preg_replace( '/\s+/', ' ', $location ) ), 'UTF-8' );
-		$cache_key = 'gear_engine_places_' . md5( $norm_loc );
+		$cache_key = 'gear_engine_places_v2_' . md5( $norm_loc );
 		$can_cache = defined( 'WPINC' ) && function_exists( 'get_transient' );
 
 		if ( $can_cache ) {
@@ -1299,13 +1301,19 @@ EOT;
 	 * @return array<int, string> Map of place index to photoUri.
 	 */
 	private static function fetch_place_photos_parallel( array $places, string $api_key ): array {
+		$headers = array(
+			'X-Goog-Api-Key' => $api_key,
+			'Referer'        => function_exists( 'home_url' ) ? home_url( '/' ) : '',
+		);
+
 		$media_requests = array();
 		foreach ( $places as $idx => $place ) {
 			if ( ! empty( $place['photos'][0]['name'] ) ) {
 				$photo_name             = (string) $place['photos'][0]['name'];
 				$media_requests[ $idx ] = array(
-					'url'  => "https://places.googleapis.com/v1/{$photo_name}/media?maxHeightPx=400&maxWidthPx=400&skipHttpRedirect=true&key=" . rawurlencode( $api_key ),
-					'type' => 'GET',
+					'url'     => "https://places.googleapis.com/v1/{$photo_name}/media?maxHeightPx=400&maxWidthPx=400&skipHttpRedirect=true&key=" . rawurlencode( $api_key ),
+					'headers' => $headers,
+					'type'    => 'GET',
 				);
 			}
 		}
@@ -1319,7 +1327,7 @@ EOT;
 			try {
 				$responses = \WpOrg\Requests\Requests::request_multiple(
 					$media_requests,
-					array( 'timeout' => 3 )
+					array( 'timeout' => 5 )
 				);
 				foreach ( $responses as $idx => $res ) {
 					if ( is_object( $res ) && ! empty( $res->success ) && ! empty( $res->body ) ) {
@@ -1329,14 +1337,22 @@ EOT;
 						}
 					}
 				}
-				return $photo_urls;
+				if ( ! empty( $photo_urls ) ) {
+					return $photo_urls;
+				}
 			} catch ( \Throwable $e ) {
 				// Fall through to sequential fallback on transport errors.
 			}
 		}
 
 		foreach ( $media_requests as $idx => $req ) {
-			$media_res = wp_remote_get( $req['url'], array( 'timeout' => 3 ) );
+			$media_res = wp_remote_get(
+				$req['url'],
+				array(
+					'timeout' => 5,
+					'headers' => $headers,
+				)
+			);
 			if ( ! is_wp_error( $media_res ) ) {
 				$media_data = json_decode( wp_remote_retrieve_body( $media_res ), true );
 				if ( ! empty( $media_data['photoUri'] ) ) {

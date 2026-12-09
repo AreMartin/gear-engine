@@ -1043,6 +1043,20 @@
                 shown_urls: urls,
                 shown_ids: ids
             };
+        } else if (type === 'liste') {
+            clone.card.data = {
+                status: 'compact_clinics',
+                tittel: d.tittel || '',
+                antall: Array.isArray(d.items) ? d.items.length : 0,
+                info: 'Ekte verifiserte Google Places-klinikker ble vist til brukeren i UI (forkortet i historikk for å spare tokens).'
+            };
+        } else if (type === 'exorlive') {
+            clone.card.data = {
+                status: 'compact_program',
+                tittel: d.tittel || '',
+                antall_ovelser: Array.isArray(d.ovelser) ? d.ovelser.length : 0,
+                info: 'Øvelsesprogramkort ble vist til brukeren i UI (forkortet i historikk for å spare tokens).'
+            };
         } else {
             clone.card.data = { status: 'compact_card' };
         }
