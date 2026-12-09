@@ -16,6 +16,7 @@
     let hintTimeoutId = null;
     let typingTimers = [];
     let isSending = false;
+    let lastUserMessage = '';
 
     window.modalDataStore = [];
     let copyStore = [];
@@ -254,6 +255,7 @@
     window.fysioSoftReset = function() {
         cancelResetConfirm();
         clearSession();
+        lastUserMessage = '';
         window.modalDataStore = [];
         copyStore = [];
 
@@ -753,12 +755,13 @@
         if (data.choices && Array.isArray(data.choices) && data.choices.length > 0) {
             let btnsStr = '';
             data.choices.forEach(valg => {
-                btnsStr += `<button class="fysio-dyn-btn shadow-sm cursor-pointer transition-colors" data-text="${escHtml(valg)}" style="background-color: ${isMulti ? '#ffffff' : '#00A878'} !important; color: ${isMulti ? '#00A878' : '#ffffff'} !important; border-radius: 9999px !important; padding: 8px 18px !important; font-size: 13.5px !important; font-weight: 500 !important; border: ${isMulti ? '1px solid #00A878' : 'none'} !important; margin-right: 8px !important; margin-top: 8px !important;">${escHtml(valg)}</button>`;
+                const extraCls = (isMulti ? ' fysio-dyn-btn--multi' : '') + (valg === 'Prøv igjen' ? ' fysio-dyn-btn--retry' : '');
+                btnsStr += `<button type="button" class="fysio-dyn-btn${extraCls}" data-text="${escHtml(valg)}">${escHtml(valg)}</button>`;
             });
             if (isMulti) {
-                btnsStr += `<div class="w-full mt-3"><button class="fysio-confirm-multi-btn shadow-sm cursor-pointer transition-all w-full" style="border-radius: 9999px !important; padding: 10px 18px !important; font-size: 14px !important; font-weight: 600 !important; border: none !important; background-color: #e5e7eb !important; color: #374151 !important;">Ingen av disse</button></div>`;
+                btnsStr += `<div class="w-full mt-2"><button type="button" class="fysio-confirm-multi-btn shadow-sm cursor-pointer transition-all w-full" style="border-radius: 9999px !important; padding: 10px 18px !important; font-size: 14px !important; font-weight: 600 !important; border: none !important; background-color: #e5e7eb !important; color: #374151 !important;">Ingen av disse</button></div>`;
             }
-            choicesHTML = `<div class="fysio-choices-container flex flex-wrap w-full mt-1 message-enter print-hidden" data-multiselect="${isMulti}" style="max-width: 95%; align-self: flex-start;">${btnsStr}</div>`;
+            choicesHTML = `<div class="fysio-choices-container message-enter print-hidden" data-multiselect="${isMulti}">${btnsStr}</div>`;
         }
 
         if (data.card && data.card.type && data.card.type !== 'none' && data.card.data) {
@@ -771,7 +774,10 @@
                     case 'exorlive':
                         let dataIndex = window.modalDataStore.push(c) - 1;
                         let tplEx = templates.exorliveBtn;
+                        const exCount = Array.isArray(c.ovelser) ? c.ovelser.length : 0;
+                        const exSubtitle = exCount > 0 ? ('Åpne program · ' + exCount + (exCount === 1 ? ' øvelse' : ' øvelser')) : 'Åpne program';
                         tplEx = safeReplace(tplEx, '{INDEX}', dataIndex);
+                        tplEx = safeReplace(tplEx, '{SUBTITLE}', escHtml(exSubtitle));
                         tplEx = safeReplace(tplEx, '{TITTEL}', escHtml(c.tittel || 'Treningsprogram'));
                         extraHTML = tplEx;
                         break;
@@ -920,13 +926,17 @@
         }
 
         if (msgHtml) {
-            const copyText = formatPlainCopyText(data.message || '');
+            const isError = Boolean(data.is_error);
+            const copyText = isError ? '' : formatPlainCopyText(data.message || '');
+            const hasCard = Boolean(extraHTML || articlesHTML);
+            const isShortQuestion = !hasCard && copyText.length < 180 && /\?\s*$/.test(copyText);
             let copyAction = '';
-            if (copyText) {
+            if (copyText && !isShortQuestion) {
                 const copyIdx = copyStore.push(copyText) - 1;
                 copyAction = `<div class="fysio-msg-actions print-hidden"><button type="button" class="fysio-copy-btn" data-copy-index="${copyIdx}" aria-label="Kopier svar"><i class="fa-regular fa-copy" aria-hidden="true"></i><span>Kopier</span></button></div>`;
             }
-            const html = `<div class="fysio-bot-msg-row message-enter print-hidden"><div class="fysio-bot-msg-bubble">${msgHtml}</div>${copyAction}</div>`;
+            const errCls = isError ? ' fysio-error-row' : '';
+            const html = `<div class="fysio-bot-msg-row${errCls} message-enter print-hidden"><div class="fysio-bot-msg-bubble">${msgHtml}</div>${copyAction}</div>`;
             messageContainer.insertAdjacentHTML('beforeend', html);
         }
         if (extraHTML || articlesHTML || choicesHTML) {
@@ -1059,11 +1069,19 @@
         }
     }
 
-    async function processSend(text) {
+    async function processSend(text, opts) {
         if (isSending) return;
+        opts = opts || {};
+        const msgContainerEl = document.getElementById('fysio-message-container');
+        if (msgContainerEl) {
+            msgContainerEl.querySelectorAll('.fysio-choices-container').forEach(function(el) { el.remove(); });
+        }
+        lastUserMessage = text;
         setInputLocked(true);
-        messageCount++;
-        addUserMessage(text);
+        if (!opts.skipUserBubble) {
+            messageCount++;
+            addUserMessage(text);
+        }
         startTypingStatus(text);
 
         const historyToSend = chatHistory.slice(-10);
@@ -1115,7 +1133,10 @@
 
             clearTypingStatus();
 
-            if (botData.message || botData.card) {
+            if (botData.is_error) {
+                chatHistory.pop();
+                addBotMessage(botData);
+            } else if (botData.message || botData.card) {
                 addBotMessage(botData);
                 const historyBotData = buildCompactHistoryData(botData);
                 chatHistory.push({ role: 'model', parts: [{ text: JSON.stringify(historyBotData) }] });
@@ -1466,19 +1487,12 @@
                 const container = btn.closest('.fysio-choices-container');
                 if (container.dataset.multiselect === 'true') {
                     btn.classList.toggle('selected');
-                    if (btn.classList.contains('selected')) {
-                        btn.style.setProperty('background-color', '#00A878', 'important');
-                        btn.style.setProperty('color', 'white', 'important');
-                    } else {
-                        btn.style.setProperty('background-color', 'white', 'important');
-                        btn.style.setProperty('color', '#00A878', 'important');
-                    }
                     const confirmBtn = container.querySelector('.fysio-confirm-multi-btn');
                     if (confirmBtn) {
                         const selectedCount = container.querySelectorAll('.fysio-dyn-btn.selected').length;
                         if (selectedCount > 0) {
                             confirmBtn.innerHTML = 'Bekreft valg';
-                            confirmBtn.style.setProperty('background-color', '#1A2A3A', 'important');
+                            confirmBtn.style.setProperty('background-color', '#0C2340', 'important');
                             confirmBtn.style.setProperty('color', 'white', 'important');
                         } else {
                             confirmBtn.innerHTML = 'Ingen av disse';
@@ -1488,11 +1502,18 @@
                     }
                 } else {
                     const val = btn.dataset.text;
+                    if (val === 'Prøv igjen' && lastUserMessage) {
+                        const prevEl = container.previousElementSibling;
+                        if (prevEl && prevEl.classList && prevEl.classList.contains('fysio-error-row')) {
+                            prevEl.remove();
+                        }
+                        container.remove();
+                        processSend(lastUserMessage, { skipUserBubble: true });
+                        return;
+                    }
                     container.querySelectorAll('button').forEach(b => { b.disabled = true; });
-                    btn.style.setProperty('background-color', '#00A878', 'important');
-                    btn.style.setProperty('color', 'white', 'important');
+                    btn.classList.add('is-picked', 'fysio-pop-anim');
                     btn.innerHTML = `<i class="fa-solid fa-check" style="margin-right: 6px;"></i> ${escHtml(val)}`;
-                    btn.classList.add('fysio-pop-anim');
                     setTimeout(() => {
                         container.remove();
                         processSend(val);

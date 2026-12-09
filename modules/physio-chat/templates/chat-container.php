@@ -287,17 +287,17 @@ $gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_r
 
 	<div id="tpl-exorlive-btn" style="display:none;">
 		<div class="mt-3 print-hidden">
-			<button type="button" data-modal-index="{INDEX}" class="fysio-exorlive-btn fysio-open-modal shadow-md transition-all flex items-center justify-between w-full sm:w-[350px] group cursor-pointer hover:scale-[1.02]" style="border-radius: 1rem !important; padding: 1rem 1.5rem !important;">
-				<div class="flex items-center gap-4">
-					<div class="w-10 h-10 rounded-full flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform" style="background-color: #00A878 !important;">
-						<i class="fa-solid fa-play ml-1"></i>
+			<button type="button" data-modal-index="{INDEX}" class="fysio-exorlive-btn fysio-open-modal shadow-md transition-all flex items-center justify-between gap-4 w-full sm:max-w-[420px] group cursor-pointer hover:scale-[1.01]" style="border-radius: 1rem !important; padding: 1rem 1.35rem !important;">
+				<div class="flex items-center gap-3.5 min-w-0 flex-1">
+					<div class="w-10 h-10 rounded-full shrink-0 flex items-center justify-center shadow-inner group-hover:scale-105 transition-transform" style="background-color: #00A878 !important;">
+						<i class="fa-solid fa-play ml-0.5"></i>
 					</div>
-					<div class="text-left">
-						<span class="fysio-exorlive-subtitle block text-[10px] uppercase tracking-wider mb-0.5">Åpne program</span>
+					<div class="text-left min-w-0">
+						<span class="fysio-exorlive-subtitle block text-[10px] uppercase tracking-wider mb-0.5">{SUBTITLE}</span>
 						<span class="fysio-exorlive-title block leading-tight line-clamp-1" style="font-size: 15px !important; font-weight: 700 !important;">{TITTEL}</span>
 					</div>
 				</div>
-				<i class="fa-solid fa-chevron-right mr-1"></i>
+				<i class="fa-solid fa-chevron-right ml-2 shrink-0"></i>
 			</button>
 		</div>
 	</div>
@@ -402,25 +402,25 @@ $gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_r
 	
 	<!-- TRIAGE RESULTAT -->
 	<div id="tpl-triage-result" style="display:none;">
-		<div class="flex flex-col mt-5 w-full sm:w-[500px] max-w-full relative fade-in-content mb-3 print-hidden">
-			<div class="flex justify-center mb-4">
-				<span class="text-white text-[10px] font-bold uppercase tracking-widest px-4 py-1.5 rounded-full flex items-center gap-2 shadow-sm" style="background-color: #1A2A3A !important;">
-					<i class="fa-solid fa-check text-[#00A878]"></i> Vurdering fullført
-				</span>
-			</div>
-			<h2 style="font-size: 26px !important; font-weight: 900 !important; color: #1A2A3A !important; margin-bottom: 16px !important; text-align: center !important;">{TITTEL}</h2>
-			
-			<div class="flex justify-center flex-wrap gap-2.5 mb-6 text-[11px] font-bold uppercase tracking-wider">
-				<span class="bg-white border border-gray-200 text-gray-600 px-3 py-1.5 rounded-full shadow-sm">Kategori: {KATEGORI}</span>
-				<span class="bg-{SEV_BG} text-{SEV_TEXT} px-3 py-1.5 rounded-full shadow-sm flex items-center gap-1.5">
-					<div class="w-2 h-2 rounded-full bg-{SEV_TEXT}"></div> Alvorlighetsgrad: {ALVORLIGHET}
-				</span>
-			</div>
-
-			<div class="bg-white rounded-[1.5rem] p-6 shadow-sm border border-gray-100 mb-4">
-				<h3 style="font-size: 17px !important; font-weight: 700 !important; color: #1A2A3A !important; margin-bottom: 10px !important;">Hva betyr dette?</h3>
-				<div style="font-size: 14px !important; color: #4b5563 !important; line-height: 1.6 !important; margin: 0 !important;">{FORKLARING}</div>
-				{DIFFERENSIAL_HTML}
+		<div class="flex flex-col mt-5 w-full max-w-full relative fade-in-content mb-3 print-hidden">
+			<div class="bg-white rounded-[1.5rem] p-5 sm:p-6 shadow-sm border border-gray-100 mb-4">
+				<div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+					<span class="text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full inline-flex items-center gap-1.5" style="background-color: #1A2A3A !important;">
+						<i class="fa-solid fa-check text-[#00A878]"></i> Vurdering fullført
+					</span>
+					<div class="flex flex-wrap gap-2 text-[11px] font-bold uppercase tracking-wider">
+						<span class="bg-gray-50 border border-gray-200 text-gray-600 px-3 py-1 rounded-full">{KATEGORI}</span>
+						<span class="bg-{SEV_BG} text-{SEV_TEXT} px-3 py-1 rounded-full inline-flex items-center gap-1.5">
+							<span class="w-2 h-2 rounded-full bg-{SEV_TEXT}"></span> Alvorlighet: {ALVORLIGHET}
+						</span>
+					</div>
+				</div>
+				<h2 style="font-size: 22px !important; font-weight: 800 !important; color: #1A2A3A !important; margin: 0 0 14px 0 !important; text-align: left !important; line-height: 1.25 !important;">{TITTEL}</h2>
+				<div class="pt-4 border-t border-gray-100">
+					<h3 style="font-size: 15px !important; font-weight: 700 !important; color: #1A2A3A !important; margin-bottom: 8px !important;">Hva betyr dette?</h3>
+					<div style="font-size: 14px !important; color: #4b5563 !important; line-height: 1.6 !important; margin: 0 !important;">{FORKLARING}</div>
+					{DIFFERENSIAL_HTML}
+				</div>
 			</div>
 
 			<div class="rounded-[1.5rem] p-6 shadow-md mb-4 relative overflow-hidden text-white" style="background-color: #1A2A3A !important;">

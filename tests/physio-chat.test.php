@@ -449,6 +449,33 @@ assert_pc(
 	'chat_agent: detect_body_area uses earliest-mentioned primary area without radiating cues'
 );
 
+$area_switch_history = array(
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'Jeg har skulderluksasjon og trenger skulderøvelser' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{}' ) ) ),
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'Vis øvelsene' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{}' ) ) ),
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'jeg har litt vondt i foten også' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{}' ) ) ),
+);
+$scoped_foot = Gear_Engine_Chat_Agent::build_scoped_intent_text( 'Under hælen', $area_switch_history );
+assert_pc(
+	'fot-ankel' === $scoped_foot['active_area']
+	&& false !== strpos( $scoped_foot['recent_text'], 'foten' )
+	&& false === strpos( $scoped_foot['recent_text'], 'Vis øvelsene' ),
+	'chat_agent: build_scoped_intent_text stops before prior body-area exercise requests when switching area'
+);
+
+$same_area_history = array(
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'Jeg har vondt i skulderen og vil ha treningsprogram' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{}' ) ) ),
+);
+$scoped_shoulder = Gear_Engine_Chat_Agent::build_scoped_intent_text( 'Vis øvelsene', $same_area_history );
+assert_pc(
+	'skulder' === $scoped_shoulder['active_area']
+	&& false !== strpos( $scoped_shoulder['recent_text'], 'treningsprogram' ),
+	'chat_agent: build_scoped_intent_text keeps follow-up turns within the same body area'
+);
+
 // Conditional tool exposure.
 $triage_tools  = Gear_Engine_Chat_Agent::select_tools( false, false, true, false );
 $ex_tools      = Gear_Engine_Chat_Agent::select_tools( false, false, false, true );
@@ -623,6 +650,25 @@ $inline_links = $norm->invoke(
 assert_pc(
 	'Prøv [Abilica treningsmatte](https://example.com/tp150){sponsored} eller Ukjent.' === ( $inline_links['message'] ?? '' ),
 	'chat_agent: Hydrates inline product:ID links to {sponsored}, deduplicates trailing tag, and strips unknown IDs'
+);
+
+$triage_placeholder_title = $norm->invoke(
+	null,
+	array(
+		'message' => 'Oppsummering klar.',
+		'card'    => array(
+			'type' => 'triage_resultat',
+			'data' => array(
+				'tittel'         => 'Arbeidshypotese',
+				'kategori'       => 'Kne',
+				'notat_hypotese' => 'Klinisk bilde forenlig med patellofemoralt smertesyndrom. Gradvis belastning anbefales.',
+			),
+		),
+	)
+);
+assert_pc(
+	'Patellofemoralt smertesyndrom' === ( $triage_placeholder_title['card']['data']['tittel'] ?? '' ),
+	'chat_agent: normalize_bot_response replaces generic placeholder triage title using notat_hypotese'
 );
 
 // 7. Compact triage history extraction.

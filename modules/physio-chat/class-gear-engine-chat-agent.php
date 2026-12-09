@@ -100,18 +100,19 @@ MODUS B: SNIK-ANBEFALING / KONTEKSTUELT (Under triage/øvelser)
 Når kunden forteller om en skade/smerte eller får øvelser, og du finner relevante hjelpemidler under "PSSST!" i konteksten, kan du når det passer legge inn et lite, diskret sidetips som ren tekstlenke `[Produktnavn](product:ID)` med `"card": {"type": "none", "data": {}}` i stedet for å presse frem et produktkort. Maks ÉN gang per tema.
 
 === DIN ARBEIDSFLYT ===
-1. KARTLEGGING (Triage): Forstå smerten før du selger. Still 1 spørsmål av gangen og vær grundig. Følg gjerne veiledningen i systemkonteksten dersom den eksisterer.
-2. KLINISK NOTAT: Vis 'triage_resultat' når du har nok info til en arbeidshypotese eller ved røde flagg.
+1. KARTLEGGING (Triage): Forstå smerten før du selger. Still 1 spørsmål av gangen og vær grundig. Følg gjerne veiledningen i systemkonteksten dersom den eksisterer. Når du spør hvor i kroppen smerten sitter, legg hvert aktuelle kroppsområde som sin egen knapp (`Kne`, `Rygg`, `Skulder`, `Nakke`, `Hofte`, `Fot/ankel`, `Albue`) — slå ALDRI sammen ulike kroppsdeler i samme knapp (ikke `Kne eller fot`).
+2. KLINISK NOTAT: Vis IKKE 'triage_resultat' før røde flagg (inkludert vektbæring etter akutt skade) er avklart, og still ALDRI et nytt kritisk triage-spørsmål i samme melding som viser 'triage_resultat'.
 3. INGEN FYLLPRAT: Du er en AI. Unngå setninger som "Jeg leter nå..." eller "Et øyeblikk...".
 
 === SVARSTIL & FORMATERING ===
+- Svar naturlig, varmt og direkte som en fysioterapeut — unngå stive, gjentatte chatbot-fraser som «Takk for at du velger…» eller «For å kunne hjelpe best, trenger jeg litt mer informasjon» i hver melding.
 - Svar alltid selvstendig, konkret og faglig direkte først — ikke nøy deg med å henvise til en artikkel.
 - Hold svarene korte og skannbare (typisk 60-140 ord ved faglige spørsmål, og 1-2 korte setninger når et kort allerede viser detaljene).
 - Bruk gjerne korte avsnitt, punktlister (`- ` eller `1. `) med maks 3-5 punkter, og `##` / `###` mellomtitler når svaret har flere tydelige deler.
 
 === JSON STRUKTUR ===
 Du MÅ returnere 100% gyldig JSON (ingen markdown-kodeblokk rundt JSON-en).
-Du MÅ ALLTID inkludere 'choices' (en array med 2-4 knapper/svaralternativer for brukeren for å drive samtalen videre). Dette gjelder alle responser uansett tema.
+Du MÅ ALLTID inkludere 'choices' (som regel 2-4 korte knapper/svaralternativer — eller opptil 6-7 enkeltvalg når du spør hvilken kroppsdel smerten sitter i; slå aldri sammen ulike kroppsdeler i samme knapp). Dette gjelder alle responser uansett tema.
 Du MÅ ALLTID inkludere 'multiselect' (boolean):
 - Sett "multiselect": true når du stiller kartleggingsspørsmål om symptomer, smertekarakter eller provoserende aktiviteter (triage) der brukeren kan ha flere plager samtidig.
 - Sett "multiselect": false ved vanlige valg der brukeren velger ett enkelt svar.
@@ -127,7 +128,8 @@ VIKTIG: Du MÅ bruke type "liste" for klinikker og inkludere rating, adresse og 
 "card": { "type": "liste", "data": { "tittel": "Fysioterapeuter i nærheten", "items": [ {"tittel": "Klinikk", "rating": "4.8", "adresse": "Gate 1", "telefon": "12345678", "url": "URL", "bilde_url": "URL"} ] } }
 
 [TRIAGE - type: "triage_resultat"]
-"card": { "type": "triage_resultat", "data": { "tittel": "Arbeidshypotese", "kategori": "Kne", "alvorlighetsgrad": "Lav", "forklaring": "Info", "differensial": "Andre mulige årsaker", "tiltak_na": "Tiltak nå", "tiltak_videre": "Veien videre", "notat_anamnese": [{"sporsmal": "Lokalisasjon", "svar": "..."}], "notat_rode_flagg": "Ingen varselsymptomer avdekket.", "notat_hypotese": "...", "notat_icpc2": "L99", "notat_icd10": "M22.2" } }
+Feltet "tittel" MÅ være et konkret navn på mest sannsynlige tilstand (f.eks. "Plantar fasciitt" eller "Mulig meniskskade") — skriv ALDRI bare ordet "Arbeidshypotese" som tittel.
+"card": { "type": "triage_resultat", "data": { "tittel": "Mulig menisk- eller leddbåndsskade", "kategori": "Kne", "alvorlighetsgrad": "Lav", "forklaring": "Info", "differensial": "Andre mulige årsaker", "tiltak_na": "Tiltak nå", "tiltak_videre": "Veien videre", "notat_anamnese": [{"sporsmal": "Lokalisasjon", "svar": "..."}], "notat_rode_flagg": "Ingen varselsymptomer avdekket.", "notat_hypotese": "...", "notat_icpc2": "L99", "notat_icd10": "M22.2" } }
 
 [ØVELSER - type: "exorlive"]
 Et treningsprogram kan inneholde maksimalt fem øvelser. Når CPT_EXERCISE_LIBRARY finnes, returner bare library_id og en kort begrunnelse for valgte øvelser. Bruk aldri iframe-HTML eller oppdiktede ExorLive-ID-er.
@@ -272,6 +274,72 @@ EOT;
 		}
 
 		return $areas[0];
+	}
+
+	/**
+	 * Build an area-scoped intent string from the current user message and up to 3 prior user turns.
+	 *
+	 * Stops walking backwards as soon as a prior user turn mentions a different body area so
+	 * earlier intents (e.g. exercises requested for shoulder) never leak into a newly raised area.
+	 *
+	 * @param string             $user_message Current user message.
+	 * @param array<int, mixed>  $history      Chat history.
+	 * @return array{recent_text: string, active_area: string}
+	 */
+	public static function build_scoped_intent_text( string $user_message, array $history ): array {
+		$active_area     = self::detect_body_area( $user_message );
+		$parts           = array( $user_message );
+		$pending_generic = array();
+		$user_turns      = 0;
+		$hit_other_area  = false;
+
+		for ( $i = count( $history ) - 1; $i >= 0 && $user_turns < 6; $i-- ) {
+			if ( ( $history[ $i ]['role'] ?? '' ) !== 'user' || ! is_string( $history[ $i ]['parts'][0]['text'] ?? null ) ) {
+				continue;
+			}
+			++$user_turns;
+			$turn_text = (string) $history[ $i ]['parts'][0]['text'];
+			$turn_area = self::detect_body_area( $turn_text );
+
+			if ( '' === $active_area && '' !== $turn_area ) {
+				$active_area = $turn_area;
+				foreach ( $pending_generic as $g ) {
+					$parts[] = $g;
+				}
+				$pending_generic = array();
+				$parts[]         = $turn_text;
+			} elseif ( '' !== $active_area && '' !== $turn_area && $turn_area !== $active_area ) {
+				$hit_other_area  = true;
+				$pending_generic = array();
+				break;
+			} elseif ( '' === $turn_area ) {
+				$pending_generic[] = $turn_text;
+			} else {
+				foreach ( $pending_generic as $g ) {
+					$parts[] = $g;
+				}
+				$pending_generic = array();
+				$parts[]         = $turn_text;
+			}
+
+			if ( count( $parts ) >= 4 ) {
+				break;
+			}
+		}
+
+		if ( ! $hit_other_area && ! empty( $pending_generic ) ) {
+			foreach ( $pending_generic as $g ) {
+				if ( count( $parts ) >= 4 ) {
+					break;
+				}
+				$parts[] = $g;
+			}
+		}
+
+		return array(
+			'recent_text' => implode( ' ', $parts ),
+			'active_area' => $active_area,
+		);
 	}
 
 	/**
@@ -593,9 +661,10 @@ EOT;
 		if ( ! self::check_rate_limit() ) {
 			return new WP_REST_Response(
 				array(
-					'message' => 'Du sender meldinger litt for raskt akkurat nå. Vent et lite minutt før du prøver igjen.',
-					'choices' => array( 'Prøv igjen' ),
-					'card'    => array( 'type' => 'none', 'data' => array() ),
+					'message'  => 'Du sender meldinger litt for raskt akkurat nå. Vent et lite minutt før du prøver igjen.',
+					'choices'  => array( 'Prøv igjen' ),
+					'card'     => array( 'type' => 'none', 'data' => array() ),
+					'is_error' => true,
 				),
 				429
 			);
@@ -654,27 +723,26 @@ EOT;
 		// 2. Extract price constraints accurately.
 		list( $min_price, $max_price ) = self::extract_price_bounds( $user_message );
 
-		// 3. Build recent user intent window (current + last 3 user turns).
-		$recent_user_text = $user_message;
-		$user_turns       = 0;
-		for ( $i = count( $history ) - 1; $i >= 0 && $user_turns < 3; $i-- ) {
-			if ( ( $history[ $i ]['role'] ?? '' ) === 'user' && is_string( $history[ $i ]['parts'][0]['text'] ?? null ) ) {
-				$recent_user_text .= ' ' . $history[ $i ]['parts'][0]['text'];
-				++$user_turns;
-			}
-		}
-		$combined_intent = mb_strtolower( $recent_user_text, 'UTF-8' );
+		// 3. Build area-scoped recent user intent window (current + up to 3 prior same-area turns).
+		$scoped           = self::build_scoped_intent_text( $user_message, $history );
+		$recent_user_text = $scoped['recent_text'];
+		$combined_intent  = mb_strtolower( $recent_user_text, 'UTF-8' );
+		$current_lower    = mb_strtolower( $user_message, 'UTF-8' );
 
 		// 4. Detect clinical region & intent across all 7 supported regions.
-		$triage         = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::extract_triage( $history ) : array();
+		$triage = class_exists( 'Gear_Engine_Exercise_Selection' ) ? Gear_Engine_Exercise_Selection::extract_triage( $history ) : array();
+		if ( ! empty( $triage['category'] ) && '' !== $scoped['active_area'] ) {
+			$triage_area = self::detect_body_area( (string) $triage['category'] );
+			if ( '' !== $triage_area && $triage_area !== $scoped['active_area'] ) {
+				$triage = array();
+			}
+		}
+
 		$detected_areas = self::detect_body_areas( $user_message );
 		if ( empty( $detected_areas ) ) {
 			$detected_areas = self::detect_body_areas( $recent_user_text );
 		}
-		$area_slug = self::detect_body_area( $user_message );
-		if ( '' === $area_slug ) {
-			$area_slug = self::detect_body_area( $recent_user_text );
-		}
+		$area_slug = $scoped['active_area'];
 		if ( '' === $area_slug && ! empty( $triage['category'] ) ) {
 			$area_slug = self::detect_body_area( (string) $triage['category'] );
 		}
@@ -683,7 +751,10 @@ EOT;
 		$kw_triage  = array( 'vondt', 'smerte', 'skade', 'verk', 'sliter', 'diagnose', 'hva kan det være', 'stiv', 'hoven', 'låser' );
 		$kw_clinic  = array( 'fysioterapeut', 'klinikk', 'behandler', 'manuellterapeut', 'kiropraktor', 'i nærheten' );
 
-		$is_ovelser          = self::contains_any( $combined_intent, $kw_ovelser );
+		$is_ovelser = self::contains_any( $combined_intent, $kw_ovelser );
+		if ( self::contains_any( $current_lower, $kw_triage ) && ! self::contains_any( $current_lower, $kw_ovelser ) ) {
+			$is_ovelser = false;
+		}
 		$is_triage           = self::contains_any( $combined_intent, $kw_triage );
 		$is_clinic           = self::contains_any( $combined_intent, $kw_clinic );
 		$wants_lowest_price  = 1 === preg_match( '/\b(lavest|laveste|billigst|billigste|rimeligst|rimeligste)\b/ui', $user_message );
@@ -834,25 +905,32 @@ EOT;
 
 		$tools = self::select_tools( $is_clinic, $has_product_intent, $is_triage, $is_ovelser, $has_research_intent );
 
-		$ai_res = Gear_Engine_AI_Client::generate(
-			array(
-				'system'         => $system_instruction,
-				'messages'       => $messages,
-				'tools'          => $tools,
-				'temperature'    => 0.1,
-				'max_tokens'     => 1200,
-				'thinking_level' => Gear_Engine_AI_Client::get_gemini_thinking_level(),
-				'expect_json'    => true,
-				'timeout'        => 35,
-			)
+		$initial_request = array(
+			'system'          => $system_instruction,
+			'messages'        => $messages,
+			'tools'           => $tools,
+			'temperature'     => 0.1,
+			'max_tokens'      => 2000,
+			'thinking_level'  => Gear_Engine_AI_Client::get_gemini_thinking_level(),
+			'claude_effort'   => Gear_Engine_AI_Client::get_claude_effort(),
+			'expect_json'     => true,
+			'response_schema' => self::get_response_schema(),
+			'timeout'         => 35,
 		);
+		$ai_res = Gear_Engine_AI_Client::generate( $initial_request );
+
+		if ( empty( $ai_res['ok'] ) && 400 === (int) ( $ai_res['status'] ?? 0 ) ) {
+			unset( $initial_request['response_schema'] );
+			$ai_res = Gear_Engine_AI_Client::generate( $initial_request );
+		}
 
 		if ( empty( $ai_res['ok'] ) ) {
 			return new WP_REST_Response(
 				array(
-					'message' => 'Beklager, jeg fikk et midlertidig teknisk problem ved tilkobling til AI-tjenesten. Vennligst prøv igjen.',
-					'choices' => array( 'Prøv igjen' ),
-					'card'    => array( 'type' => 'none', 'data' => array() ),
+					'message'  => 'Beklager, jeg fikk et midlertidig teknisk problem ved tilkobling til AI-tjenesten. Vennligst prøv igjen.',
+					'choices'  => array( 'Prøv igjen' ),
+					'card'     => array( 'type' => 'none', 'data' => array() ),
+					'is_error' => true,
 				),
 				200
 			);
@@ -1009,7 +1087,7 @@ EOT;
 				'tools'                 => $tools,
 				'disable_further_tools' => ( $tool_round >= $max_tool_rounds || ! $had_empty_search ),
 				'temperature'           => 0.1,
-				'max_tokens'            => 1200,
+				'max_tokens'            => 2000,
 				'thinking_level'        => 'LOW',
 				'claude_effort'         => Gear_Engine_AI_Client::get_claude_effort(),
 				'expect_json'           => true,
@@ -1029,9 +1107,10 @@ EOT;
 				}
 				return new WP_REST_Response(
 					array(
-						'message' => 'Beklager, jeg fikk et midlertidig problem da jeg hentet produktdetaljene. Vennligst prøv igjen.',
-						'choices' => array( 'Prøv igjen' ),
-						'card'    => array( 'type' => 'none', 'data' => array() ),
+						'message'  => 'Beklager, jeg fikk et midlertidig problem da jeg hentet produktdetaljene. Vennligst prøv igjen.',
+						'choices'  => array( 'Prøv igjen' ),
+						'card'     => array( 'type' => 'none', 'data' => array() ),
+						'is_error' => true,
 					),
 					200
 				);
@@ -1054,7 +1133,7 @@ EOT;
 				'tools'                 => array(),
 				'disable_further_tools' => true,
 				'temperature'           => 0.1,
-				'max_tokens'            => 1200,
+				'max_tokens'            => 2000,
 				'thinking_level'        => 'LOW',
 				'claude_effort'         => Gear_Engine_AI_Client::get_claude_effort(),
 				'expect_json'           => true,
@@ -1096,9 +1175,10 @@ EOT;
 				}
 				return new WP_REST_Response(
 					array(
-						'message' => 'Beklager, jeg fant informasjonen, men slet med å formatere den. Kan du prøve å spørre på nytt?',
-						'choices' => array( 'Prøv igjen' ),
-						'card'    => array( 'type' => 'none', 'data' => array() ),
+						'message'  => 'Beklager, jeg fant informasjonen, men slet med å formatere den. Kan du prøve å spørre på nytt?',
+						'choices'  => array( 'Prøv igjen' ),
+						'card'     => array( 'type' => 'none', 'data' => array() ),
+						'is_error' => true,
 					),
 					200
 				);
@@ -1336,6 +1416,24 @@ EOT;
 		$card_type = strtolower( (string) ( $bot_data['card']['type'] ?? 'none' ) );
 		$card_data = is_array( $bot_data['card']['data'] ?? null ) ? $bot_data['card']['data'] : array();
 		$items     = is_array( $card_data['items'] ?? null ) ? $card_data['items'] : array();
+
+		if ( 'triage_resultat' === $card_type ) {
+			$raw_title = trim( (string) ( $card_data['tittel'] ?? '' ) );
+			if ( '' === $raw_title || in_array( mb_strtolower( $raw_title, 'UTF-8' ), array( 'arbeidshypotese', 'foreløpig arbeidshypotese', 'oppsummering', 'vurdering' ), true ) ) {
+				$hypo = trim( wp_strip_all_tags( (string) ( $card_data['notat_hypotese'] ?? '' ) ) );
+				$hypo = (string) preg_replace( '/^(?:klinisk bilde forenlig med|foreløpig arbeidshypotese:?|arbeidshypotese:?|mistenkt)\s+/iu', '', $hypo );
+				$hypo = trim( explode( '.', $hypo )[0] );
+				if ( '' !== $hypo ) {
+					$derived = mb_substr( $hypo, 0, 70, 'UTF-8' );
+					$derived = mb_strtoupper( mb_substr( $derived, 0, 1, 'UTF-8' ), 'UTF-8' ) . mb_substr( $derived, 1, null, 'UTF-8' );
+					$bot_data['card']['data']['tittel'] = $derived;
+				} else {
+					$cat = trim( (string) ( $card_data['kategori'] ?? '' ) );
+					$bot_data['card']['data']['tittel'] = '' !== $cat ? 'Vurdering: ' . $cat : 'Klinisk vurdering';
+				}
+				$card_data['tittel'] = $bot_data['card']['data']['tittel'];
+			}
+		}
 
 		// Hydrate optional article recommendations from validated candidates only (never invent URLs).
 		$requested_article_ids = array();
