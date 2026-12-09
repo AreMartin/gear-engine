@@ -65,6 +65,13 @@ class Gear_Engine_Gear_Picker {
 	private static $enriched_cache = array();
 
 	/**
+	 * Per-request combined lookup map across all *_enriched.json files, keyed by group_id.
+	 *
+	 * @var array<string, array<string, mixed>>|null
+	 */
+	private static $enriched_all_cache = null;
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -115,6 +122,7 @@ class Gear_Engine_Gear_Picker {
 		}
 		self::$product_counts_cache = null;
 		self::$enriched_cache       = array();
+		self::$enriched_all_cache   = null;
 		if ( function_exists( 'update_option' ) ) {
 			update_option( self::OPTION_CACHE_VERSION, time(), false );
 		}
@@ -752,6 +760,93 @@ class Gear_Engine_Gear_Picker {
 	public static function compute_group_id( string $title ): string {
 		$parsed = self::strip_size_variant( $title );
 		return self::slugify_group_id( $parsed['base'] );
+	}
+
+	/**
+	 * Look up curated Norwegian spec highlights for a product title across all *_enriched.json files.
+	 *
+	 * @param string $title Product title.
+	 * @return array<string, string|bool|int|float>
+	 */
+	public static function get_enriched_specs_for_title( string $title ): array {
+		$group_id = self::compute_group_id( $title );
+		if ( '' === $group_id ) {
+			return array();
+		}
+
+		if ( null === self::$enriched_all_cache ) {
+			self::$enriched_all_cache = array();
+			$files                    = glob( GEAR_ENGINE_PATH . 'modules/gear-picker/configs/*_enriched.json' );
+			if ( is_array( $files ) ) {
+				foreach ( $files as $file ) {
+					if ( ! is_readable( $file ) ) {
+						continue;
+					}
+					$decoded = json_decode( (string) file_get_contents( $file ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local bundled file.
+					if ( ! is_array( $decoded ) ) {
+						continue;
+					}
+					foreach ( $decoded as $slug => $specs ) {
+						if ( is_string( $slug ) && is_array( $specs ) && ! isset( self::$enriched_all_cache[ $slug ] ) ) {
+							self::$enriched_all_cache[ $slug ] = $specs;
+						}
+					}
+				}
+			}
+		}
+
+		if ( ! isset( self::$enriched_all_cache[ $group_id ] ) ) {
+			return array();
+		}
+
+		$raw              = self::$enriched_all_cache[ $group_id ];
+		$formatted        = array();
+		$numeric_units    = array(
+			'speed'    => array( 'key' => 'toppfart', 'unit' => ' km/t' ),
+			'weight'   => array( 'key' => 'maks_vekt', 'unit' => ' kg' ),
+			'incline'  => array( 'key' => 'stigning', 'unit' => '%' ),
+			'flywheel' => array( 'key' => 'svinghjul', 'unit' => ' kg' ),
+		);
+		$true_flag_labels = array(
+			'motor_incline' => 'motorisert_stigning',
+			'cushion'       => 'god_demping',
+			'rehab'         => 'egnet_for_rehab',
+			'app'           => 'app_stotte',
+			'screen'        => 'innebygd_skjerm',
+			'low_step'      => 'lavt_innsteg',
+			'spinning'      => 'spinningsykkel',
+			'recumbent'     => 'sittesykkel',
+			'magnetic'      => 'magnetmotstand',
+			'quiet'         => 'stillegaende',
+			'hinged'        => 'hengslet_skinne',
+			'side_support'  => 'sidestotte',
+			'sleeve'        => 'kompresjonsstrompe',
+			'patella'       => 'patellastotte',
+			'wrap'          => 'justerbar_borrelas',
+			'shell'         => 'fast_skall',
+			'straps'        => 'stabiliserende_stropper',
+			'inversion'     => 'overtrakksbeskyttelse',
+		);
+
+		foreach ( $raw as $key => $val ) {
+			if ( 'needs_review' === $key || null === $val ) {
+				continue;
+			}
+			if ( isset( $numeric_units[ $key ] ) && is_numeric( $val ) ) {
+				$num_str                                       = ( is_int( $val ) || floor( (float) $val ) === (float) $val ) ? (string) (int) $val : (string) $val;
+				$formatted[ $numeric_units[ $key ]['key'] ] = $num_str . $numeric_units[ $key ]['unit'];
+			} elseif ( 'foldable' === $key ) {
+				$formatted['sammenleggbar'] = (bool) $val;
+			} elseif ( isset( $true_flag_labels[ $key ] ) ) {
+				if ( true === $val ) {
+					$formatted[ $true_flag_labels[ $key ] ] = true;
+				}
+			} elseif ( is_numeric( $val ) || true === $val ) {
+				$formatted[ sanitize_key( (string) $key ) ] = $val;
+			}
+		}
+
+		return $formatted;
 	}
 
 	/**

@@ -1956,6 +1956,12 @@ EOT;
 				if ( ! empty( $p['forpris'] ) ) {
 					$entry['forpris'] = $p['forpris'];
 				}
+				if ( class_exists( 'Gear_Engine_Gear_Picker' ) && method_exists( 'Gear_Engine_Gear_Picker', 'get_enriched_specs_for_title' ) ) {
+					$specs = Gear_Engine_Gear_Picker::get_enriched_specs_for_title( (string) ( $p['tittel'] ?? '' ) );
+					if ( ! empty( $specs ) ) {
+						$entry['specs'] = $specs;
+					}
+				}
 				if ( ! empty( $p['beskrivelse'] ) ) {
 					$entry['info'] = wp_trim_words( (string) $p['beskrivelse'], 18 );
 				}

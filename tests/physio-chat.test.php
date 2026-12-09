@@ -122,6 +122,7 @@ require_once ABSPATH . 'modules/exercises/class-gear-engine-exercise-service.php
 require_once ABSPATH . 'modules/exercises/class-gear-engine-equipment-registry.php';
 require_once ABSPATH . 'modules/physio-chat/class-gear-engine-exercise-selection.php';
 require_once ABSPATH . 'modules/physio-chat/class-gear-engine-chat-agent.php';
+require_once ABSPATH . 'modules/gear-picker/class-gear-engine-gear-picker.php';
 
 $failures = 0;
 function assert_pc( $cond, string $name ): void {
@@ -636,6 +637,32 @@ assert_pc(
 	'lite_kort' === ( $flat_lite['card']['type'] ?? '' )
 	&& 'Masterfit TP150 Tredemølle' === ( $flat_lite['card']['data']['tittel'] ?? '' ),
 	'chat_agent: Preserves flat lite_kort and hydrates via product_id'
+);
+
+$compact_method   = new ReflectionMethod( Gear_Engine_Chat_Agent::class, 'compact_products_for_llm' );
+$compact_enriched = $compact_method->invoke(
+	null,
+	array(
+		array(
+			'id'     => 801,
+			'tittel' => 'Abilica Mill 30 Tredemølle',
+			'butikk' => 'Treningspartner',
+			'pris'   => '14 990 kr',
+		),
+		array(
+			'id'     => 802,
+			'tittel' => 'Ukjent Treningsstrikk Sett',
+			'butikk' => 'Butikk',
+			'pris'   => '299 kr',
+		),
+	)
+);
+assert_pc(
+	'19 km/t' === ( $compact_enriched[0]['specs']['toppfart'] ?? '' )
+	&& '125 kg' === ( $compact_enriched[0]['specs']['maks_vekt'] ?? '' )
+	&& true === ( $compact_enriched[0]['specs']['sammenleggbar'] ?? null )
+	&& ! isset( $compact_enriched[1]['specs'] ),
+	'chat_agent: compact_products_for_llm attaches curated enriched JSON specs when matched'
 );
 
 $inline_links = $norm->invoke(
