@@ -837,5 +837,68 @@ assert_pc(
 	'selection: finalize_response sets compact general exercise eyebrow label'
 );
 
+// Topic reset and compact_clinics boundary in build_scoped_intent_text().
+$clinic_reset_history = array(
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'Finn en fysioterapeut' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{"message":"Hvilken by bor du i?"}' ) ) ),
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'Trondheim' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{"card":{"type":"liste","data":{"status":"compact_clinics","items":["Ladeklinikken"]}}}' ) ) ),
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'Start ny vurdering' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{"message":"Hvor i kroppen sitter plagene dine?"}' ) ) ),
+);
+$scoped_after_reset = Gear_Engine_Chat_Agent::build_scoped_intent_text( 'Skulder', $clinic_reset_history );
+assert_pc(
+	'skulder' === $scoped_after_reset['active_area']
+	&& false === strpos( $scoped_after_reset['recent_text'], 'fysioterapeut' )
+	&& false === strpos( $scoped_after_reset['recent_text'], 'Trondheim' ),
+	'chat_agent: build_scoped_intent_text stops at topic reset so prior clinic intent does not leak'
+);
+
+$scoped_on_reset_msg = Gear_Engine_Chat_Agent::build_scoped_intent_text( 'Start ny vurdering', $clinic_reset_history );
+assert_pc(
+	'Start ny vurdering' === $scoped_on_reset_msg['recent_text']
+	&& '' === $scoped_on_reset_msg['active_area'],
+	'chat_agent: build_scoped_intent_text clears prior context immediately on Start ny vurdering'
+);
+
+$clinic_card_only_history = array(
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'Finn en fysioterapeut i Oslo' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{"card":{"type":"liste","data":{"status":"compact_clinics","items":["Klinikk"]}}}' ) ) ),
+);
+$scoped_after_clinics = Gear_Engine_Chat_Agent::build_scoped_intent_text( 'Hvorfor får jeg vondt i albuen?', $clinic_card_only_history );
+assert_pc(
+	'albue' === $scoped_after_clinics['active_area']
+	&& false === strpos( $scoped_after_clinics['recent_text'], 'fysioterapeut' ),
+	'chat_agent: build_scoped_intent_text stops at compact_clinics model turn'
+);
+
+// Clinic city-question detection for bare city follow-ups.
+assert_pc(
+	Gear_Engine_Chat_Agent::bot_asked_for_clinic_location(
+		array(
+			array( 'role' => 'user', 'parts' => array( array( 'text' => 'fysio' ) ) ),
+			array( 'role' => 'model', 'parts' => array( array( 'text' => '{"message":"Gjerne! Hvilken by bor du i, eller hvor ønsker du behandleren?"}' ) ) ),
+		)
+	),
+	'chat_agent: bot_asked_for_clinic_location returns true when model asked for city'
+);
+assert_pc(
+	! Gear_Engine_Chat_Agent::bot_asked_for_clinic_location(
+		array(
+			array( 'role' => 'model', 'parts' => array( array( 'text' => '{"message":"Hvor i kroppen kjenner du smerten?"}' ) ) ),
+		)
+	)
+	&& ! Gear_Engine_Chat_Agent::bot_asked_for_clinic_location( $clinic_card_only_history ),
+	'chat_agent: bot_asked_for_clinic_location returns false on normal triage or completed compact_clinics'
+);
+
+// Product intent keyword precision.
+assert_pc(
+	! Gear_Engine_Chat_Agent::has_product_intent( 'Hva er de beste øvelsene for kne?' )
+	&& ! Gear_Engine_Chat_Agent::has_product_intent( 'Kan du anbefale noe for skulderen?' )
+	&& Gear_Engine_Chat_Agent::has_product_intent( 'beste styrkepakke akkurat nå' ),
+	'chat_agent: has_product_intent avoids false positives on beste/anbefal and matches styrkepakke'
+);
+
 echo "\n" . ( 0 === $failures ? 'PHYSIO CHAT TESTS OK' : 'PHYSIO CHAT TEST FAILURES: ' . $failures ) . "\n";
 exit( 0 === $failures ? 0 : 1 );
