@@ -388,16 +388,23 @@ class Gear_Engine_Product_Service {
 
 		$formatted_price = ! empty( $item['formatted_price'] ) ? $item['formatted_price'] : ( $raw_price > 0 ? number_format( $raw_price, 0, ',', ' ' ) . ' kr' : 'Sjekk pris' );
 		$formatted_reg   = ! empty( $item['formatted_regular'] ) ? $item['formatted_regular'] : ( $raw_regular > $raw_price ? number_format( $raw_regular, 0, ',', ' ' ) . ' kr' : '' );
+		$clean_title     = html_entity_decode( wp_strip_all_tags( (string) ( $item['title'] ?? 'Treningsutstyr' ) ), ENT_QUOTES, 'UTF-8' );
+		$clean_merchant  = ! empty( $item['merchant'] )
+			? html_entity_decode( wp_strip_all_tags( (string) $item['merchant'] ), ENT_QUOTES, 'UTF-8' )
+			: 'Nettbutikk';
+		$clean_desc      = ! empty( $item['excerpt'] )
+			? html_entity_decode( wp_strip_all_tags( (string) $item['excerpt'] ), ENT_QUOTES, 'UTF-8' )
+			: '';
 
 		return array(
 			'id'                => $item['id'] ?? 0,
-			'tittel'            => $item['title'] ?? 'Treningsutstyr',
-			'butikk'            => ! empty( $item['merchant'] ) ? $item['merchant'] : 'Nettbutikk',
+			'tittel'            => '' !== $clean_title ? $clean_title : 'Treningsutstyr',
+			'butikk'            => '' !== $clean_merchant ? $clean_merchant : 'Nettbutikk',
 			'pris'              => $formatted_price,
 			'forpris'           => $formatted_reg,
 			'url'               => $url,
 			'bilde_url'         => ! empty( $item['image_url'] ) ? $item['image_url'] : 'https://placehold.co/600x450/1e293b/ffffff?text=Bilde+mangler',
-			'beskrivelse'       => ! empty( $item['excerpt'] ) ? wp_strip_all_tags( (string) $item['excerpt'] ) : '',
+			'beskrivelse'       => $clean_desc,
 			'raw_price'         => $raw_price,
 			'raw_regular_price' => $raw_regular,
 			'score'             => $score,

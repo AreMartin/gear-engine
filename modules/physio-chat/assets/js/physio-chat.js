@@ -1071,16 +1071,31 @@
 
         chatHistory.push({ role: 'user', parts: [{ text: text }] });
 
-        const controller = new AbortController();
-        const timeoutId = setTimeout(function() { controller.abort(); }, 35000);
-
         try {
-            const response = await fetch(restUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-                signal: controller.signal
-            });
+            let response;
+            const maxAttempts = 2;
+            for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(function() { controller.abort(); }, 35000);
+                try {
+                    response = await fetch(restUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+                    break;
+                } catch (fetchErr) {
+                    clearTimeout(timeoutId);
+                    const isNetworkDrop = fetchErr && fetchErr.name === 'TypeError';
+                    if (isNetworkDrop && attempt < maxAttempts) {
+                        await new Promise(function(resolve) { setTimeout(resolve, 450); });
+                        continue;
+                    }
+                    throw fetchErr;
+                }
+            }
 
             let botData = {};
             const rawText = await response.text();
@@ -1106,12 +1121,17 @@
             chatHistory.pop();
             clearTypingStatus();
             console.error("Fysio Chat Error:", error);
-            const msg = error.name === 'AbortError'
-                ? 'Tilkoblingen tok for lang tid. Vennligst prøv igjen.'
-                : (error.message || 'Noe gikk galt. Vennligst prøv igjen.');
+            const rawMsg = error && error.message ? String(error.message) : '';
+            let msg;
+            if (error && error.name === 'AbortError') {
+                msg = 'Tilkoblingen tok for lang tid. Vennligst prøv igjen.';
+            } else if ((error && error.name === 'TypeError') || /failed to fetch|load failed|networkerror/i.test(rawMsg)) {
+                msg = 'Kunne ikke koble til serveren akkurat nå. Vennligst prøv igjen.';
+            } else {
+                msg = rawMsg || 'Noe gikk galt. Vennligst prøv igjen.';
+            }
             addUserMessage("⚠️ " + msg, false);
         } finally {
-            clearTimeout(timeoutId);
             setInputLocked(false);
         }
     }

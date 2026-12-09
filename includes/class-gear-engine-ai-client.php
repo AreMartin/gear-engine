@@ -542,7 +542,8 @@ class Gear_Engine_AI_Client {
 				$last_idx                                  = count( $claude_tools ) - 1;
 				$claude_tools[ $last_idx ]['cache_control'] = array( 'type' => 'ephemeral' );
 				$payload['tools']                          = $claude_tools;
-				if ( $disable_tools ) {
+				// Anthropic rejects tool_choice=none alongside tool_result / adaptive thinking blocks.
+				if ( $disable_tools && empty( $request['tool_exchange'] ) ) {
 					$payload['tool_choice'] = array( 'type' => 'none' );
 				}
 			}

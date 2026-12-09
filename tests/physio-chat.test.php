@@ -108,6 +108,9 @@ function _x( $t, $c, $d = 'default' ) { return $t; }
 function home_url( $p = '' ) { return 'http://example.com/' . ltrim( (string) $p, '/' ); }
 function add_query_arg( $args, $url ) { return $url . '?' . http_build_query( $args ); }
 function absint( $v ) { return abs( (int) $v ); }
+if ( ! function_exists( 'is_wp_error' ) ) { function is_wp_error( $thing ) { return false; } }
+if ( ! function_exists( 'current_time' ) ) { function current_time( $type ) { return '2026-12-09 12:00:00'; } }
+if ( ! function_exists( 'wp_insert_post' ) ) { function wp_insert_post( $postarr, $wp_error = false ) { return 9001; } }
 
 require_once ABSPATH . 'includes/class-gear-engine-cpt.php';
 require_once ABSPATH . 'includes/class-gear-engine-ai-api.php';
@@ -281,9 +284,9 @@ $claude_followup = Gear_Engine_AI_Client::build_claude_payload(
 );
 assert_pc(
 	! empty( $claude_followup['tools'] )
-	&& 'none' === ( $claude_followup['tool_choice']['type'] ?? '' )
+	&& ! isset( $claude_followup['tool_choice'] )
 	&& 'json_schema' === ( $claude_followup['output_config']['format']['type'] ?? '' ),
-	'ai_client: Claude tool_exchange continuation keeps tools with tool_choice=none and output_config'
+	'ai_client: Claude tool_exchange continuation keeps tools without tool_choice=none and includes output_config.format'
 );
 
 $claude_array_schema = Gear_Engine_AI_Client::build_claude_payload(
@@ -489,6 +492,29 @@ assert_pc(
 	'product_service: Matches CPT product and includes numeric raw_price'
 );
 
+$p_ent               = new WP_Post();
+$p_ent->ID           = 502;
+$p_ent->post_type    = Gear_Engine_CPT::POST_TYPE;
+$p_ent->post_status  = 'publish';
+$p_ent->post_title   = 'Masterfit &#8211; 200 Squat Rack &amp; Benk';
+$p_ent->post_excerpt = 'Solid stativ &amp; benk.';
+$GLOBALS['wp_posts'][502] = $p_ent;
+$GLOBALS['wp_postmeta'][502] = array(
+	Gear_Engine_CPT::META_PRICE         => 9990,
+	Gear_Engine_CPT::META_REGULAR_PRICE => 12990,
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/rack200',
+	Gear_Engine_CPT::META_MERCHANT      => 'Masterfit &amp; Partner',
+	Gear_Engine_CPT::META_IMAGE_URL     => 'https://example.com/rack200.jpg',
+);
+$ent_match = Gear_Engine_Product_Service::search_products( array( 'keywords' => array( 'squat', 'rack' ) ) );
+assert_pc(
+	1 === count( $ent_match )
+	&& 'Masterfit – 200 Squat Rack & Benk' === ( $ent_match[0]['tittel'] ?? '' )
+	&& 'Masterfit & Partner' === ( $ent_match[0]['butikk'] ?? '' ),
+	'product_service: Decodes HTML entities in product title and merchant'
+);
+
 $norm = new ReflectionMethod( Gear_Engine_Chat_Agent::class, 'normalize_bot_response' );
 $hydrated_grid = $norm->invoke(
 	null,
@@ -643,6 +669,31 @@ assert_pc(
 	'none' === ( $card_artikler['card']['type'] ?? '' )
 	&& 702 === ( $card_artikler['articles'][0]['id'] ?? 0 ),
 	'chat_agent: normalize_bot_response converts artikler card into top-level articles list'
+);
+
+$final_general_label = Gear_Engine_Exercise_Selection::finalize_response(
+	array(
+		'message' => 'Forslag',
+		'card'    => array(
+			'type' => 'exorlive',
+			'data' => array(
+				'ovelser' => array(
+					array( 'library_id' => 11, 'begrunnelse' => 'Skånsom start' ),
+				),
+			),
+		),
+	),
+	array(
+		'mode'       => 'general',
+		'area'       => 'kne',
+		'triage'     => array(),
+		'candidates' => array( array( 'id' => 11 ) ),
+	),
+	array( '11' => 'Skånsom start' )
+);
+assert_pc(
+	'Generelle øvelsesforslag · Ikke klinisk' === ( $final_general_label['card']['data']['hovedtittel'] ?? '' ),
+	'selection: finalize_response sets compact general exercise eyebrow label'
 );
 
 echo "\n" . ( 0 === $failures ? 'PHYSIO CHAT TESTS OK' : 'PHYSIO CHAT TEST FAILURES: ' . $failures ) . "\n";

@@ -1180,8 +1180,9 @@ a.fysio-fp-deal-card {
 .fysio-fp-deal-card__media {
 	position: relative !important;
 	width: 100% !important;
-	height: 175px !important;
+	height: 185px !important;
 	background: #FFFFFF !important;
+	border: 1px solid rgba(12, 35, 64, 0.05) !important;
 	border-radius: 18px !important;
 	padding: 18px !important;
 	display: flex !important;
@@ -1226,6 +1227,7 @@ a.fysio-fp-deal-card:hover .fysio-fp-deal-card__media {
 	font-weight: 700 !important;
 	color: #0C2340 !important;
 	line-height: 1.35 !important;
+	min-height: 2.7em !important;
 	display: -webkit-box !important;
 	-webkit-line-clamp: 2 !important;
 	-webkit-box-orient: vertical !important;
@@ -1278,13 +1280,15 @@ a.fysio-fp-deal-card:hover .fysio-fp-deal-card__title {
 	display: flex !important;
 	align-items: center !important;
 	justify-content: space-between !important;
-	gap: 8px !important;
+	flex-wrap: nowrap !important;
+	gap: 10px !important;
 	margin-top: 8px !important;
 }
 
 .fysio-fp-deal-card__save {
 	display: inline-flex !important;
 	align-items: center !important;
+	flex-shrink: 0 !important;
 	padding: 3px 10px !important;
 	border-radius: 999px !important;
 	background: #DCF5E8 !important;
@@ -1303,6 +1307,19 @@ a.fysio-fp-deal-card:hover .fysio-fp-deal-card__title {
 	align-items: center !important;
 	gap: 4px !important;
 	margin-left: auto !important;
+	min-width: 0 !important;
+	max-width: 100% !important;
+}
+
+.fysio-fp-deal-card__merchant-name {
+	min-width: 0 !important;
+	overflow: hidden !important;
+	text-overflow: ellipsis !important;
+	white-space: nowrap !important;
+}
+
+.fysio-fp-deal-card__merchant svg {
+	flex-shrink: 0 !important;
 }
 
 .fysio-clinic-card {
@@ -1582,13 +1599,6 @@ a.fysio-article-card:hover {
 @media (min-width: 540px) {
 	.fysio-grid-container {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1.15rem;
-	}
-}
-
-@media (min-width: 820px) {
-	.fysio-grid-container {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 1.25rem;
 	}
 }

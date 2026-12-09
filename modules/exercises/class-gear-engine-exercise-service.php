@@ -229,6 +229,41 @@ class Gear_Engine_Exercise_Service {
 	}
 
 	/**
+	 * Return published exercise body areas that currently have at least one exercise.
+	 *
+	 * @return array<int, array{slug: string, name: string, count: int}>
+	 */
+	public static function get_available_areas(): array {
+		if ( ! function_exists( 'get_terms' ) ) {
+			return array();
+		}
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => Gear_Engine_Exercises_CPT::GEAR_ENGINE_AREA_TAXONOMY,
+				'hide_empty' => true,
+			)
+		);
+
+		if ( is_wp_error( $terms ) || ! is_array( $terms ) ) {
+			return array();
+		}
+
+		$areas = array();
+		foreach ( $terms as $term ) {
+			if ( is_object( $term ) && isset( $term->slug, $term->name ) ) {
+				$areas[] = array(
+					'slug'  => sanitize_title( (string) $term->slug ),
+					'name'  => sanitize_text_field( (string) $term->name ),
+					'count' => isset( $term->count ) ? absint( $term->count ) : 0,
+				);
+			}
+		}
+
+		return $areas;
+	}
+
+	/**
 	 * Retrieve assigned taxonomy labels without requiring them in test doubles.
 	 *
 	 * @param int    $post_id  Post ID.

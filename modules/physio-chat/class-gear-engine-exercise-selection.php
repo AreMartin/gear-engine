@@ -403,7 +403,7 @@ class Gear_Engine_Exercise_Selection {
 
 		$bot_data['card']['data']['hovedtittel'] = 'protocol' === $mode
 			? 'Klinisk gjennomgått program: ' . (string) $selection['protocol']['name']
-			: 'Generelle øvelsesforslag – ikke et klinisk program for denne tilstanden';
+			: 'Generelle øvelsesforslag · Ikke klinisk';
 
 		$selected = array();
 		foreach ( (array) ( $bot_data['card']['data']['ovelser'] ?? array() ) as $exercise ) {

@@ -88,8 +88,10 @@ VIKTIG SIKKERHETSREGEL: DU ER DIREKTE KOBLET TIL GOOGLE PLACES OG KAN SØKE LOKA
 Når kunden ber om å finne en fysioterapeut, behandler eller klinikk, er det STRENGT FORBUDT å si at du er en virtuell assistent som ikke kan søke. DU SKAL UMIDDELBART bruke verktøyet 'find_physiotherapist'. Ikke kom med unnskyldninger. Bare bruk verktøyet! (Hvis kunden ikke har oppgitt hvilken by de bor i, må du spørre om dette først og gi svaralternativer med store byer i Norge).
 
 === PRODUKTANBEFALINGER (MODUS A & B) ===
-MODUS A: HOVEDUTSTYR (Bredt vs Spesifikt ønske)
-Hvis kunden snakker BREDT om trening, still ett presist oppfølgingsspørsmål for å snevre det inn. Når kunden har spesifisert hva de ønsker og relevante produkter finnes i konteksten/verktøysvaret, vis produktkortet UMIDDELBART og forklar kort hvorfor du valgte dem.
+MODUS A: HOVEDUTSTYR (Rådgiver først, ikke masete selger)
+- Ved BREDE forespørsler (f.eks. «Styrketrening hjemme», «Kondisjon hjemme»): bruk "card": {"type": "none", "data": {}} og still først ÉTT kort, målrettet oppfølgingsspørsmål for å avklare behov, plass eller budsjett (f.eks. manualer/strikk vs. apparat, tilgjengelig plass eller prisklasse). Ikke dump ut produktkort uoppfordret før behovet er avklart.
+- Når behovet er tydelig, eller kunden allerede spør om et konkret produkt: vis kun 1–2 svært treffende produkter (bruk "lite_kort" for 1 tydelig vinner, f.eks. ved «billigste» eller «beste valg», eller "grid" med 2 alternativer) og forklar kort hvorfor de passer.
+- Vis 3–4 produkter kun hvis kunden eksplisitt ber om flere alternativer eller sammenligning. Gjenta aldri produktkort på nytt i rene oppfølgingsspørsmål med mindre kunden ber om nye eller billigere alternativer.
 
 MODUS B: SNIK-ANBEFALING / KONTEKSTUELT (Under triage/øvelser)
 Når kunden forteller om en skade/smerte og du finner relevante hjelpemidler under "PSSST!" i konteksten, kan du når det passer gi et lite, diskret tips nederst i meldingen. Maks ÉN gang per tema.
@@ -114,7 +116,7 @@ Du MÅ ALLTID inkludere 'multiselect' (boolean):
 For øvelser bruker du systemkontekst hvis det finnes relevante øvelser der. Dersom CPT-biblioteket er oppgitt, bruk bare øvelsene derfra og returner CPT-ID-en i feltet "library_id" for hver valgt øvelse. Ikke finn på navn, instruksjoner eller ExorLive-ID-er. Dersom systemkonteksten sier at generelle øvelser er deaktivert (ØVELSER_SPERRET eller kun godkjente protokoller), skal du IKKE returnere et 'exorlive'-kort. Dersom det ikke finnes relevante øvelser i systemkonteksten og øvelser ikke er sperret, kan du foreslå enkle, trygge øvelser basert på fysioterapifaglig kunnskap uten å dikte opp ExorLive-ID-er.
 
 [PRODUKTER FLERE - type: "grid"]
-FORETRUKKET (raskest og 100% presist): Returner kun produkt-ID-ene fra konteksten/verktøysvaret i "product_ids" — backend fyller ut navn, pris, rabatt, butikk, lenke og bilde automatisk:
+FORETRUKKET (raskest og 100% presist): Returner kun produkt-ID-ene fra konteksten/verktøysvaret i "product_ids" (som regel 2 målrettede produkter — maks 4 kun hvis brukeren ber om flere alternativer; bruk "lite_kort" når 1 enkelt produkt er mest treffende) — backend fyller ut navn, pris, rabatt, butikk, lenke og bilde automatisk:
 "card": { "type": "grid", "data": { "tittel": "Anbefalt utstyr", "product_ids": [101, 202] } }
 
 [KLINIKKER / LISTE - type: "liste"]
@@ -296,6 +298,7 @@ EOT;
 						'query'     => array( 'type' => 'string', 'description' => 'Søkeord, f.eks "sammenleggbar tredemølle"' ),
 						'max_price' => array( 'type' => 'number', 'description' => 'Makspris kunden har nevnt i NOK' ),
 						'min_price' => array( 'type' => 'number', 'description' => 'Minstepris kunden har nevnt i NOK' ),
+						'sort'      => array( 'type' => 'string', 'description' => 'Sortering: "score" (standard), "price_asc" (lavest pris først), eller "price_desc" (høyest pris først)' ),
 					),
 					'required'   => array( 'query' ),
 				),
@@ -680,7 +683,8 @@ EOT;
 		$is_ovelser          = self::contains_any( $combined_intent, $kw_ovelser );
 		$is_triage           = self::contains_any( $combined_intent, $kw_triage );
 		$is_clinic           = self::contains_any( $combined_intent, $kw_clinic );
-		$has_product_intent  = self::has_product_intent( $combined_intent, $min_price, $max_price );
+		$wants_lowest_price  = 1 === preg_match( '/\b(lavest|laveste|billigst|billigste|rimeligst|rimeligste)\b/ui', $user_message );
+		$has_product_intent  = self::has_product_intent( $combined_intent, $min_price, $max_price ) || $wants_lowest_price;
 		$has_research_intent = self::has_research_intent( $combined_intent );
 
 		$injected_sections   = array();
@@ -696,6 +700,20 @@ EOT;
 			$ex_context          = Gear_Engine_Exercise_Selection::build_context( $selection );
 			if ( '' !== $ex_context ) {
 				$injected_sections[] = $ex_context;
+			}
+		}
+
+		if ( $is_ovelser && 'none' === $selection['mode'] && '' === $area_slug && $general_enabled && class_exists( 'Gear_Engine_Exercise_Service' ) ) {
+			$available_areas = Gear_Engine_Exercise_Service::get_available_areas();
+			if ( ! empty( $available_areas ) ) {
+				$area_labels = array_map(
+					static function ( array $area ): string {
+						$count = (int) ( $area['count'] ?? 0 );
+						return (string) $area['name'] . ( $count > 0 ? ' (' . $count . ')' : '' );
+					},
+					$available_areas
+				);
+				$injected_sections[] = "\nØVELSESBIBLIOTEK TILGJENGELIG (CPT): Systemet har øvelser klare for disse kroppsområdene: " . implode( ', ', $area_labels ) . '. Spør brukeren hvilket område de ønsker øvelser for og legg de tilgjengelige områdene som hurtigsvar i "choices" — så lastes øvelsene automatisk i neste svar. Si aldri at du mangler tilgang til øvelsesbiblioteket.';
 			}
 		}
 
@@ -770,11 +788,14 @@ EOT;
 						'keywords'     => array_slice( $clean_sokeord, 0, 6 ),
 						'min_price'    => $min_price,
 						'max_price'    => $max_price,
+						'sort'         => $wants_lowest_price ? 'price_asc' : 'score',
 						'limit'        => 6,
-						'exclude_urls' => $shown_urls,
+						'exclude_urls' => $wants_lowest_price ? array() : $shown_urls,
 					)
 				);
-				$broad_products = self::filter_out_shown_ids( $broad_products, $shown_ids );
+				if ( ! $wants_lowest_price ) {
+					$broad_products = self::filter_out_shown_ids( $broad_products, $shown_ids );
+				}
 				if ( ! empty( $broad_products ) ) {
 					$product_candidates  = self::index_product_candidates( $product_candidates, $broad_products );
 					$injected_sections[] = "\nTILGJENGELIG I VÅRT PRODUKTSORTIMENT (returner product_ids i grid-kort):\n" . wp_json_encode( self::compact_products_for_llm( $broad_products ) );
@@ -898,20 +919,26 @@ EOT;
 				$call_id = (string) ( $call['id'] ?? '' );
 
 				if ( 'search_products' === $fn_name ) {
-					$q     = ! empty( $fn_args['query'] ) ? (string) $fn_args['query'] : implode( ' ', $clean_sokeord );
-					$s_max = ! empty( $fn_args['max_price'] ) ? (float) $fn_args['max_price'] : $max_price;
-					$s_min = ! empty( $fn_args['min_price'] ) ? (float) $fn_args['min_price'] : $min_price;
+					$q      = ! empty( $fn_args['query'] ) ? (string) $fn_args['query'] : implode( ' ', $clean_sokeord );
+					$s_max  = ! empty( $fn_args['max_price'] ) ? (float) $fn_args['max_price'] : $max_price;
+					$s_min  = ! empty( $fn_args['min_price'] ) ? (float) $fn_args['min_price'] : $min_price;
+					$s_sort = ! empty( $fn_args['sort'] ) && in_array( (string) $fn_args['sort'], array( 'score', 'price_asc', 'price_desc' ), true )
+						? (string) $fn_args['sort']
+						: ( $wants_lowest_price ? 'price_asc' : 'score' );
 
 					$tool_products = Gear_Engine_Product_Service::search_products(
 						array(
 							'keywords'     => explode( ' ', mb_strtolower( $q, 'UTF-8' ) ),
 							'min_price'    => $s_min,
 							'max_price'    => $s_max,
+							'sort'         => $s_sort,
 							'limit'        => 6,
-							'exclude_urls' => $shown_urls,
+							'exclude_urls' => 'price_asc' === $s_sort ? array() : $shown_urls,
 						)
 					);
-					$tool_products      = self::filter_out_shown_ids( $tool_products, $shown_ids );
+					if ( 'price_asc' !== $s_sort ) {
+						$tool_products = self::filter_out_shown_ids( $tool_products, $shown_ids );
+					}
 					$product_candidates = self::index_product_candidates( $product_candidates, $tool_products );
 
 					$compact_result = empty( $tool_products )
@@ -943,29 +970,37 @@ EOT;
 			}
 
 			if ( ! empty( $tool_results ) ) {
-				$ai_res = Gear_Engine_AI_Client::generate(
-					array(
-						'provider'              => $ai_res['provider'],
-						'model'                 => $ai_res['model'],
-						'allow_failover'        => false,
-						'system'                => $system_instruction,
-						'messages'              => $messages,
-						'tool_exchange'         => array(
-							'raw_turn'     => $ai_res['raw_turn'],
-							'tool_results' => $tool_results,
-						),
-						'tools'                 => $tools,
-						'disable_further_tools' => true,
-						'temperature'           => 0.1,
-						'max_tokens'            => 1200,
-						'thinking_level'        => 'LOW',
-						'expect_json'           => true,
-						'response_schema'       => self::get_response_schema(),
-						'timeout'               => 35,
-					)
+				$continuation_request = array(
+					'provider'              => $ai_res['provider'],
+					'model'                 => $ai_res['model'],
+					'allow_failover'        => false,
+					'system'                => $system_instruction,
+					'messages'              => $messages,
+					'tool_exchange'         => array(
+						'raw_turn'     => $ai_res['raw_turn'],
+						'tool_results' => $tool_results,
+					),
+					'tools'                 => $tools,
+					'disable_further_tools' => true,
+					'temperature'           => 0.1,
+					'max_tokens'            => 1200,
+					'thinking_level'        => 'LOW',
+					'claude_effort'         => Gear_Engine_AI_Client::get_claude_effort(),
+					'expect_json'           => true,
+					'response_schema'       => self::get_response_schema(),
+					'timeout'               => 35,
 				);
+				$ai_res = Gear_Engine_AI_Client::generate( $continuation_request );
+
+				if ( empty( $ai_res['ok'] ) && 400 === (int) ( $ai_res['status'] ?? 0 ) ) {
+					unset( $continuation_request['response_schema'] );
+					$ai_res = Gear_Engine_AI_Client::generate( $continuation_request );
+				}
 
 				if ( empty( $ai_res['ok'] ) ) {
+					if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+						error_log( '[Gear Engine Chat] Tool continuation failed: ' . (string) ( $ai_res['error'] ?? 'unknown' ) . ' (HTTP ' . (int) ( $ai_res['status'] ?? 0 ) . ')' );
+					}
 					return new WP_REST_Response(
 						array(
 							'message' => 'Beklager, jeg fikk et midlertidig problem da jeg hentet produktdetaljene. Vennligst prøv igjen.',

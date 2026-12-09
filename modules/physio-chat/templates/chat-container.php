@@ -187,8 +187,8 @@ $gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_r
 			</button>
 			
 			<div class="bg-white px-6 pt-6 pb-4 border-b border-gray-100 shrink-0">
-				<p style="font-size: 10px !important; text-transform: uppercase !important; letter-spacing: 0.1em !important; color: #00A878 !important; font-weight: 700 !important; margin: 0 0 4px 0 !important;" id="modal-hoved-tittel">Klinisk protokoll</p>
-				<h2 id="modal-undertittel" style="font-size: 18px !important; font-weight: 700 !important; color: #1A2A3A !important; margin: 0 !important; padding-right: 6rem !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Treningsprogram</h2>
+				<p style="font-size: 10px !important; text-transform: uppercase !important; letter-spacing: 0.06em !important; line-height: 1.35 !important; padding-right: 6.5rem !important; color: #00A878 !important; font-weight: 700 !important; margin: 0 0 4px 0 !important;" id="modal-hoved-tittel">Klinisk protokoll</p>
+				<h2 id="modal-undertittel" style="font-size: 18px !important; font-weight: 700 !important; color: #1A2A3A !important; margin: 0 !important; padding-right: 6.5rem !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Treningsprogram</h2>
 			</div>
 			<div class="fysio-modal-progress-track" aria-hidden="true">
 				<div id="modal-progress-fill" class="fysio-modal-progress-fill" style="width: 100%;"></div>
@@ -278,7 +278,7 @@ $gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_r
 			<div class="fysio-fp-deal-card__meta-row">
 				{SPAR_HTML}
 				<span class="fysio-fp-deal-card__merchant">
-					{BUTIKK}
+					<span class="fysio-fp-deal-card__merchant-name">{BUTIKK}</span>
 					<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
 				</span>
 			</div>
@@ -317,7 +317,7 @@ $gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_r
 				<div class="fysio-fp-deal-card__meta-row">
 					{SPAR_HTML}
 					<span class="fysio-fp-deal-card__merchant">
-						{BUTIKK}
+						<span class="fysio-fp-deal-card__merchant-name">{BUTIKK}</span>
 						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
 					</span>
 				</div>
@@ -391,7 +391,7 @@ $gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_r
 				<div class="fysio-fp-deal-card__meta-row">
 					{SPAR_HTML}
 					<span class="fysio-fp-deal-card__merchant">
-						{BUTIKK}
+						<span class="fysio-fp-deal-card__merchant-name">{BUTIKK}</span>
 						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"/></svg>
 					</span>
 				</div>
