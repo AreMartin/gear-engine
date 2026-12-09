@@ -197,6 +197,14 @@
         messageCount = 0;
     }
 
+    function updateNewChatBtnState() {
+        const btn = document.getElementById('fysio-new-chat-btn');
+        if (!btn) return;
+        const msgContainer = document.getElementById('fysio-message-container');
+        const hasMessages = Boolean((msgContainer && msgContainer.children.length > 0) || chatHistory.length > 0);
+        btn.classList.toggle('is-empty', !hasMessages);
+    }
+
     window.fysioSoftReset = function() {
         clearSession();
         window.modalDataStore = [];
@@ -213,6 +221,8 @@
 
         const scroller = document.getElementById('fysio-chat-scroll');
         if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+
+        updateNewChatBtnState();
     };
 
     function parseInstructionSteps(desc) {
@@ -599,15 +609,7 @@
                 if (lastMsg.offsetHeight > scrollArea.clientHeight * 0.6) {
                     const areaRect = scrollArea.getBoundingClientRect();
                     const lastRect = lastMsg.getBoundingClientRect();
-                    const header = document.querySelector('.fysio-app-container .fysio-chat-header');
-                    let topOffset = 104;
-                    if (header) {
-                        const headerRect = header.getBoundingClientRect();
-                        if (headerRect.height > 0) {
-                            topOffset = Math.max(96, Math.round(headerRect.bottom - areaRect.top + 16));
-                        }
-                    }
-                    const targetTop = Math.max(0, scrollArea.scrollTop + (lastRect.top - areaRect.top) - topOffset);
+                    const targetTop = Math.max(0, scrollArea.scrollTop + (lastRect.top - areaRect.top) - 20);
                     scrollArea.scrollTo({ top: targetTop, behavior: 'smooth' });
                 } else {
                     scrollArea.scrollTo({ top: scrollArea.scrollHeight, behavior: 'smooth' });
@@ -627,6 +629,7 @@
             container.insertAdjacentHTML('beforeend', `<div class="fysio-bot-msg-row message-enter print-hidden"><div class="fysio-bot-msg-bubble">${escHtml(text)}</div></div>`);
         }
         scrollToSmart();
+        updateNewChatBtnState();
     }
 
     function parseNorwegianPrice(str) {
@@ -879,6 +882,7 @@
             messageContainer.insertAdjacentHTML('beforeend', extraHTML + articlesHTML + choicesHTML);
         }
         scrollToSmart();
+        updateNewChatBtnState();
     }
 
     function setInputLocked(locked) {
@@ -1078,6 +1082,41 @@
 
         const appContainer = document.querySelector('.fysio-app-container');
         const printContainer = document.getElementById('print-container');
+        const backLink = document.getElementById('fysio-back-link');
+        const newChatBtn = document.getElementById('fysio-new-chat-btn');
+        const chatHeader = document.getElementById('fysio-chat-header');
+        const scrollAreaEl = document.getElementById('fysio-chat-scroll');
+
+        if (backLink) {
+            backLink.addEventListener('click', (e) => {
+                if (backLink.dataset.explicitBack === 'true') {
+                    return;
+                }
+                if (document.referrer && window.history.length > 1) {
+                    try {
+                        const refUrl = new URL(document.referrer);
+                        if (refUrl.origin === window.location.origin && refUrl.href !== window.location.href) {
+                            e.preventDefault();
+                            window.history.back();
+                        }
+                    } catch (err) {}
+                }
+            });
+        }
+
+        if (newChatBtn) {
+            newChatBtn.addEventListener('click', () => {
+                window.fysioSoftReset();
+            });
+        }
+
+        if (scrollAreaEl && chatHeader) {
+            const syncHeaderScroll = () => {
+                chatHeader.classList.toggle('is-scrolled', scrollAreaEl.scrollTop > 4);
+            };
+            scrollAreaEl.addEventListener('scroll', syncHeaderScroll, { passive: true });
+            syncHeaderScroll();
+        }
 
         function syncViewport() {
             if (!appContainer || appContainer.dataset.fullscreen !== 'true') return;
@@ -1264,6 +1303,7 @@
             });
             setTimeout(scrollToSmart, 200);
         }
+        updateNewChatBtnState();
 
         input.addEventListener('input', function() {
             this.style.height = '44px';

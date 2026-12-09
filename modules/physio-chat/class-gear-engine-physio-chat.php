@@ -142,8 +142,9 @@ class Gear_Engine_Physio_Chat {
 	public function render_chat_shortcode( $atts = array() ): string {
 		$atts = shortcode_atts(
 			array(
-				'height'    => '100dvh',
+				'height'     => '100dvh',
 				'fullscreen' => 'true',
+				'back_url'   => '',
 			),
 			$atts,
 			self::SHORTCODE_TAG

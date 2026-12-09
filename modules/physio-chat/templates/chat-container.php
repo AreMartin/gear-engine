@@ -26,28 +26,40 @@ $gear_engine_style_attr = '';
 if ( ! $gear_engine_is_fullscreen && '100dvh' !== $gear_engine_chat_height ) {
 	$gear_engine_style_attr = ' style="--fysio-chat-height: ' . esc_attr( $gear_engine_chat_height ) . ';"';
 }
+
+$gear_engine_home_url          = function_exists( 'home_url' ) ? home_url( '/' ) : '/';
+$gear_engine_raw_back          = isset( $atts['back_url'] ) && is_string( $atts['back_url'] ) ? trim( $atts['back_url'] ) : '';
+$gear_engine_has_explicit_back = '' !== $gear_engine_raw_back;
+$gear_engine_back_url          = $gear_engine_has_explicit_back ? $gear_engine_raw_back : $gear_engine_home_url;
 ?>
 <div id="print-container" class="hidden"></div>
 
 <div class="fysio-app-container <?php echo esc_attr( $gear_engine_mode_class ); ?> w-full bg-[#F8FAFC]" data-fullscreen="<?php echo $gear_engine_is_fullscreen ? 'true' : 'false'; ?>"<?php echo $gear_engine_style_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in construction above. ?>>
 	
-	<!-- Top Navigation Header -->
-	<header class="fysio-chat-header absolute left-1/2 -translate-x-1/2 z-40 print-hidden w-[calc(100%-2rem)] max-w-[860px]">
-		<div class="glass-pill rounded-full px-5 py-3 sm:py-4 flex items-center justify-between fysio-header-grid">
-			<div class="flex justify-start">
-				<button type="button" onclick="window.history.back();" class="fysio-header-btn flex items-center gap-1.5 text-[13px] sm:text-[14px] font-medium transition-colors cursor-pointer">
-					<i class="fa-solid fa-chevron-left text-[11px]"></i> Tilbake
-				</button>
+	<!-- Top App Bar -->
+	<header id="fysio-chat-header" class="fysio-chat-header print-hidden">
+		<div class="fysio-chat-header__inner">
+			<div class="fysio-chat-header__left">
+				<a id="fysio-back-link" href="<?php echo esc_url( $gear_engine_back_url ); ?>" class="fysio-header-btn fysio-header-btn--back" data-explicit-back="<?php echo $gear_engine_has_explicit_back ? 'true' : 'false'; ?>">
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M15 18l-6-6 6-6"/>
+					</svg>
+					<span><?php esc_html_e( 'Tilbake', 'gear-engine' ); ?></span>
+				</a>
 			</div>
-			<div class="flex flex-col items-center">
-				<div style="font-size: 20px !important; font-weight: 700 !important; color: #1A2A3A !important;">
-					<span style="color: #00A878 !important; font-weight: 700 !important;">fysio</span>nett
-				</div>
-				<span style="font-size: 9px !important; text-transform: uppercase !important; font-weight: 700 !important; color: #9ca3af !important; letter-spacing: 0.15em !important; margin-top: 2px !important;">Digital Fysio</span>
-			</div>
-			<div class="flex justify-end">
-				<button type="button" onclick="window.fysioSoftReset();" class="fysio-header-btn flex items-center justify-center transition-colors cursor-pointer" title="Start på nytt">
-					<i class="fa-solid fa-rotate-right text-[15px]"></i>
+
+			<a href="<?php echo esc_url( $gear_engine_home_url ); ?>" class="fysio-header-brand" aria-label="<?php echo esc_attr__( 'Fysionett – Digital Fysio', 'gear-engine' ); ?>">
+				<span class="fysio-header-brand__wordmark">fysionett</span>
+				<span class="fysio-header-brand__badge"><?php esc_html_e( 'Digital Fysio', 'gear-engine' ); ?></span>
+			</a>
+
+			<div class="fysio-chat-header__right">
+				<button type="button" id="fysio-new-chat-btn" class="fysio-header-btn fysio-header-btn--new is-empty" title="<?php echo esc_attr__( 'Start ny samtale', 'gear-engine' ); ?>" aria-label="<?php echo esc_attr__( 'Start ny samtale', 'gear-engine' ); ?>">
+					<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M12 20h9"/>
+						<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+					</svg>
+					<span class="fysio-header-btn__label"><?php esc_html_e( 'Ny samtale', 'gear-engine' ); ?></span>
 				</button>
 			</div>
 		</div>
@@ -55,7 +67,7 @@ if ( ! $gear_engine_is_fullscreen && '100dvh' !== $gear_engine_chat_height ) {
 
 	<!-- Main Chat Scrollable Stream -->
 	<main id="fysio-chat-scroll" class="fysio-chat-scroll overflow-y-auto no-scrollbar w-full flex flex-col items-center">
-		<div class="w-full px-4 sm:px-6 flex flex-col gap-6 relative" style="max-width: 900px;">
+		<div class="w-full px-4 sm:px-6 flex flex-col gap-6 relative" style="max-width: 760px;">
 			
 			<!-- Default Greeting -->
 			<div id="default-greeting" class="print-hidden flex flex-col gap-5 w-full items-center text-center mt-4 sm:mt-8 message-enter">
