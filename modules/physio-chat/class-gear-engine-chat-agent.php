@@ -855,8 +855,15 @@ EOT;
 			);
 		}
 
-		// Handle Tool Calls (supports parallel calls and Google Places short-circuit).
-		if ( ! empty( $ai_res['tool_calls'] ) && is_array( $ai_res['tool_calls'] ) ) {
+		// Handle Tool Calls (supports multi-round calls, Google Places short-circuit, and synthesis fallback).
+		$tool_round         = 0;
+		$max_tool_rounds    = 2;
+		$tool_exchanges     = array();
+		$tool_summary_lines = array();
+
+		while ( ! empty( $ai_res['tool_calls'] ) && is_array( $ai_res['tool_calls'] ) && $tool_round < $max_tool_rounds ) {
+			++$tool_round;
+
 			foreach ( $ai_res['tool_calls'] as $call ) {
 				if ( 'find_physiotherapist' === (string) ( $call['name'] ?? '' ) ) {
 					$fn_args    = is_array( $call['args'] ?? null ) ? $call['args'] : array();
@@ -911,8 +918,9 @@ EOT;
 			}
 
 			// Handle one or more product search / tool calls and preserve every tool_use_id / thoughtSignature.
-			$clean_sokeord = self::extract_search_keywords( $combined_intent );
-			$tool_results  = array();
+			$clean_sokeord    = self::extract_search_keywords( $combined_intent );
+			$tool_results     = array();
+			$had_empty_search = false;
 			foreach ( $ai_res['tool_calls'] as $call ) {
 				$fn_name = (string) ( $call['name'] ?? '' );
 				$fn_args = is_array( $call['args'] ?? null ) ? $call['args'] : array();
@@ -941,6 +949,13 @@ EOT;
 					}
 					$product_candidates = self::index_product_candidates( $product_candidates, $tool_products );
 
+					if ( empty( $tool_products ) ) {
+						$had_empty_search     = true;
+						$tool_summary_lines[] = 'search_products("' . $q . '"): ingen matchende produkter i katalogen';
+					} else {
+						$tool_summary_lines[] = 'search_products("' . $q . '"): ' . count( $tool_products ) . ' treff (ID: ' . implode( ', ', array_column( $tool_products, 'id' ) ) . ')';
+					}
+
 					$compact_result = empty( $tool_products )
 						? 'Ingen produkter funnet i databasen som matcher søket.'
 						: self::compact_products_for_llm( $tool_products );
@@ -951,9 +966,12 @@ EOT;
 						'result' => $compact_result,
 					);
 				} elseif ( 'search_pubmed' === $fn_name ) {
-					$q              = ! empty( $fn_args['query'] ) ? (string) $fn_args['query'] : $user_message;
-					$pubmed_records = self::search_pubmed( $q, 3 );
-					$tool_results[] = array(
+					$q                    = ! empty( $fn_args['query'] ) ? (string) $fn_args['query'] : $user_message;
+					$pubmed_records       = self::search_pubmed( $q, 3 );
+					$tool_summary_lines[] = empty( $pubmed_records )
+						? 'search_pubmed("' . $q . '"): ingen PubMed-treff'
+						: 'search_pubmed("' . $q . '"): ' . count( $pubmed_records ) . ' artikler';
+					$tool_results[]       = array(
 						'id'     => $call_id,
 						'name'   => $fn_name,
 						'result' => empty( $pubmed_records )
@@ -969,63 +987,119 @@ EOT;
 				}
 			}
 
-			if ( ! empty( $tool_results ) ) {
-				$continuation_request = array(
-					'provider'              => $ai_res['provider'],
-					'model'                 => $ai_res['model'],
-					'allow_failover'        => false,
-					'system'                => $system_instruction,
-					'messages'              => $messages,
-					'tool_exchange'         => array(
-						'raw_turn'     => $ai_res['raw_turn'],
-						'tool_results' => $tool_results,
-					),
-					'tools'                 => $tools,
-					'disable_further_tools' => true,
-					'temperature'           => 0.1,
-					'max_tokens'            => 1200,
-					'thinking_level'        => 'LOW',
-					'claude_effort'         => Gear_Engine_AI_Client::get_claude_effort(),
-					'expect_json'           => true,
-					'response_schema'       => self::get_response_schema(),
-					'timeout'               => 35,
-				);
+			if ( empty( $tool_results ) ) {
+				break;
+			}
+
+			$tool_exchanges[] = array(
+				'raw_turn'     => $ai_res['raw_turn'],
+				'tool_results' => $tool_results,
+			);
+
+			$continuation_request = array(
+				'provider'              => $ai_res['provider'],
+				'model'                 => $ai_res['model'],
+				'allow_failover'        => false,
+				'system'                => $system_instruction,
+				'messages'              => $messages,
+				'tool_exchanges'        => $tool_exchanges,
+				'tools'                 => $tools,
+				'disable_further_tools' => ( $tool_round >= $max_tool_rounds || ! $had_empty_search ),
+				'temperature'           => 0.1,
+				'max_tokens'            => 1200,
+				'thinking_level'        => 'LOW',
+				'claude_effort'         => Gear_Engine_AI_Client::get_claude_effort(),
+				'expect_json'           => true,
+				'response_schema'       => self::get_response_schema(),
+				'timeout'               => 35,
+			);
+			$ai_res = Gear_Engine_AI_Client::generate( $continuation_request );
+
+			if ( empty( $ai_res['ok'] ) && 400 === (int) ( $ai_res['status'] ?? 0 ) ) {
+				unset( $continuation_request['response_schema'] );
 				$ai_res = Gear_Engine_AI_Client::generate( $continuation_request );
+			}
 
-				if ( empty( $ai_res['ok'] ) && 400 === (int) ( $ai_res['status'] ?? 0 ) ) {
-					unset( $continuation_request['response_schema'] );
-					$ai_res = Gear_Engine_AI_Client::generate( $continuation_request );
+			if ( empty( $ai_res['ok'] ) ) {
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( '[Gear Engine Chat] Tool continuation failed: ' . (string) ( $ai_res['error'] ?? 'unknown' ) . ' (HTTP ' . (int) ( $ai_res['status'] ?? 0 ) . ')' );
 				}
-
-				if ( empty( $ai_res['ok'] ) ) {
-					if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
-						error_log( '[Gear Engine Chat] Tool continuation failed: ' . (string) ( $ai_res['error'] ?? 'unknown' ) . ' (HTTP ' . (int) ( $ai_res['status'] ?? 0 ) . ')' );
-					}
-					return new WP_REST_Response(
-						array(
-							'message' => 'Beklager, jeg fikk et midlertidig problem da jeg hentet produktdetaljene. Vennligst prøv igjen.',
-							'choices' => array( 'Prøv igjen' ),
-							'card'    => array( 'type' => 'none', 'data' => array() ),
-						),
-						200
-					);
-				}
+				return new WP_REST_Response(
+					array(
+						'message' => 'Beklager, jeg fikk et midlertidig problem da jeg hentet produktdetaljene. Vennligst prøv igjen.',
+						'choices' => array( 'Prøv igjen' ),
+						'card'    => array( 'type' => 'none', 'data' => array() ),
+					),
+					200
+				);
 			}
 		}
 
-		// Ensure candidate response is valid JSON.
+		// Tool-less JSON synthesis safety net if the model still returned tool_use or empty text after tool rounds.
+		if ( '' === trim( (string) ( $ai_res['text'] ?? '' ) ) && ! empty( $tool_exchanges ) ) {
+			$synth_messages = $messages;
+			$last_msg_idx   = count( $synth_messages ) - 1;
+			if ( $last_msg_idx >= 0 && isset( $synth_messages[ $last_msg_idx ]['parts'][0]['text'] ) ) {
+				$synth_messages[ $last_msg_idx ]['parts'][0]['text'] .= "\n\nVERKTØYRESULTAT (ingen flere søk tillatt — svar brukeren direkte som gyldig JSON, og bruk card.type='none' hvis ingen produkter passer):\n" . implode( "\n", $tool_summary_lines );
+			}
+			$synth_request = array(
+				'provider'              => $ai_res['provider'],
+				'model'                 => $ai_res['model'],
+				'allow_failover'        => false,
+				'system'                => $system_instruction,
+				'messages'              => $synth_messages,
+				'tools'                 => array(),
+				'disable_further_tools' => true,
+				'temperature'           => 0.1,
+				'max_tokens'            => 1200,
+				'thinking_level'        => 'LOW',
+				'claude_effort'         => Gear_Engine_AI_Client::get_claude_effort(),
+				'expect_json'           => true,
+				'response_schema'       => self::get_response_schema(),
+				'timeout'               => 35,
+			);
+			$synth_res = Gear_Engine_AI_Client::generate( $synth_request );
+			if ( empty( $synth_res['ok'] ) && 400 === (int) ( $synth_res['status'] ?? 0 ) ) {
+				unset( $synth_request['response_schema'] );
+				$synth_res = Gear_Engine_AI_Client::generate( $synth_request );
+			}
+			if ( ! empty( $synth_res['ok'] ) && '' !== trim( (string) ( $synth_res['text'] ?? '' ) ) ) {
+				$ai_res = $synth_res;
+			}
+		}
+
+		// Ensure candidate response is valid JSON, with plain-prose fallback if the model answered cleanly without JSON.
 		$json_text = trim( (string) ( $ai_res['text'] ?? '' ) );
 		$bot_data  = self::repair_and_decode_json( $json_text );
 
 		if ( ! $bot_data ) {
-			return new WP_REST_Response(
-				array(
-					'message' => 'Beklager, jeg fant informasjonen, men slet med å formatere den. Kan du prøve å spørre på nytt?',
-					'choices' => array( 'Prøv igjen' ),
-					'card'    => array( 'type' => 'none', 'data' => array() ),
-				),
-				200
-			);
+			if (
+				mb_strlen( $json_text, 'UTF-8' ) >= 15
+				&& 0 !== strpos( $json_text, '{' )
+				&& 0 !== strpos( $json_text, '[' )
+				&& false === strpos( $json_text, '"card"' )
+			) {
+				$bot_data = array(
+					'message'     => $json_text,
+					'multiselect' => false,
+					'choices'     => '' !== $area_slug
+						? array( 'Lag øvelser for ' . $area_slug, 'Finn treningsutstyr', 'Start ny vurdering' )
+						: array( 'Lag treningsprogram', 'Finn riktig treningsutstyr', 'Jeg har vondt et sted' ),
+					'card'        => array( 'type' => 'none', 'data' => array() ),
+				);
+			} else {
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( '[Gear Engine Chat] Invalid JSON candidate: ' . mb_substr( $json_text, 0, 240, 'UTF-8' ) );
+				}
+				return new WP_REST_Response(
+					array(
+						'message' => 'Beklager, jeg fant informasjonen, men slet med å formatere den. Kan du prøve å spørre på nytt?',
+						'choices' => array( 'Prøv igjen' ),
+						'card'    => array( 'type' => 'none', 'data' => array() ),
+					),
+					200
+				);
+			}
 		}
 
 		// Normalize cards, hydrate product_ids & library_id exercises, and enforce safety gate.

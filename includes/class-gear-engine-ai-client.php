@@ -270,7 +270,7 @@ class Gear_Engine_AI_Client {
 		) {
 			// Drop provider-specific raw_turn when crossing over to another provider.
 			$fallback_request = $request;
-			unset( $fallback_request['tool_exchange'] );
+			unset( $fallback_request['tool_exchange'], $fallback_request['tool_exchanges'] );
 			return self::execute_provider( $secondary, $fallback_request );
 		}
 
@@ -310,8 +310,17 @@ class Gear_Engine_AI_Client {
 			}
 		}
 
-		if ( ! empty( $request['tool_exchange'] ) && is_array( $request['tool_exchange'] ) ) {
-			$exchange = $request['tool_exchange'];
+		$gemini_exchanges = array();
+		if ( ! empty( $request['tool_exchanges'] ) && is_array( $request['tool_exchanges'] ) ) {
+			$gemini_exchanges = $request['tool_exchanges'];
+		} elseif ( ! empty( $request['tool_exchange'] ) && is_array( $request['tool_exchange'] ) ) {
+			$gemini_exchanges = array( $request['tool_exchange'] );
+		}
+
+		foreach ( $gemini_exchanges as $exchange ) {
+			if ( ! is_array( $exchange ) ) {
+				continue;
+			}
 			if ( ! empty( $exchange['raw_turn'] ) && is_array( $exchange['raw_turn'] ) ) {
 				$contents[] = $exchange['raw_turn'];
 			}
@@ -458,8 +467,16 @@ class Gear_Engine_AI_Client {
 			}
 		}
 
-		if ( ! empty( $request['tool_exchange'] ) && is_array( $request['tool_exchange'] ) ) {
-			$exchange = $request['tool_exchange'];
+		$disable_tools = ! empty( $request['disable_further_tools'] );
+		$exchanges     = array();
+		if ( ! empty( $request['tool_exchanges'] ) && is_array( $request['tool_exchanges'] ) ) {
+			$exchanges = array_values( array_filter( $request['tool_exchanges'], 'is_array' ) );
+		} elseif ( ! empty( $request['tool_exchange'] ) && is_array( $request['tool_exchange'] ) ) {
+			$exchanges = array( $request['tool_exchange'] );
+		}
+
+		$exchange_count = count( $exchanges );
+		foreach ( $exchanges as $idx => $exchange ) {
 			if ( ! empty( $exchange['raw_turn'] ) && is_array( $exchange['raw_turn'] ) ) {
 				$messages[] = array(
 					'role'    => 'assistant',
@@ -479,6 +496,12 @@ class Gear_Engine_AI_Client {
 				);
 			}
 			if ( ! empty( $tool_results ) ) {
+				if ( $disable_tools && $idx === $exchange_count - 1 ) {
+					$tool_results[] = array(
+						'type' => 'text',
+						'text' => 'Ikke kall flere verktøy nå. Svar brukeren direkte som 100% gyldig JSON i avtalt format (bruk "card": {"type": "none", "data": {}} hvis ingen produkter passer).',
+					);
+				}
 				$messages[] = array(
 					'role'    => 'user',
 					'content' => $tool_results,
@@ -522,7 +545,6 @@ class Gear_Engine_AI_Client {
 		}
 
 		$tools         = (array) ( $request['tools'] ?? array() );
-		$disable_tools = ! empty( $request['disable_further_tools'] );
 		$expect_json   = ! empty( $request['expect_json'] );
 		$schema        = $request['response_schema'] ?? null;
 
@@ -543,7 +565,7 @@ class Gear_Engine_AI_Client {
 				$claude_tools[ $last_idx ]['cache_control'] = array( 'type' => 'ephemeral' );
 				$payload['tools']                          = $claude_tools;
 				// Anthropic rejects tool_choice=none alongside tool_result / adaptive thinking blocks.
-				if ( $disable_tools && empty( $request['tool_exchange'] ) ) {
+				if ( $disable_tools && empty( $exchanges ) ) {
 					$payload['tool_choice'] = array( 'type' => 'none' );
 				}
 			}

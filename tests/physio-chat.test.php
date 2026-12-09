@@ -285,8 +285,62 @@ $claude_followup = Gear_Engine_AI_Client::build_claude_payload(
 assert_pc(
 	! empty( $claude_followup['tools'] )
 	&& ! isset( $claude_followup['tool_choice'] )
-	&& 'json_schema' === ( $claude_followup['output_config']['format']['type'] ?? '' ),
-	'ai_client: Claude tool_exchange continuation keeps tools without tool_choice=none and includes output_config.format'
+	&& 'json_schema' === ( $claude_followup['output_config']['format']['type'] ?? '' )
+	&& 'text' === ( $claude_followup['messages'][2]['content'][1]['type'] ?? '' )
+	&& false !== strpos( $claude_followup['messages'][2]['content'][1]['text'] ?? '', 'Ikke kall flere verktøy' ),
+	'ai_client: Claude tool_exchange continuation keeps tools without tool_choice=none, adds stop-tool nudge, and includes output_config.format'
+);
+
+$claude_multi_round = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages'              => array( array( 'role' => 'user', 'text' => 'Trenger jeg utstyr?' ) ),
+		'tools'                 => $claude_payload_tools_list,
+		'disable_further_tools' => true,
+		'expect_json'           => true,
+		'response_schema'       => Gear_Engine_Chat_Agent::get_response_schema(),
+		'tool_exchanges'        => array(
+			array(
+				'raw_turn'     => array( array( 'type' => 'tool_use', 'id' => 'toolu_a', 'name' => 'search_products', 'input' => array( 'query' => 'strikk' ) ) ),
+				'tool_results' => array( array( 'id' => 'toolu_a', 'name' => 'search_products', 'result' => 'Ingen treff' ) ),
+			),
+			array(
+				'raw_turn'     => array( array( 'type' => 'tool_use', 'id' => 'toolu_b', 'name' => 'search_products', 'input' => array( 'query' => 'balanse' ) ) ),
+				'tool_results' => array( array( 'id' => 'toolu_b', 'name' => 'search_products', 'result' => 'Ingen treff' ) ),
+			),
+		),
+	),
+	'claude-haiku-5-5'
+);
+assert_pc(
+	5 === count( $claude_multi_round['messages'] ?? array() )
+	&& ! isset( $claude_multi_round['tool_choice'] )
+	&& 'toolu_b' === ( $claude_multi_round['messages'][4]['content'][0]['tool_use_id'] ?? '' )
+	&& 'text' === ( $claude_multi_round['messages'][4]['content'][1]['type'] ?? '' )
+	&& 1 === count( $claude_multi_round['messages'][2]['content'] ?? array() ),
+	'ai_client: Claude handles multi-round tool_exchanges and appends stop-tool nudge only on the final exchange'
+);
+
+$gemini_multi_round = Gear_Engine_AI_Client::build_gemini_payload(
+	array(
+		'messages'       => array( array( 'role' => 'user', 'text' => 'Trenger jeg utstyr?' ) ),
+		'tool_exchanges' => array(
+			array(
+				'raw_turn'     => array( 'role' => 'model', 'parts' => array( array( 'functionCall' => array( 'name' => 'search_products', 'args' => array( 'query' => 'strikk' ) ) ) ) ),
+				'tool_results' => array( array( 'name' => 'search_products', 'result' => array() ) ),
+			),
+			array(
+				'raw_turn'     => array( 'role' => 'model', 'parts' => array( array( 'functionCall' => array( 'name' => 'search_products', 'args' => array( 'query' => 'matte' ) ) ) ) ),
+				'tool_results' => array( array( 'name' => 'search_products', 'result' => array() ) ),
+			),
+		),
+	),
+	'gemini-3.8-flash'
+);
+assert_pc(
+	5 === count( $gemini_multi_round['contents'] ?? array() )
+	&& 'function' === ( $gemini_multi_round['contents'][4]['role'] ?? '' )
+	&& 'search_products' === ( $gemini_multi_round['contents'][4]['parts'][0]['functionResponse']['name'] ?? '' ),
+	'ai_client: Gemini payload appends multi-round tool_exchanges into contents'
 );
 
 $claude_array_schema = Gear_Engine_AI_Client::build_claude_payload(
