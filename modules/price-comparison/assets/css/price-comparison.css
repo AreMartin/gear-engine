@@ -1110,8 +1110,8 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	z-index: 1200;
 	max-height: 480px;
 	overflow-y: auto;
-	background: var(--md-sys-color-surface-container-high, #ECEFF3);
-	border: 1px solid rgba(12, 35, 64, 0.04);
+	background: var(--md-sys-color-surface-container-lowest, #FFFFFF);
+	border: 1px solid rgba(12, 35, 64, 0.08);
 	border-radius: 28px;
 	box-shadow: 0 12px 32px rgba(12, 35, 64, 0.12), 0 2px 8px rgba(12, 35, 64, 0.04);
 	padding: 12px 8px;
@@ -1173,7 +1173,7 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 .ge-m3-suggest-item:hover,
 .ge-m3-suggest-item.is-focused,
 .ge-m3-suggest-item.is-active {
-	background: var(--md-sys-color-surface-container-highest, #E0E4EA);
+	background: var(--md-sys-color-surface-container, #F2F4F7);
 	text-decoration: none !important;
 }
 
