@@ -496,6 +496,17 @@ class Gear_Engine_Gear_Picker {
 			$brand_name = '';
 		}
 
+		$category_name = '';
+		if ( function_exists( 'get_the_terms' ) ) {
+			$cat_terms = get_the_terms( $post->ID, Gear_Engine_CPT::TAX_CATEGORY );
+			if ( ! is_wp_error( $cat_terms ) && ! empty( $cat_terms ) && is_object( $cat_terms[0] ) && isset( $cat_terms[0]->name ) ) {
+				$category_name = (string) $cat_terms[0]->name;
+			}
+		}
+		if ( '' === $category_name ) {
+			$category_name = (string) ( $config['label'] ?? '' );
+		}
+
 		$item = array(
 			'id'        => $post->ID,
 			'name'      => $title,
@@ -503,6 +514,8 @@ class Gear_Engine_Gear_Picker {
 			'brand'     => $brand_name,
 			'raw_shop'  => $raw_merchant,
 			'shop_logo' => esc_url_raw( (string) apply_filters( 'gear_engine_merchant_logo', (string) get_post_meta( $post->ID, '_merchant_logo_url', true ), $shop_name, $post ) ),
+			'ean'       => (string) get_post_meta( $post->ID, Gear_Engine_CPT::META_EAN, true ),
+			'category'  => $category_name,
 			'price'     => $price,
 			'old'       => $old > $price ? $old : 0,
 			'cur'       => (string) get_post_meta( $post->ID, Gear_Engine_CPT::META_CURRENCY, true ) ?: 'kr',
@@ -893,7 +906,7 @@ class Gear_Engine_Gear_Picker {
 	 */
 	public static function get_products( string $type, array $config, array $category = array() ): array {
 		$config_sig = md5( (string) wp_json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) ) . '|' . self::get_enriched_signature( $type ) );
-		$cache_key  = 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . get_option( self::OPTION_CACHE_VERSION, 0 ) . '|' . $config_sig );
+		$cache_key  = 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . get_option( self::OPTION_CACHE_VERSION, 0 ) . '|' . $config_sig . '|modal_v1' );
 		$cached     = get_transient( $cache_key );
 		if ( is_array( $cached ) ) {
 			return $cached;
@@ -915,6 +928,42 @@ class Gear_Engine_Gear_Picker {
 		}
 
 		$items = self::collapse_items( $items, $config, $type );
+
+		if ( class_exists( 'Gear_Engine_Price_Comparison' ) && method_exists( 'Gear_Engine_Price_Comparison', 'get_feed' ) ) {
+			$feed_rows = Gear_Engine_Price_Comparison::get_feed();
+			if ( is_array( $feed_rows ) && ! empty( $feed_rows ) ) {
+				$by_id  = array();
+				$by_ean = array();
+				foreach ( $feed_rows as $row ) {
+					if ( ! is_array( $row ) ) {
+						continue;
+					}
+					$rid = isset( $row['id'] ) ? (int) $row['id'] : 0;
+					if ( $rid > 0 ) {
+						$by_id[ $rid ] = $row;
+					}
+					$rean = trim( (string) ( $row['ean'] ?? '' ) );
+					if ( '' !== $rean ) {
+						$by_ean[ $rean ] = $row;
+					}
+				}
+
+				foreach ( $items as &$item ) {
+					$iid   = (int) ( $item['id'] ?? 0 );
+					$iean  = trim( (string) ( $item['ean'] ?? '' ) );
+					$match = $by_id[ $iid ] ?? ( '' !== $iean ? ( $by_ean[ $iean ] ?? null ) : null );
+					if ( is_array( $match ) ) {
+						if ( ! empty( $match['stores'] ) && is_array( $match['stores'] ) ) {
+							$item['stores'] = $match['stores'];
+						}
+						if ( ! empty( $match['specs'] ) && is_array( $match['specs'] ) ) {
+							$item['modal_specs'] = $match['specs'];
+						}
+					}
+				}
+				unset( $item );
+			}
+		}
 
 		set_transient( $cache_key, $items, (int) apply_filters( 'gear_engine_gear_picker_cache_ttl', defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 ) );
 		return $items;
@@ -1060,6 +1109,8 @@ class Gear_Engine_Gear_Picker {
 
 		wp_enqueue_style( 'gear-engine-gear-picker' );
 		wp_enqueue_script( 'gear-engine-gear-picker' );
+		wp_enqueue_style( 'gear-engine-price-comparison' );
+		wp_enqueue_script( 'gear-engine-price-comparison' );
 
 		ob_start();
 		include GEAR_ENGINE_PATH . 'modules/gear-picker/templates/picker-container.php';

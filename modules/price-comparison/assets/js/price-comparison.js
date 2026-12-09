@@ -1769,7 +1769,7 @@
 
 		// Subtle single-line link to matching Gear Picker
 		var pickerHtml = '';
-		if (pickerMatch) {
+		if (pickerMatch && !ctx.hidePickerLink) {
 			pickerHtml =
 				'<div class="ge-prod-modal-picker-link">' +
 					'<span class="ge-prod-modal-picker-text">Usikker på om denne passer deg?</span>' +
@@ -3623,7 +3623,7 @@
 				}
 			};
 
-			var openFn = function (productId, prodList, idxObj, skipHistory) {
+			var openFn = function (productId, prodList, idxObj, skipHistory, extraOpts) {
 				var list = prodList || (standaloneModalCtrl && standaloneModalCtrl.products) || [];
 				var sIdx = idxObj || (standaloneModalCtrl && standaloneModalCtrl.searchIndex) || DEFAULT_SEARCH_INDEX;
 				var ok = renderProductDetailModalView(productId, {
@@ -3632,6 +3632,7 @@
 					products: list,
 					searchIndex: sIdx,
 					hasCompare: false,
+					hidePickerLink: !!(extraOpts && extraOpts.hidePickerLink),
 					onClose: function () { closeFn(false); }
 				});
 				if (!ok) return false;
@@ -3807,6 +3808,69 @@
 		initStandaloneSearchBars();
 	}
 
+	function openPublicProductModal(productOrId, options) {
+		options = options || {};
+		var hidePickerLink = !!options.hidePickerLink;
+		var isObj = productOrId && typeof productOrId === 'object';
+		var targetId = isObj ? Number(productOrId.id || 0) : Number(productOrId || 0);
+		var targetEan = (isObj && productOrId.ean) ? String(productOrId.ean).trim() : '';
+
+		if (!hidePickerLink && targetId > 0 && window.GearEnginePriceComp && typeof window.GearEnginePriceComp.openModal === 'function') {
+			window.GearEnginePriceComp.openModal(targetId);
+			var existingModal = document.getElementById('ge-product-modal');
+			if (existingModal && existingModal.style.display !== 'none') {
+				return true;
+			}
+		}
+
+		if (standaloneModalCtrl && Array.isArray(standaloneModalCtrl.products) && standaloneModalCtrl.products.length > 0) {
+			var found = standaloneModalCtrl.products.filter(function (item) {
+				if (targetId > 0 && Number(item.id) === targetId) return true;
+				if (targetEan && item.ean && String(item.ean).trim() === targetEan) return true;
+				return false;
+			})[0];
+			if (found) {
+				return standaloneModalCtrl.open(found.id, standaloneModalCtrl.products, standaloneModalCtrl.searchIndex, true, { hidePickerLink: hidePickerLink });
+			}
+		}
+
+		if (isObj) {
+			var curPrice = Number(productOrId.currentPrice != null ? productOrId.currentPrice : (productOrId.price || 0));
+			var origPrice = Number(productOrId.originalPrice != null ? productOrId.originalPrice : (productOrId.old || 0));
+			var discVal = Number(productOrId.discount || 0);
+			if (!discVal && origPrice > curPrice && curPrice > 0) {
+				discVal = Math.round(((origPrice - curPrice) / origPrice) * 100);
+			}
+			var rawSpecs = (productOrId.modalSpecs && typeof productOrId.modalSpecs === 'object')
+				? productOrId.modalSpecs
+				: ((productOrId.specs && typeof productOrId.specs === 'object') ? productOrId.specs : {});
+
+			var mapped = {
+				id: targetId,
+				name: String(productOrId.name || ''),
+				brand: String(productOrId.brand || ''),
+				shop: String(productOrId.shop || ''),
+				category: String(productOrId.category || ''),
+				ean: targetEan,
+				currentPrice: curPrice,
+				originalPrice: origPrice,
+				discount: discVal,
+				image: String(productOrId.image || productOrId.img || ''),
+				url: String(productOrId.url || '#'),
+				inStock: productOrId.inStock !== false,
+				specs: rawSpecs
+			};
+			if (Array.isArray(productOrId.stores) && productOrId.stores.length > 0) {
+				mapped.stores = productOrId.stores;
+			}
+			normalizeFeedProducts([mapped]);
+			var ctrl = getStandaloneModalController([mapped], DEFAULT_SEARCH_INDEX);
+			return ctrl.open(mapped.id, [mapped], null, true, { hidePickerLink: hidePickerLink });
+		}
+
+		return false;
+	}
+
 	// Expose public API for integration and testing
 	window.GearEnginePriceComparison = {
 		DEPARTMENTS: DEPARTMENTS,
@@ -3814,7 +3878,8 @@
 		getAntiFitNotes: getAntiFitNotes,
 		QUICK_FILTER_DEFS: QUICK_FILTER_DEFS,
 		init: bootAll,
-		initStandaloneSearchBars: initStandaloneSearchBars
+		initStandaloneSearchBars: initStandaloneSearchBars,
+		openProductModal: openPublicProductModal
 	};
 
 	if (document.readyState === 'loading') {

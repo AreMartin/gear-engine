@@ -890,7 +890,7 @@
 						( bestSave > 0 ? '<span class="pill tert num">Spar ' + money( bestSave, best.cur ) + '</span>' : '' ) +
 					'</div>' +
 					'<div class="actions">' +
-						( others.length ? '<button type="button" class="btn outlined sl" data-action="cmp" data-id="' + ( others[ 0 ] ? others[ 0 ].id : '' ) + '">' + ic( 'compare', 18 ) + 'Sammenlign</button>' : '' ) +
+						'<button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( best.id ) + '">' + ic( 'info', 18 ) + 'Detaljer</button>' +
 						'<a class="btn filled sl" href="' + safeUrl( best.url ) + '" target="_blank" rel="noopener nofollow sponsored">Til butikk' + ic( 'ext', 16 ) + '</a>' +
 					'</div>' +
 				'</div>' +
@@ -923,7 +923,7 @@
 								( o.old > o.price ? '<s class="num">' + money( o.old, o.cur ) + '</s>' : '' ) +
 								( oSave > 0 ? '<span class="pill tert num" style="margin-left:auto">Spar ' + money( oSave, o.cur ) + '</span>' : '' ) +
 							'</div>' +
-							'<div class="actions"><button type="button" class="btn outlined sl" data-action="cmp" data-id="' + o.id + '">' + ic( 'compare', 18 ) + 'Sammenlign</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored">Butikk' + ic( 'ext', 16 ) + '</a></div>' +
+							'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '">' + ic( 'info', 18 ) + 'Detaljer</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored">Butikk' + ic( 'ext', 16 ) + '</a></div>' +
 						'</div></div>';
 				} );
 				h += '</div>';
@@ -1012,7 +1012,7 @@
 						( bestSave ? '<span class="pill tert num">Spar ' + money( bestSave, best.cur ) + '</span>' : '' ) +
 					'</div>' +
 					'<div class="actions">' +
-						( others.length ? '<button type="button" class="btn outlined sl" data-action="cmp" data-id="' + ( others[ 0 ] ? others[ 0 ].id : '' ) + '">' + ic( 'compare', 18 ) + 'Sammenlign</button>' : '' ) +
+						'<button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( best.id ) + '">' + ic( 'info', 18 ) + 'Detaljer</button>' +
 						'<a class="btn filled sl" href="' + safeUrl( best.url ) + '" target="_blank" rel="noopener nofollow sponsored">Til butikk' + ic( 'ext', 16 ) + '</a>' +
 					'</div>' +
 				'</div>' +
@@ -1038,7 +1038,7 @@
 						( o.note ? '<p class="alt-reason">' + esc( o.note ) + '</p>' : '' ) +
 						'<div class="specs">' + renderProductPills( config, o, true ) + '</div></div>' +
 						'<div class="pricebar"><div class="price"><b class="num" style="font-size:21px;line-height:26px">' + money( o.price, o.cur ) + '</b>' + ( o.old > o.price ? '<s class="num">' + money( o.old, o.cur ) + '</s>' : '' ) + '</div>' +
-						'<div class="actions"><button type="button" class="btn outlined sl" data-action="cmp" data-id="' + o.id + '">' + ic( 'compare', 18 ) + 'Sammenlign</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored">Butikk' + ic( 'ext', 16 ) + '</a></div></div></div>';
+						'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '">' + ic( 'info', 18 ) + 'Detaljer</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored">Butikk' + ic( 'ext', 16 ) + '</a></div></div></div>';
 				} );
 				h += '</div>';
 			}
@@ -1284,6 +1284,54 @@
 					state.editingFromResults = ( state.step > steps.length );
 					var stepIdx = parseInt( target.getAttribute( 'data-step' ), 10 ) || 0;
 					go( stepIdx, 'backward' );
+				} else if ( act === 'detail' ) {
+					var detailId = target.getAttribute( 'data-id' ) || '';
+					var prod = items.filter( function ( item ) {
+						return String( item.id ) === String( detailId );
+					} )[ 0 ] || null;
+					if ( prod && window.GearEnginePriceComparison && typeof window.GearEnginePriceComparison.openProductModal === 'function' ) {
+						var formattedSpecs = {};
+						if ( prod.modal_specs && typeof prod.modal_specs === 'object' && Object.keys( prod.modal_specs ).length > 0 ) {
+							formattedSpecs = prod.modal_specs;
+						} else {
+							( ( config && config.pills ) || [] ).forEach( function ( pDef ) {
+								var val = getSpec( prod, pDef.field );
+								if ( val === null || val === undefined || val === '' ) {
+									return;
+								}
+								var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
+								var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
+								var txt;
+								if ( typeof val === 'boolean' ) {
+									txt = val ? 'Ja' : 'Nei';
+								} else {
+									txt = pDef.text || String( val );
+									if ( typeof val === 'number' || typeof val === 'string' ) {
+										txt = txt.replace( '{v}', val );
+									}
+								}
+								formattedSpecs[ label ] = txt;
+							} );
+						}
+						window.GearEnginePriceComparison.openProductModal(
+							{
+								id: prod.id,
+								name: prod.name,
+								brand: prod.brand,
+								shop: prod.shop,
+								category: prod.category || ( config && config.label ) || '',
+								ean: prod.ean || '',
+								price: prod.price,
+								old: prod.old,
+								discount: prod.discount || 0,
+								img: prod.img,
+								url: prod.url,
+								stores: prod.stores || null,
+								modalSpecs: formattedSpecs
+							},
+							{ hidePickerLink: true }
+						);
+					}
 				} else if ( act === 'cmp' ) {
 					state.cmpId = target.getAttribute( 'data-id' ) || null;
 					state.sheet = 'compare';
