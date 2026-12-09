@@ -89,6 +89,30 @@ class Gear_Engine_AI_Client {
 	}
 
 	/**
+	 * Return validated Claude adaptive thinking effort ('low', 'medium', or 'high').
+	 *
+	 * @return string
+	 */
+	public static function get_claude_effort(): string {
+		$raw = strtolower( trim( (string) get_option( 'gear_engine_claude_effort', 'low' ) ) );
+		if ( in_array( $raw, array( 'low', 'medium', 'high' ), true ) ) {
+			return $raw;
+		}
+
+		return 'low';
+	}
+
+	/**
+	 * Whether a Claude model identifier targets the Claude 5.x generation.
+	 *
+	 * @param string $model Claude model ID.
+	 * @return bool
+	 */
+	private static function is_claude_5_model( string $model ): bool {
+		return 1 === preg_match( '/claude-(?:haiku|sonnet|opus)-5/i', $model );
+	}
+
+	/**
 	 * Whether automatic cross-provider failover is enabled.
 	 *
 	 * @return bool
@@ -462,12 +486,30 @@ class Gear_Engine_AI_Client {
 			}
 		}
 
+		$is_claude_5 = self::is_claude_5_model( $model );
+		$max_tokens  = isset( $request['max_tokens'] ) ? max( 128, (int) $request['max_tokens'] ) : 1200;
+		$effort      = 'low';
+
+		if ( $is_claude_5 ) {
+			$raw_effort = strtolower( trim( (string) ( $request['claude_effort'] ?? self::get_claude_effort() ) ) );
+			$effort     = in_array( $raw_effort, array( 'low', 'medium', 'high' ), true ) ? $raw_effort : 'low';
+			if ( 'high' === $effort ) {
+				$max_tokens = max( $max_tokens, 4096 );
+			} elseif ( 'medium' === $effort ) {
+				$max_tokens = max( $max_tokens, 2400 );
+			}
+		}
+
 		$payload = array(
-			'model'       => $model,
-			'max_tokens'  => isset( $request['max_tokens'] ) ? max( 128, (int) $request['max_tokens'] ) : 1200,
-			'temperature' => isset( $request['temperature'] ) ? (float) $request['temperature'] : 0.1,
-			'messages'    => $messages,
+			'model'      => $model,
+			'max_tokens' => $max_tokens,
+			'messages'   => $messages,
 		);
+
+		// Legacy sampling parameters like temperature trigger 400 Bad Request on Claude 5.x models.
+		if ( ! $is_claude_5 ) {
+			$payload['temperature'] = isset( $request['temperature'] ) ? (float) $request['temperature'] : 0.1;
+		}
 
 		if ( ! empty( $request['system'] ) && is_string( $request['system'] ) ) {
 			$payload['system'] = array(
@@ -506,6 +548,11 @@ class Gear_Engine_AI_Client {
 			}
 		}
 
+		$output_config = array();
+		if ( $is_claude_5 ) {
+			$output_config['effort'] = $effort;
+		}
+
 		$schema_root_type = is_array( $schema ) ? strtolower( (string) ( $schema['type'] ?? '' ) ) : '';
 		if (
 			$expect_json
@@ -514,12 +561,14 @@ class Gear_Engine_AI_Client {
 			&& ! empty( $schema )
 			&& 'object' === $schema_root_type
 		) {
-			$payload['output_config'] = array(
-				'format' => array(
-					'type'   => 'json_schema',
-					'schema' => self::normalize_json_schema( $schema ),
-				),
+			$output_config['format'] = array(
+				'type'   => 'json_schema',
+				'schema' => self::normalize_json_schema( $schema ),
 			);
+		}
+
+		if ( ! empty( $output_config ) ) {
+			$payload['output_config'] = $output_config;
 		}
 
 		return $payload;

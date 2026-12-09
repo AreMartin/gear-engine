@@ -295,8 +295,47 @@ $claude_array_schema = Gear_Engine_AI_Client::build_claude_payload(
 	'claude-haiku-5-5'
 );
 assert_pc(
-	! isset( $claude_array_schema['output_config'] ),
-	'ai_client: Claude skips output_config when root schema type is array'
+	! isset( $claude_array_schema['output_config']['format'] ),
+	'ai_client: Claude skips output_config.format when root schema type is array'
+);
+
+$claude_5_low = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages' => array( array( 'role' => 'user', 'text' => 'Hei' ) ),
+	),
+	'claude-haiku-5-5'
+);
+$claude_5_medium = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages'      => array( array( 'role' => 'user', 'text' => 'Hei' ) ),
+		'claude_effort' => 'medium',
+	),
+	'claude-haiku-5-5'
+);
+$claude_5_high = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages'      => array( array( 'role' => 'user', 'text' => 'Hei' ) ),
+		'claude_effort' => 'high',
+	),
+	'claude-haiku-5-5'
+);
+$claude_4_legacy = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages' => array( array( 'role' => 'user', 'text' => 'Hei' ) ),
+	),
+	'claude-haiku-4-5'
+);
+assert_pc(
+	! isset( $claude_5_low['temperature'] )
+	&& 'low' === ( $claude_5_low['output_config']['effort'] ?? '' )
+	&& 1200 === ( $claude_5_low['max_tokens'] ?? 0 )
+	&& 'medium' === ( $claude_5_medium['output_config']['effort'] ?? '' )
+	&& ( $claude_5_medium['max_tokens'] ?? 0 ) >= 2400
+	&& 'high' === ( $claude_5_high['output_config']['effort'] ?? '' )
+	&& ( $claude_5_high['max_tokens'] ?? 0 ) >= 4096
+	&& isset( $claude_4_legacy['temperature'] )
+	&& ! isset( $claude_4_legacy['output_config']['effort'] ),
+	'ai_client: Claude 5.x omits temperature, applies output_config.effort, and scales max_tokens while keeping legacy 4.5 compatibility'
 );
 
 $gemini_followup = Gear_Engine_AI_Client::build_gemini_payload(

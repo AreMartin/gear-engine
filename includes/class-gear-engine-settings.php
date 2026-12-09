@@ -422,6 +422,34 @@ class Gear_Engine_Settings {
 
 		register_setting(
 			self::OPTION_GROUP,
+			'gear_engine_claude_effort',
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => array( $this, 'sanitize_claude_effort' ),
+				'default'           => 'low',
+			)
+		);
+
+		add_settings_field(
+			'gear_engine_claude_effort',
+			__( 'Claude Effort (Thinking)', 'gear-engine' ),
+			array( $this, 'render_field_select' ),
+			self::PAGE_SLUG,
+			'gae_section_ai',
+			array(
+				'id'          => 'gear_engine_claude_effort',
+				'default'     => 'low',
+				'options'     => array(
+					'low'    => __( 'low — Fastest & lowest cost (Recommended for chat)', 'gear-engine' ),
+					'medium' => __( 'medium — Balanced adaptive thinking', 'gear-engine' ),
+					'high'   => __( 'high — Deepest reasoning (Higher latency & cost)', 'gear-engine' ),
+				),
+				'description' => __( 'Controls adaptive thinking effort for Claude 5.x models (e.g. claude-haiku-5-5) via output_config.effort.', 'gear-engine' ),
+			)
+		);
+
+		register_setting(
+			self::OPTION_GROUP,
 			'gear_engine_ai_failover',
 			array(
 				'type'              => 'boolean',
@@ -1051,6 +1079,17 @@ class Gear_Engine_Settings {
 	public function sanitize_thinking_level( $value ): string {
 		$val = is_scalar( $value ) ? strtoupper( sanitize_text_field( (string) $value ) ) : 'LOW';
 		return in_array( $val, array( 'LOW', 'MEDIUM', 'HIGH' ), true ) ? $val : 'LOW';
+	}
+
+	/**
+	 * Sanitize Claude adaptive thinking effort level.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string
+	 */
+	public function sanitize_claude_effort( $value ): string {
+		$val = is_scalar( $value ) ? strtolower( sanitize_text_field( (string) $value ) ) : 'low';
+		return in_array( $val, array( 'low', 'medium', 'high' ), true ) ? $val : 'low';
 	}
 
 	/**
