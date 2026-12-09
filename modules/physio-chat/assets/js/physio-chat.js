@@ -579,6 +579,14 @@
         }
     };
 
+    function scrollToBottom() {
+        requestAnimationFrame(() => {
+            const scrollArea = document.getElementById('fysio-chat-scroll');
+            if (!scrollArea) return;
+            scrollArea.scrollTo({ top: scrollArea.scrollHeight, behavior: 'smooth' });
+        });
+    }
+
     function scrollToSmart() {
         requestAnimationFrame(() => {
             const scrollArea = document.getElementById('fysio-chat-scroll');
@@ -589,7 +597,18 @@
             if (messages.length > 0) {
                 const lastMsg = messages[messages.length - 1];
                 if (lastMsg.offsetHeight > scrollArea.clientHeight * 0.6) {
-                    lastMsg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    const areaRect = scrollArea.getBoundingClientRect();
+                    const lastRect = lastMsg.getBoundingClientRect();
+                    const header = document.querySelector('.fysio-app-container .fysio-chat-header');
+                    let topOffset = 104;
+                    if (header) {
+                        const headerRect = header.getBoundingClientRect();
+                        if (headerRect.height > 0) {
+                            topOffset = Math.max(96, Math.round(headerRect.bottom - areaRect.top + 16));
+                        }
+                    }
+                    const targetTop = Math.max(0, scrollArea.scrollTop + (lastRect.top - areaRect.top) - topOffset);
+                    scrollArea.scrollTo({ top: targetTop, behavior: 'smooth' });
                 } else {
                     scrollArea.scrollTo({ top: scrollArea.scrollHeight, behavior: 'smooth' });
                 }
@@ -1057,6 +1076,65 @@
 
         if (!input || !msgContainer) return;
 
+        const appContainer = document.querySelector('.fysio-app-container');
+        const printContainer = document.getElementById('print-container');
+
+        function syncViewport() {
+            if (!appContainer || appContainer.dataset.fullscreen !== 'true') return;
+
+            let adminBarBottom = 0;
+            const adminBar = document.getElementById('wpadminbar');
+            if (adminBar) {
+                const barRect = adminBar.getBoundingClientRect();
+                if (barRect.height > 0) {
+                    adminBarBottom = Math.max(0, Math.round(barRect.bottom));
+                }
+            }
+
+            const vv = window.visualViewport;
+            if (vv) {
+                const vpTop = Math.max(Math.round(vv.offsetTop), adminBarBottom);
+                const coveredTop = Math.max(0, adminBarBottom - vv.offsetTop);
+                const vpHeight = Math.max(260, Math.round(vv.height - coveredTop));
+                appContainer.style.setProperty('--fysio-vp-top', vpTop + 'px');
+                appContainer.style.setProperty('--fysio-vp-height', vpHeight + 'px');
+
+                const kbOpen = (window.innerHeight - vv.height) > 120;
+                appContainer.classList.toggle('is-keyboard-open', kbOpen);
+                if (kbOpen && window.scrollY !== 0) {
+                    window.scrollTo(0, 0);
+                }
+            } else {
+                appContainer.style.setProperty('--fysio-vp-top', adminBarBottom + 'px');
+                appContainer.style.setProperty('--fysio-vp-height', Math.max(260, window.innerHeight - adminBarBottom) + 'px');
+                appContainer.classList.remove('is-keyboard-open');
+            }
+        }
+
+        if (appContainer && appContainer.dataset.fullscreen === 'true') {
+            document.documentElement.classList.add('fysio-chat-fullscreen-active');
+            document.body.classList.add('fysio-chat-fullscreen-active');
+
+            if (!document.body.classList.contains('wp-admin')) {
+                if (printContainer && printContainer.parentElement !== document.body) {
+                    document.body.appendChild(printContainer);
+                }
+                if (appContainer.parentElement !== document.body) {
+                    document.body.appendChild(appContainer);
+                }
+            }
+
+            syncViewport();
+            window.addEventListener('resize', syncViewport);
+            window.addEventListener('orientationchange', () => {
+                setTimeout(syncViewport, 120);
+            });
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener('resize', syncViewport);
+                window.visualViewport.addEventListener('scroll', syncViewport);
+            }
+        }
+
         // Web Speech API (Speech-to-Text for Digital Fysio input bar)
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
         let recognition = null;
@@ -1188,7 +1266,7 @@
         }
 
         input.addEventListener('input', function() {
-            this.style.height = '48px';
+            this.style.height = '44px';
             this.style.height = Math.min(this.scrollHeight, 120) + 'px';
             if (this.value.trim().length > 0 && !isSending) {
                 sendBtn.classList.remove('fysio-send-disabled');
@@ -1202,7 +1280,16 @@
         });
 
         input.addEventListener('focus', () => {
-            setTimeout(scrollToSmart, 280);
+            setTimeout(() => {
+                syncViewport();
+                const scrollArea = document.getElementById('fysio-chat-scroll');
+                if (scrollArea) {
+                    const distFromBottom = scrollArea.scrollHeight - scrollArea.scrollTop - scrollArea.clientHeight;
+                    if (distFromBottom < 260) {
+                        scrollToBottom();
+                    }
+                }
+            }, 280);
         });
 
         input.addEventListener('keydown', (e) => {

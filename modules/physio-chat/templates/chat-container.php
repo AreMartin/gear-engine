@@ -10,17 +10,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 ?>
 <?php
+$gear_engine_fullscreen_raw = $atts['fullscreen'] ?? 'true';
+$gear_engine_is_fullscreen  = filter_var( $gear_engine_fullscreen_raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE );
+if ( null === $gear_engine_is_fullscreen ) {
+	$gear_engine_is_fullscreen = true;
+}
+
 $gear_engine_chat_height = isset( $atts['height'] ) && is_string( $atts['height'] ) ? trim( $atts['height'] ) : '100dvh';
 if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_chat_height ) ) {
 	$gear_engine_chat_height = '100dvh';
 }
+
+$gear_engine_mode_class = $gear_engine_is_fullscreen ? 'fysio-app-container--fullscreen' : 'fysio-app-container--embedded';
+$gear_engine_style_attr = '';
+if ( ! $gear_engine_is_fullscreen && '100dvh' !== $gear_engine_chat_height ) {
+	$gear_engine_style_attr = ' style="--fysio-chat-height: ' . esc_attr( $gear_engine_chat_height ) . ';"';
+}
 ?>
 <div id="print-container" class="hidden"></div>
 
-<div class="fysio-app-container w-full h-[100dvh] relative overflow-hidden bg-[#F8FAFC]" style="height: <?php echo esc_attr( $gear_engine_chat_height ); ?>;">
+<div class="fysio-app-container <?php echo esc_attr( $gear_engine_mode_class ); ?> w-full bg-[#F8FAFC]" data-fullscreen="<?php echo $gear_engine_is_fullscreen ? 'true' : 'false'; ?>"<?php echo $gear_engine_style_attr; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in construction above. ?>>
 	
 	<!-- Top Navigation Header -->
-	<header class="absolute top-4 sm:top-6 left-1/2 -translate-x-1/2 z-40 print-hidden w-[calc(100%-2rem)] max-w-[860px]">
+	<header class="fysio-chat-header absolute left-1/2 -translate-x-1/2 z-40 print-hidden w-[calc(100%-2rem)] max-w-[860px]">
 		<div class="glass-pill rounded-full px-5 py-3 sm:py-4 flex items-center justify-between fysio-header-grid">
 			<div class="flex justify-start">
 				<button type="button" onclick="window.history.back();" class="fysio-header-btn flex items-center gap-1.5 text-[13px] sm:text-[14px] font-medium transition-colors cursor-pointer">
@@ -42,7 +54,7 @@ if ( ! preg_match( '/^\d+(?:\.\d+)?(?:px|vh|dvh|svh|rem|%)$/i', $gear_engine_cha
 	</header>
 
 	<!-- Main Chat Scrollable Stream -->
-	<main id="fysio-chat-scroll" class="fysio-chat-scroll absolute inset-0 overflow-y-auto no-scrollbar w-full flex flex-col items-center pt-32 pb-44">
+	<main id="fysio-chat-scroll" class="fysio-chat-scroll overflow-y-auto no-scrollbar w-full flex flex-col items-center">
 		<div class="w-full px-4 sm:px-6 flex flex-col gap-6 relative" style="max-width: 900px;">
 			
 			<!-- Default Greeting -->
