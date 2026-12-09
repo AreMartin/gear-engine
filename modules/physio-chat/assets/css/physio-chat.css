@@ -2302,3 +2302,11 @@ a.fysio-article-card:hover {
 		margin: 1cm;
 	}
 }
+
+.fysio-inline-sponsored {
+	font-size: 0.78em;
+	font-weight: 400;
+	color: #64748b;
+	margin-left: 0.25em;
+	white-space: nowrap;
+}

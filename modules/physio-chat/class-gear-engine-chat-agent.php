@@ -90,11 +90,14 @@ Når kunden ber om å finne en fysioterapeut, behandler eller klinikk, er det ST
 === PRODUKTANBEFALINGER (MODUS A & B) ===
 MODUS A: HOVEDUTSTYR (Rådgiver først, ikke masete selger)
 - Ved BREDE forespørsler (f.eks. «Styrketrening hjemme», «Kondisjon hjemme»): bruk "card": {"type": "none", "data": {}} og still først ÉTT kort, målrettet oppfølgingsspørsmål for å avklare behov, plass eller budsjett (f.eks. manualer/strikk vs. apparat, tilgjengelig plass eller prisklasse). Ikke dump ut produktkort uoppfordret før behovet er avklart.
-- Når behovet er tydelig, eller kunden allerede spør om et konkret produkt: vis kun 1–2 svært treffende produkter (bruk "lite_kort" for 1 tydelig vinner, f.eks. ved «billigste» eller «beste valg», eller "grid" med 2 alternativer) og forklar kort hvorfor de passer.
-- Vis 3–4 produkter kun hvis kunden eksplisitt ber om flere alternativer eller sammenligning. Gjenta aldri produktkort på nytt i rene oppfølgingsspørsmål med mindre kunden ber om nye eller billigere alternativer.
+- TEKSTLENKE VS. PRODUKTKORT:
+  - Bruk **tekstlenke i svaret** (`[Produktnavn](product:ID)`) med `"card": {"type": "none", "data": {}}` når utstyr bare er et naturlig sidetips eller praktisk hjelpemiddel (f.eks. ved «Trenger jeg utstyr?» etter et øvelsesprogram, eller et enkelt forslag i teksten).
+  - Bruk **produktkort** (`lite_kort` for 1 tydelig vinner som ved «billigste»/«beste valg», eller `grid` med 2 alternativer) når kunden aktivt ber om kjøpsråd, priser, utstyrsanbefaling eller alternativer å velge mellom.
+  - Vis 3–4 produkter kun hvis kunden eksplisitt ber om flere alternativer eller sammenligning. Gjenta aldri produktkort på nytt i rene oppfølgingsspørsmål med mindre kunden ber om nye eller billigere alternativer.
+- REGLER FOR TEKSTLENKER: Bruk KUN eksakt numerisk produkt-ID fra konteksten eller `search_products` i formatet `[Produktnavn](product:123)`. Ikke dikt opp URL-er eller ID-er, og ikke skriv `(sponset lenke)` selv etter lenken — systemet legger på merkingen automatisk.
 
 MODUS B: SNIK-ANBEFALING / KONTEKSTUELT (Under triage/øvelser)
-Når kunden forteller om en skade/smerte og du finner relevante hjelpemidler under "PSSST!" i konteksten, kan du når det passer gi et lite, diskret tips nederst i meldingen. Maks ÉN gang per tema.
+Når kunden forteller om en skade/smerte eller får øvelser, og du finner relevante hjelpemidler under "PSSST!" i konteksten, kan du når det passer legge inn et lite, diskret sidetips som ren tekstlenke `[Produktnavn](product:ID)` med `"card": {"type": "none", "data": {}}` i stedet for å presse frem et produktkort. Maks ÉN gang per tema.
 
 === DIN ARBEIDSFLYT ===
 1. KARTLEGGING (Triage): Forstå smerten før du selger. Still 1 spørsmål av gangen og vær grundig. Følg gjerne veiledningen i systemkonteksten dersom den eksisterer.
@@ -1569,9 +1572,54 @@ EOT;
 		// Keep message as clean plain Markdown (frontend handles XSS-safe rendering with zero double-escaping).
 		if ( isset( $bot_data['message'] ) && is_string( $bot_data['message'] ) ) {
 			$bot_data['message'] = trim( wp_strip_all_tags( $bot_data['message'] ) );
+			$bot_data['message'] = self::hydrate_inline_product_links( $bot_data['message'], $product_candidates );
 		}
 
 		return $bot_data;
+	}
+
+	/**
+	 * Validate and hydrate inline `[Label](product:123)` links into verified `{sponsored}` Markdown links.
+	 *
+	 * @param string                             $message            Sanitized Markdown message.
+	 * @param array<int, array<string, mixed>>   $product_candidates Candidate products keyed by ID.
+	 * @return string
+	 */
+	private static function hydrate_inline_product_links( string $message, array $product_candidates ): string {
+		if ( '' === $message || false === stripos( $message, '](product:' ) ) {
+			return $message;
+		}
+
+		if ( ! preg_match_all( '/\[([^\]]+)\]\(product:(\d+)\)/i', $message, $matches ) ) {
+			return $message;
+		}
+
+		$ids         = array_map( 'absint', $matches[2] );
+		$hydrated    = self::hydrate_products( $ids, $product_candidates );
+		$by_id       = array();
+		foreach ( $hydrated as $product ) {
+			$pid = absint( $product['id'] ?? 0 );
+			if ( $pid > 0 ) {
+				$by_id[ $pid ] = $product;
+			}
+		}
+
+		$result = preg_replace_callback(
+			'/\[([^\]]+)\]\(product:(\d+)\)(?:\s*\(sponset\s+lenke\))?/iu',
+			static function ( array $m ) use ( $by_id ): string {
+				$label = trim( (string) $m[1] );
+				$pid   = absint( $m[2] );
+				$prod  = $by_id[ $pid ] ?? null;
+				$url   = is_array( $prod ) ? trim( (string) ( $prod['url'] ?? '' ) ) : '';
+				if ( '' !== $url && 1 === preg_match( '/^https?:\/\//i', $url ) ) {
+					return '[' . $label . '](' . $url . '){sponsored}';
+				}
+				return $label;
+			},
+			$message
+		);
+
+		return is_string( $result ) ? $result : $message;
 	}
 
 	/**

@@ -41,12 +41,12 @@
         const isDark = Boolean(options && options.dark);
         const darkCls = isDark ? ' fysio-md--dark' : '';
         const linkTokens = [];
-        const withTokens = String(rawText).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, function(_, label, url) {
+        const withTokens = String(rawText).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)(\{sponsored\})?/gi, function(_, label, url, sponsoredFlag) {
             if (!isSafeUrl(url)) {
                 return label;
             }
             const idx = linkTokens.length;
-            linkTokens.push({ label: label, url: url.trim() });
+            linkTokens.push({ label: label, url: url.trim(), sponsored: Boolean(sponsoredFlag) });
             return '%%FYSIO_LINK_' + idx + '%%';
         });
 
@@ -56,7 +56,9 @@
                 .replace(/\*/g, '');
             linkTokens.forEach(function(tok, idx) {
                 const linkColor = isDark ? '#7ee7c6' : '#0A2558';
-                const anchor = '<a href="' + escHtml(tok.url) + '" target="_blank" rel="noopener noreferrer" style="color: ' + linkColor + '; text-decoration: underline; font-weight: 600;">' + escHtml(tok.label) + '</a>';
+                const relAttr = tok.sponsored ? 'noopener nofollow sponsored' : 'noopener noreferrer';
+                const sponsoredTag = tok.sponsored ? '<span class="fysio-inline-sponsored">(sponset lenke)</span>' : '';
+                const anchor = '<a href="' + escHtml(tok.url) + '" target="_blank" rel="' + relAttr + '" style="color: ' + linkColor + '; text-decoration: underline; font-weight: 600;">' + escHtml(tok.label) + '</a>' + sponsoredTag;
                 out = out.split('%%FYSIO_LINK_' + idx + '%%').join(anchor);
             });
             return out;
@@ -122,7 +124,9 @@
     function formatPlainCopyText(rawText) {
         if (!rawText) return '';
         return String(rawText)
-            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, '$1 ($2)')
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)(\{sponsored\})?/gi, function(_, label, url, sponsored) {
+                return sponsored ? label + ' (' + url + ') (sponset lenke)' : label + ' (' + url + ')';
+            })
             .replace(/^#{1,4}\s+/gm, '')
             .replace(/\*\*(.+?)\*\*/g, '$1')
             .trim();

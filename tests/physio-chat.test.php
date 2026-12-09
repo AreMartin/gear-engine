@@ -611,6 +611,20 @@ assert_pc(
 	'chat_agent: Preserves flat lite_kort and hydrates via product_id'
 );
 
+$inline_links = $norm->invoke(
+	null,
+	array(
+		'message' => 'Prøv [Abilica treningsmatte](product:501) (sponset lenke) eller [Ukjent](product:999999).',
+		'card'    => array( 'type' => 'none', 'data' => array() ),
+	),
+	array(),
+	array( 501 => $real_match[0] )
+);
+assert_pc(
+	'Prøv [Abilica treningsmatte](https://example.com/tp150){sponsored} eller Ukjent.' === ( $inline_links['message'] ?? '' ),
+	'chat_agent: Hydrates inline product:ID links to {sponsored}, deduplicates trailing tag, and strips unknown IDs'
+);
+
 // 7. Compact triage history extraction.
 $compact_history = array(
 	array(
