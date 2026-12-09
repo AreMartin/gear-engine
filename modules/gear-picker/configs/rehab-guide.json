@@ -30,6 +30,11 @@
 			"varmepute",
 			"treningsstrikk",
 			"minibands",
+			"miniband",
+			"motstandsbånd",
+			"elastikkbånd",
+			"powerband",
+			"rehabstrikk",
 			"kompresjon",
 			"kompressjon",
 			"ortose"
@@ -195,6 +200,34 @@
 				"fotsåle",
 				"føtter"
 			]
+		},
+		"resistance": {
+			"type": "flag",
+			"keywords": [
+				"treningsstrikk",
+				"minibands",
+				"miniband",
+				"elastikkbånd",
+				"motstandsbånd",
+				"gummistrikk",
+				"rehabstrikk",
+				"powerband"
+			]
+		},
+		"area_shoulder": {
+			"type": "flag",
+			"keywords": [
+				"skulder",
+				"skulderstøtte",
+				"skulderledd",
+				"rotator",
+				"nakke",
+				"albue",
+				"albuestøtte",
+				"håndledd",
+				"håndleddsstøtte",
+				"overkropp"
+			]
 		}
 	},
 	"pills": [
@@ -215,6 +248,10 @@
 			"text": "Egenbehandling"
 		},
 		{
+			"field": "resistance",
+			"text": "Opptrening med strikk"
+		},
+		{
 			"field": "heat_cold",
 			"text": "Varme & Kulde"
 		},
@@ -229,6 +266,10 @@
 		{
 			"field": "area_ankle",
 			"text": "For ankel/fot"
+		},
+		{
+			"field": "area_shoulder",
+			"text": "For skulder/overkropp"
 		}
 	],
 	"limit": 4,
@@ -306,6 +347,19 @@
 					"require": [
 						{
 							"field": "massage",
+							"op": "is",
+							"value": true
+						}
+					]
+				},
+				{
+					"val": "resistance",
+					"title": "Opptrening og styrke med strikk",
+					"desc": "Treningsstrikk og minibands for skånsom styrking av skulder, hofte og kne.",
+					"icon": "activity",
+					"require": [
+						{
+							"field": "resistance",
 							"op": "is",
 							"value": true
 						}
@@ -395,6 +449,37 @@
 							"op": "is",
 							"value": true,
 							"points": 10
+						}
+					]
+				},
+				{
+					"val": "shoulder",
+					"title": "Skulder / Nakke / Arm",
+					"desc": "Skuldersmerter, stiv nakke, tennisalbue eller håndleddsplager.",
+					"require": [
+						{
+							"field": "area_shoulder",
+							"op": "is",
+							"value": true,
+							"if": {
+								"step": "goal",
+								"op": "is",
+								"value": "support"
+							}
+						}
+					],
+					"bonus": [
+						{
+							"field": "area_shoulder",
+							"op": "is",
+							"value": true,
+							"points": 10
+						},
+						{
+							"field": "resistance",
+							"op": "is",
+							"value": true,
+							"points": 6
 						}
 					]
 				},
@@ -526,6 +611,132 @@
 			"op": "lte",
 			"ref": "b",
 			"mul": 1.25
+		},
+		{
+			"field": "support",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "goal",
+				"op": "is",
+				"value": "support"
+			}
+		},
+		{
+			"field": "pedal",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "goal",
+				"op": "is",
+				"value": "movement"
+			}
+		},
+		{
+			"field": "balance",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "goal",
+				"op": "is",
+				"value": "balance"
+			}
+		},
+		{
+			"field": "massage",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "goal",
+				"op": "is",
+				"value": "massage"
+			}
+		},
+		{
+			"field": "resistance",
+			"op": "is",
+			"value": true,
+			"if": {
+				"step": "goal",
+				"op": "is",
+				"value": "resistance"
+			}
+		},
+		{
+			"field": "area_knee",
+			"op": "is",
+			"value": true,
+			"if": {
+				"all": [
+					{
+						"step": "goal",
+						"op": "is",
+						"value": "support"
+					},
+					{
+						"step": "area",
+						"op": "is",
+						"value": "knee"
+					}
+				]
+			}
+		},
+		{
+			"field": "area_back",
+			"op": "is",
+			"value": true,
+			"if": {
+				"all": [
+					{
+						"step": "goal",
+						"op": "is",
+						"value": "support"
+					},
+					{
+						"step": "area",
+						"op": "is",
+						"value": "back"
+					}
+				]
+			}
+		},
+		{
+			"field": "area_ankle",
+			"op": "is",
+			"value": true,
+			"if": {
+				"all": [
+					{
+						"step": "goal",
+						"op": "is",
+						"value": "support"
+					},
+					{
+						"step": "area",
+						"op": "is",
+						"value": "ankle"
+					}
+				]
+			}
+		},
+		{
+			"field": "area_shoulder",
+			"op": "is",
+			"value": true,
+			"if": {
+				"all": [
+					{
+						"step": "goal",
+						"op": "is",
+						"value": "support"
+					},
+					{
+						"step": "area",
+						"op": "is",
+						"value": "shoulder"
+					}
+				]
+			}
 		}
 	],
 	"scoring": {
@@ -633,10 +844,35 @@
 					]
 				},
 				"text": "Anbefales fordi egenbehandling med massasje og varme/kulde løser opp stive muskler og demper smerter i hvile."
+			},
+			{
+				"when": {
+					"all": [
+						{
+							"step": "goal",
+							"op": "is",
+							"value": "support"
+						},
+						{
+							"step": "area",
+							"op": "is",
+							"value": "shoulder"
+						}
+					]
+				},
+				"text": "Anbefales fordi målrettet støtte rundt skulder, nakke eller arm gir avlastning uten å hindre skånsom bevegelse."
+			},
+			{
+				"when": {
+					"step": "goal",
+					"op": "is",
+					"value": "resistance"
+				},
+				"text": "Anbefales fordi treningsstrikk gir kontrollert, progressiv motstand som er ideell ved skulder- og leddopptrening."
 			}
 		],
 		"best_offer": "Et svært godt tilbud på et anerkjent hjelpemiddel akkurat nå.",
-		"fallback_notice": "Budsjettet eller kroppvekten din var utenfor det som matchet behovet ditt presist. Vi viser nærliggende alternativer — sjekk produktets maks belastning før kjøp.",
+		"fallback_notice": "Ingen produkter traff både valgt hjelpemiddeltype og nøyaktig budsjett/vektgrense. Vi viser relevante treff innenfor samme hjelpemiddeltype — juster budsjettet for flere valg.",
 		"pool": [
 			{
 				"when": {
@@ -701,6 +937,22 @@
 					"value": true
 				},
 				"text": "Leddbandstøtte og stabilitet for ankel og fotbue."
+			},
+			{
+				"when": {
+					"field": "resistance",
+					"op": "is",
+					"value": true
+				},
+				"text": "Skånsom og presis motstandstrening med strikk for opptrening hjemme."
+			},
+			{
+				"when": {
+					"field": "area_shoulder",
+					"op": "is",
+					"value": true
+				},
+				"text": "Tilpasset avlastning og støtte for skulder, albue eller håndledd."
 			}
 		],
 		"generic": [

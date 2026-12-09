@@ -121,6 +121,7 @@
 			water:        { icon: 'water',   tone: 'teal' },
 			circulation:  { icon: 'gentle',  tone: 'teal' },
 			balance:      { icon: 'target',  tone: 'blue' },
+			resistance:   { icon: 'target',  tone: 'teal' },
 			heavy:        { icon: 'heavy',   tone: 'navy' }
 		};
 		var byIcon = {
