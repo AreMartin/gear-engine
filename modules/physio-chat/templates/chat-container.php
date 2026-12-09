@@ -119,7 +119,7 @@ if ( ! $gear_engine_is_fullscreen && '100dvh' !== $gear_engine_chat_height ) {
 					</div>
 				</div>
 			</form>
-			<p class="fysio-chat-disclaimer"><?php esc_html_e( 'AI-veiledning erstatter ikke lege eller fysioterapeut. Ikke del personnummer. Ved akutt fare, ring 113 / legevakt 116 117.', 'gear-engine' ); ?></p>
+			<p class="fysio-chat-disclaimer"><?php esc_html_e( 'AI-veiledning erstatter ikke lege eller fysioterapeut. Chathistorikk lagres ikke hos oss – ikke del personnummer. Ved akutt fare, ring 113 / legevakt 116 117.', 'gear-engine' ); ?></p>
 		</div>
 	</footer>
 
