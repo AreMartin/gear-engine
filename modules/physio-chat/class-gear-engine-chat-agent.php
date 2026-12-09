@@ -433,23 +433,149 @@ EOT;
 	}
 
 	/**
+	 * Extract a bare city/location reply when the previous model turn asked where to search for a clinic.
+	 *
+	 * @param string            $user_message Current user message.
+	 * @param array<int, mixed> $history      Chat history.
+	 * @return string Trimmed location query string, or empty string when not a direct location reply.
+	 */
+	public static function extract_direct_clinic_location( string $user_message, array $history ): string {
+		if ( ! self::bot_asked_for_clinic_location( $history ) ) {
+			return '';
+		}
+
+		$normalized = preg_replace( '/\s+/u', ' ', trim( $user_message ) );
+		$trimmed    = is_string( $normalized ) ? $normalized : trim( $user_message );
+		$len        = mb_strlen( $trimmed, 'UTF-8' );
+		if ( '' === $trimmed || $len < 2 || $len > 50 || false !== strpos( $trimmed, '?' ) ) {
+			return '';
+		}
+		if ( 1 !== preg_match( '/^[\p{L}\p{N}\s\-,.\']+$/u', $trimmed ) ) {
+			return '';
+		}
+
+		$tokens = preg_split( '/\s+/u', $trimmed, -1, PREG_SPLIT_NO_EMPTY );
+		if ( ! is_array( $tokens ) || count( $tokens ) > 4 ) {
+			return '';
+		}
+
+		if (
+			self::is_topic_reset_message( $trimmed )
+			|| '' !== self::detect_body_area( $trimmed )
+			|| self::has_product_intent( $trimmed )
+			|| self::has_research_intent( $trimmed )
+		) {
+			return '';
+		}
+
+		$non_location_terms = array(
+			'nei', 'ikke', 'avbryt', 'glem', 'vondt', 'smerte', 'skade', 'øvels',
+			'program', 'trening', 'utstyr', 'pris', 'hva', 'hvordan', 'hvorfor',
+			'kan du', 'prøv igjen', 'prøv et annet sted', 'hjelpemid',
+		);
+		$lower = mb_strtolower( $trimmed, 'UTF-8' );
+		if ( self::contains_any( $lower, $non_location_terms ) ) {
+			return '';
+		}
+
+		return $trimmed;
+	}
+
+	/**
+	 * Build an instant deterministic response without calling the LLM for fixed starter flows and bare clinic city replies.
+	 *
+	 * @param string            $user_message Current user message.
+	 * @param array<int, mixed> $history      Chat history.
+	 * @param string            $area_slug    Scoped body-area slug, if any.
+	 * @return array<string, mixed>|null Response payload or null when normal AI handling is needed.
+	 */
+	public static function maybe_build_instant_response( string $user_message, array $history, string $area_slug = '' ): ?array {
+		$spaced = preg_replace( '/\s+/u', ' ', trim( $user_message ) );
+		$norm   = mb_strtolower( is_string( $spaced ) ? $spaced : trim( $user_message ), 'UTF-8' );
+		$norm   = rtrim( $norm, ".!? \t\n\r\0\x0B" );
+
+		if ( in_array( $norm, array( 'jeg har vondt et sted', 'start ny vurdering', 'ny vurdering', 'ny samtale' ), true ) ) {
+			return array(
+				'message'     => 'Greit, la oss finne ut av plagene dine. Hvor i kroppen sitter smerten eller ubehaget?',
+				'multiselect' => false,
+				'choices'     => array( 'Kne', 'Rygg', 'Skulder', 'Nakke', 'Hofte', 'Fot/ankel', 'Albue' ),
+				'card'        => array( 'type' => 'none', 'data' => array() ),
+			);
+		}
+
+		if ( in_array( $norm, array( 'finn en fysioterapeut', 'finn fysioterapeut', 'finn fysioterapeut i nærheten', 'prøv et annet sted' ), true ) ) {
+			if ( '' === trim( (string) get_option( 'gae_google_places_key', '' ) ) ) {
+				return array(
+					'message'     => 'Klinikksøk er ikke aktivert ennå fordi Google Places API-nøkkel mangler i Gear Engine > Settings.',
+					'multiselect' => false,
+					'card'        => array( 'type' => 'none', 'data' => array() ),
+					'choices'     => array( 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
+				);
+			}
+
+			return array(
+				'message'     => 'Gjerne! Hvilken by bor du i, eller hvor ønsker du å finne behandler? Velg en by under eller skriv inn stedet ditt.',
+				'multiselect' => false,
+				'choices'     => array( 'Oslo', 'Bergen', 'Trondheim', 'Stavanger', 'Tromsø' ),
+				'card'        => array( 'type' => 'none', 'data' => array() ),
+			);
+		}
+
+		$direct_loc = self::extract_direct_clinic_location( $user_message, $history );
+		if ( '' !== $direct_loc ) {
+			return self::build_clinic_lookup_response( $direct_loc, $area_slug );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Check whether the current turn is a short mid-triage symptom reply where extra article lookups are unnecessary.
+	 *
+	 * @param string               $user_message        Current user message.
+	 * @param bool                 $is_triage           Whether triage intent is active.
+	 * @param array<string, mixed> $triage              Completed triage snapshot (empty before conclusion).
+	 * @param bool                 $is_ovelser          Whether exercise intent is active.
+	 * @param bool                 $has_product_intent  Whether product intent is active.
+	 * @param bool                 $has_research_intent Whether research intent is active.
+	 * @return bool
+	 */
+	public static function is_short_mid_triage_reply(
+		string $user_message,
+		bool $is_triage,
+		array $triage,
+		bool $is_ovelser,
+		bool $has_product_intent,
+		bool $has_research_intent
+	): bool {
+		return $is_triage
+			&& empty( $triage )
+			&& ! $is_ovelser
+			&& ! $has_product_intent
+			&& ! $has_research_intent
+			&& mb_strlen( trim( $user_message ), 'UTF-8' ) < 80
+			&& false === strpos( $user_message, '?' );
+	}
+
+	/**
 	 * Select which function-calling tools to expose for the current turn.
 	 *
 	 * Pure triage or exercise turns do not pay extra tool-definition/roundtrip overhead
 	 * unless product, clinic, or research intent is present (or the turn is open/ambiguous).
 	 *
-	 * @param bool $is_clinic           Clinic/physiotherapist lookup intent.
-	 * @param bool $has_product_intent  Equipment/shopping intent.
-	 * @param bool $is_triage           Symptom assessment intent.
-	 * @param bool $is_ovelser          Exercise/rehab intent.
-	 * @param bool $has_research_intent Explicit research/evidence/PubMed intent.
+	 * @param bool $is_clinic              Clinic/physiotherapist lookup intent.
+	 * @param bool $has_product_intent     Equipment/shopping intent.
+	 * @param bool $is_triage              Symptom assessment intent.
+	 * @param bool $is_ovelser             Exercise/rehab intent.
+	 * @param bool $has_research_intent    Explicit research/evidence/PubMed intent.
+	 * @param bool $has_preloaded_products Whether pre-retrieval already provided sufficient products.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function select_tools( bool $is_clinic, bool $has_product_intent, bool $is_triage, bool $is_ovelser, bool $has_research_intent = false ): array {
+	public static function select_tools( bool $is_clinic, bool $has_product_intent, bool $is_triage, bool $is_ovelser, bool $has_research_intent = false, bool $has_preloaded_products = false ): array {
 		$is_open = ! $is_clinic && ! $has_product_intent && ! $is_triage && ! $is_ovelser && ! $has_research_intent;
 		$tools   = array();
 
-		if ( $has_product_intent || $is_open ) {
+		if ( ( $has_product_intent && ! $has_preloaded_products ) || $is_open ) {
 			$tools[] = array(
 				'name'        => 'search_products',
 				'description' => 'Søker i produktdatabasen etter treningsutstyr. Bruk KUN hvis de forhåndsinnlastede produktene i konteksten mangler det kunden spesifikt ber om.',
@@ -837,6 +963,11 @@ EOT;
 			$area_slug = self::detect_body_area( (string) $triage['category'] );
 		}
 
+		$instant_response = self::maybe_build_instant_response( $user_message, $history, $area_slug );
+		if ( null !== $instant_response ) {
+			return new WP_REST_Response( $instant_response, 200 );
+		}
+
 		$kw_ovelser = array( 'øvels', 'program', 'trening', 'rehab', 'styrke', 'tøy', 'opptrening' );
 		$kw_triage  = array( 'vondt', 'smerte', 'skade', 'verk', 'sliter', 'diagnose', 'hva kan det være', 'stiv', 'hoven', 'låser' );
 		$kw_clinic  = array( 'fysioterapeut', 'fysio', 'klinikk', 'behandler', 'manuellterapeut', 'kiropraktor', 'osteopat', 'naprapat', 'i nærheten' );
@@ -892,7 +1023,11 @@ EOT;
 			if ( ! empty( $t_result ) ) {
 				$injected_sections[] = "\nSYSTEM-DATA (ØVELSER FUNNET for {$area_slug}):\n" . wp_json_encode( $t_result );
 			}
-		} elseif ( ( $is_triage || ( '' !== $area_slug && ! $is_clinic && ! $is_ovelser ) ) && '' !== $area_slug ) {
+		} elseif (
+			( $is_triage || ( '' !== $area_slug && ! $is_clinic && ! $is_ovelser ) )
+			&& '' !== $area_slug
+			&& ( empty( $triage ) || self::contains_any( $current_lower, array( 'diagnose', 'hva kan det være', 'differensial' ) ) )
+		) {
 			$triage_guidance = self::build_triage_guidance( $area_slug );
 			if ( '' !== $triage_guidance ) {
 				$injected_sections[] = $triage_guidance;
@@ -912,8 +1047,17 @@ EOT;
 			}
 		}
 
-		// 5. Contextual cross-sell (PSSST!) only when body area is known and user isn't purely looking for a clinic.
-		if ( '' !== $area_slug && ! $is_clinic ) {
+		// 5. Contextual cross-sell (PSSST!) only on exercises, completed triage, or explicit aid/equipment intent.
+		if (
+			'' !== $area_slug
+			&& ! $is_clinic
+			&& (
+				$is_ovelser
+				|| ! empty( $triage )
+				|| $has_product_intent
+				|| self::contains_any( $current_lower, array( 'hjelpemid', 'støtte', 'utstyr', 'trenger jeg' ) )
+			)
+		) {
 			$assosiasjoner = array(
 				'fot-ankel' => array( 'balansebrett', 'balansepute', 'støttebind', 'ankelstøtte', 'såle', 'massasjeball' ),
 				'albue'     => array( 'støttebind', 'albuestøtte', 'kinesiotape', 'strikk' ),
@@ -944,6 +1088,7 @@ EOT;
 		}
 
 		// 6. Broad product pre-retrieval ONLY when the message carries shopping/equipment intent.
+		$broad_products = array();
 		if ( ! $is_clinic && $has_product_intent ) {
 			$clean_sokeord = self::extract_search_keywords( $combined_intent );
 			if ( ! empty( $clean_sokeord ) ) {
@@ -983,8 +1128,9 @@ EOT;
 			);
 		}
 
-		// 7. Site articles pre-retrieval so the AI can link relevant articles and render article cards.
-		if ( ! $is_clinic ) {
+		// 7. Site articles pre-retrieval (skipped on short mid-triage replies to avoid unnecessary DB queries/tokens).
+		$skip_articles = self::is_short_mid_triage_reply( $user_message, $is_triage, $triage, $is_ovelser, $has_product_intent, $has_research_intent );
+		if ( ! $is_clinic && ! $skip_articles ) {
 			$article_keywords = self::extract_search_keywords( $combined_intent );
 			if ( '' !== $area_slug ) {
 				array_unshift( $article_keywords, str_replace( '-', ' ', $area_slug ) );
@@ -1009,7 +1155,9 @@ EOT;
 			'parts' => array( array( 'text' => $final_user_prompt ) ),
 		);
 
-		$tools = self::select_tools( $is_clinic, $has_product_intent, $is_triage, $is_ovelser, $has_research_intent );
+		$wants_different_products = self::contains_any( $current_lower, array( 'andre', 'flere', 'alternativ', 'noe annet', 'annet merke' ) );
+		$has_preloaded_products   = ! $wants_different_products && ( count( $broad_products ) >= 2 || ( $wants_lowest_price && count( $broad_products ) >= 1 ) );
+		$tools                    = self::select_tools( $is_clinic, $has_product_intent, $is_triage, $is_ovelser, $has_research_intent, $has_preloaded_products );
 
 		$initial_request = array(
 			'system'          => $system_instruction,
@@ -1053,52 +1201,11 @@ EOT;
 
 			foreach ( $ai_res['tool_calls'] as $call ) {
 				if ( 'find_physiotherapist' === (string) ( $call['name'] ?? '' ) ) {
-					$fn_args    = is_array( $call['args'] ?? null ) ? $call['args'] : array();
-					$places_key = trim( (string) get_option( 'gae_google_places_key', '' ) );
-					if ( '' === $places_key ) {
-						return new WP_REST_Response(
-							array(
-								'message'     => 'Klinikksøk er ikke aktivert ennå fordi Google Places API-nøkkel mangler i Gear Engine > Settings.',
-								'multiselect' => false,
-								'card'        => array( 'type' => 'none', 'data' => array() ),
-								'choices'     => array( 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
-							),
-							200
-						);
-					}
-
-					$loc     = ! empty( $fn_args['location'] ) ? sanitize_text_field( (string) $fn_args['location'] ) : 'området';
-					$clinics = self::search_google_places( $loc );
-
-					if ( empty( $clinics ) ) {
-						return new WP_REST_Response(
-							array(
-								'message'     => 'Jeg fant dessverre ingen fysioterapeuter i ' . ucfirst( $loc ) . ' akkurat nå. Sjekk gjerne om stedsnavnet er stavet riktig, eller prøv en større by i nærheten.',
-								'multiselect' => false,
-								'card'        => array( 'type' => 'none', 'data' => array() ),
-								'choices'     => array( 'Prøv et annet sted', 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
-							),
-							200
-						);
-					}
-
-					$followup_choices = '' !== $area_slug
-						? array( 'Lag øvelser for ' . $area_slug, 'Hva kan dette være?', 'Finn nyttige hjelpemidler' )
-						: array( 'Lag treningsprogram', 'Finn riktig treningsutstyr', 'Start ny vurdering' );
+					$fn_args = is_array( $call['args'] ?? null ) ? $call['args'] : array();
+					$loc     = ! empty( $fn_args['location'] ) ? (string) $fn_args['location'] : 'området';
 
 					return new WP_REST_Response(
-						array(
-							'message'     => 'Det er veldig lurt å få en lokal fagperson til å undersøke plagene dine. Jeg har søkt opp noen av de best vurderte klinikkene i **' . ucfirst( $loc ) . "** for deg her:\n\nDu kan kontakte dem direkte eller se veibeskrivelse via knappene.",
-							'multiselect' => false,
-							'card'        => array(
-								'type' => 'liste',
-								'data' => array(
-									'tittel' => 'Klinikker i ' . ucfirst( $loc ),
-									'items'  => $clinics,
-								),
-							),
-							'choices'     => $followup_choices,
-						),
+						self::build_clinic_lookup_response( $loc, $area_slug ),
 						200
 					);
 				}
@@ -1299,6 +1406,54 @@ EOT;
 		}
 
 		return new WP_REST_Response( $bot_data, 200 );
+	}
+
+	/**
+	 * Build a clinic search response payload from Google Places without roundtripping back through the LLM.
+	 *
+	 * @param string $location  Location query string.
+	 * @param string $area_slug Active body-area slug, if any.
+	 * @return array<string, mixed>
+	 */
+	private static function build_clinic_lookup_response( string $location, string $area_slug ): array {
+		$places_key = trim( (string) get_option( 'gae_google_places_key', '' ) );
+		if ( '' === $places_key ) {
+			return array(
+				'message'     => 'Klinikksøk er ikke aktivert ennå fordi Google Places API-nøkkel mangler i Gear Engine > Settings.',
+				'multiselect' => false,
+				'card'        => array( 'type' => 'none', 'data' => array() ),
+				'choices'     => array( 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
+			);
+		}
+
+		$loc     = '' !== trim( $location ) ? sanitize_text_field( $location ) : 'området';
+		$clinics = self::search_google_places( $loc );
+
+		if ( empty( $clinics ) ) {
+			return array(
+				'message'     => 'Jeg fant dessverre ingen fysioterapeuter i ' . ucfirst( $loc ) . ' akkurat nå. Sjekk gjerne om stedsnavnet er stavet riktig, eller prøv en større by i nærheten.',
+				'multiselect' => false,
+				'card'        => array( 'type' => 'none', 'data' => array() ),
+				'choices'     => array( 'Prøv et annet sted', 'Lag treningsprogram', 'Finn riktig treningsutstyr' ),
+			);
+		}
+
+		$followup_choices = '' !== $area_slug
+			? array( 'Lag øvelser for ' . $area_slug, 'Hva kan dette være?', 'Finn nyttige hjelpemidler' )
+			: array( 'Lag treningsprogram', 'Finn riktig treningsutstyr', 'Start ny vurdering' );
+
+		return array(
+			'message'     => 'Det er veldig lurt å få en lokal fagperson til å undersøke plagene dine. Jeg har søkt opp noen av de best vurderte klinikkene i **' . ucfirst( $loc ) . "** for deg her:\n\nDu kan kontakte dem direkte eller se veibeskrivelse via knappene.",
+			'multiselect' => false,
+			'card'        => array(
+				'type' => 'liste',
+				'data' => array(
+					'tittel' => 'Klinikker i ' . ucfirst( $loc ),
+					'items'  => $clinics,
+				),
+			),
+			'choices'     => $followup_choices,
+		);
 	}
 
 	/**

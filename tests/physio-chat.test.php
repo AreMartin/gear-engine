@@ -909,5 +909,71 @@ assert_pc(
 	'template: tpl-klinikk-liste uses inert <template> and lazy img preserving {BILDE_URL}'
 );
 
+// Phase 1 latency optimizations: instant PHP responses, direct clinic city extraction, tool pruning, Claude multi-turn caching, mid-triage skip.
+$instant_pain = Gear_Engine_Chat_Agent::maybe_build_instant_response( 'Jeg har vondt et sted', array() );
+$instant_reset = Gear_Engine_Chat_Agent::maybe_build_instant_response( 'Start ny vurdering', array() );
+$instant_knee = Gear_Engine_Chat_Agent::maybe_build_instant_response( 'Jeg har vondt i kneet', array() );
+assert_pc(
+	is_array( $instant_pain )
+	&& 'none' === ( $instant_pain['card']['type'] ?? '' )
+	&& in_array( 'Kne', $instant_pain['choices'] ?? array(), true )
+	&& is_array( $instant_reset )
+	&& in_array( 'Skulder', $instant_reset['choices'] ?? array(), true )
+	&& null === $instant_knee,
+	'latency: maybe_build_instant_response short-circuits fixed triage starters and returns null for clinical input'
+);
+
+$asked_city_history = array(
+	array( 'role' => 'user', 'parts' => array( array( 'text' => 'Finn en fysioterapeut' ) ) ),
+	array( 'role' => 'model', 'parts' => array( array( 'text' => '{"message":"Gjerne! Hvilken by bor du i?"}' ) ) ),
+);
+assert_pc(
+	'Trondheim' === Gear_Engine_Chat_Agent::extract_direct_clinic_location( 'Trondheim', $asked_city_history )
+	&& 'Mo i Rana' === Gear_Engine_Chat_Agent::extract_direct_clinic_location( 'Mo i Rana', $asked_city_history )
+	&& '' === Gear_Engine_Chat_Agent::extract_direct_clinic_location( 'Nei, jeg har vondt i kneet', $asked_city_history )
+	&& '' === Gear_Engine_Chat_Agent::extract_direct_clinic_location( 'Hva koster en tredemølle?', $asked_city_history )
+	&& '' === Gear_Engine_Chat_Agent::extract_direct_clinic_location( 'Prøv et annet sted', $asked_city_history )
+	&& '' === Gear_Engine_Chat_Agent::extract_direct_clinic_location( 'Trondheim', array() ),
+	'latency: extract_direct_clinic_location accepts bare cities after city prompt and rejects negations/other intents'
+);
+
+$tools_without_preload = Gear_Engine_Chat_Agent::select_tools( false, true, false, false, false, false );
+$tools_with_preload    = Gear_Engine_Chat_Agent::select_tools( false, true, false, false, false, true );
+assert_pc(
+	array( 'search_products' ) === array_column( $tools_without_preload, 'name' )
+	&& empty( $tools_with_preload ),
+	'latency: select_tools omits search_products when pre-retrieval already provided sufficient products'
+);
+
+$claude_single_turn = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages' => array( array( 'role' => 'user', 'text' => 'Hei' ) ),
+	),
+	'claude-haiku-5-5'
+);
+$claude_multi_turn = Gear_Engine_AI_Client::build_claude_payload(
+	array(
+		'messages' => array(
+			array( 'role' => 'user', 'text' => 'Første melding' ),
+			array( 'role' => 'model', 'text' => 'Første svar' ),
+			array( 'role' => 'user', 'text' => 'Oppfølging' ),
+		),
+	),
+	'claude-haiku-5-5'
+);
+assert_pc(
+	is_string( $claude_single_turn['messages'][0]['content'] ?? null )
+	&& 'ephemeral' === ( $claude_multi_turn['messages'][1]['content'][0]['cache_control']['type'] ?? '' )
+	&& is_string( $claude_multi_turn['messages'][2]['content'] ?? null ),
+	'latency: build_claude_payload sets ephemeral prompt cache on penultimate message for multi-turn conversations'
+);
+
+assert_pc(
+	Gear_Engine_Chat_Agent::is_short_mid_triage_reply( 'Under hælen', true, array(), false, false, false )
+	&& ! Gear_Engine_Chat_Agent::is_short_mid_triage_reply( 'Hva er plantar fasciitt?', true, array(), false, false, false )
+	&& ! Gear_Engine_Chat_Agent::is_short_mid_triage_reply( 'Under hælen', true, array( 'category' => 'Fot' ), false, false, false ),
+	'latency: is_short_mid_triage_reply identifies short mid-triage answers and keeps questions or post-triage lookups active'
+);
+
 echo "\n" . ( 0 === $failures ? 'PHYSIO CHAT TESTS OK' : 'PHYSIO CHAT TEST FAILURES: ' . $failures ) . "\n";
 exit( 0 === $failures ? 0 : 1 );

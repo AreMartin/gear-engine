@@ -467,6 +467,20 @@ class Gear_Engine_AI_Client {
 			}
 		}
 
+		// Cache the historical conversation prefix up to the turn before the current user message.
+		if ( count( $messages ) >= 2 ) {
+			$cache_idx = count( $messages ) - 2;
+			if ( is_string( $messages[ $cache_idx ]['content'] ?? null ) && '' !== $messages[ $cache_idx ]['content'] ) {
+				$messages[ $cache_idx ]['content'] = array(
+					array(
+						'type'          => 'text',
+						'text'          => $messages[ $cache_idx ]['content'],
+						'cache_control' => array( 'type' => 'ephemeral' ),
+					),
+				);
+			}
+		}
+
 		$disable_tools = ! empty( $request['disable_further_tools'] );
 		$exchanges     = array();
 		if ( ! empty( $request['tool_exchanges'] ) && is_array( $request['tool_exchanges'] ) ) {
