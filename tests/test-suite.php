@@ -1924,6 +1924,74 @@ assert_test( 0 === (int) $ean_202_stock && 1 === (int) $ean_302_stock, 'stale_oo
 @unlink( $suite18_feed_a );
 @unlink( $suite18_feed_b );
 
+// Test 18b: Compact (zero-whitespace) XML chunked sync, standard JSON array chunking (break 2 + skip), and time-budget pause/resume.
+$compact_xml_path = sys_get_temp_dir() . '/gear_engine_compact_' . uniqid() . '.xml';
+$compact_xml      = '<?xml version="1.0" encoding="UTF-8"?><products>' .
+	'<product><ean>9980000000101</ean><name>Compact Strikk 1</name><price>299</price><trackingUrl>https://example.com/c1</trackingUrl><category>Hjemmetrening</category><inStock>1</inStock></product>' .
+	'<product><ean>9980000000102</ean><name>Compact Strikk 2</name><price>349</price><trackingUrl>https://example.com/c2</trackingUrl><category>Hjemmetrening</category><inStock>1</inStock></product>' .
+	'<product><ean>9980000000103</ean><name>Compact Strikk 3</name><price>399</price><trackingUrl>https://example.com/c3</trackingUrl><category>Hjemmetrening</category><inStock>1</inStock></product>' .
+	'</products>';
+file_put_contents( $compact_xml_path, $compact_xml );
+
+$compact_json_path = sys_get_temp_dir() . '/gear_engine_array_' . uniqid() . '.json';
+$compact_json_items = array(
+	array( 'ean' => '9970000000201', 'name' => 'JSON Rulle 1', 'price' => 450, 'URL' => 'https://example.com/j1', 'category' => 'Hjemmetrening', 'inStock' => '1' ),
+	array( 'ean' => '9970000000202', 'name' => 'JSON Rulle 2', 'price' => 550, 'URL' => 'https://example.com/j2', 'category' => 'Hjemmetrening', 'inStock' => '1' ),
+	array( 'ean' => '9970000000203', 'name' => 'JSON Rulle 3', 'price' => 650, 'URL' => 'https://example.com/j3', 'category' => 'Hjemmetrening', 'inStock' => '1' ),
+);
+file_put_contents( $compact_json_path, json_encode( array( 'products' => $compact_json_items ) ) );
+
+update_option(
+	'gae_feeds',
+	array(
+		array( 'name' => 'CompactXML', 'url' => $compact_xml_path, 'mode' => 'all', 'enabled' => 1 ),
+	)
+);
+$xml_chunk_res = $sync_engine->run_sync_chunk( '', array( 'chunk_writes' => 1, 'force_unlock' => true ) );
+$xml_loops     = 1;
+while ( empty( $xml_chunk_res['done'] ) && $xml_loops < 10 ) {
+	$xml_loops++;
+	$xml_chunk_res = $sync_engine->run_sync_chunk( (string) $xml_chunk_res['session_id'], array( 'chunk_writes' => 1 ) );
+}
+assert_test( ! empty( $xml_chunk_res['done'] ) && 3 === (int) ( $xml_chunk_res['inserted'] ?? 0 ), 'sync_chunk: Compact zero-whitespace XML imports all 3 siblings without skipping across $reader->next()' );
+
+update_option(
+	'gae_feeds',
+	array(
+		array( 'name' => 'CompactJSON', 'url' => $compact_json_path, 'mode' => 'all', 'enabled' => 1 ),
+	)
+);
+$json_first = $sync_engine->run_sync_chunk( '', array( 'chunk_writes' => 1, 'chunk_scan' => 10, 'force_unlock' => true ) );
+assert_test( empty( $json_first['done'] ) && 1 === (int) ( $json_first['inserted'] ?? 0 ), 'sync_chunk: Standard JSON array stops immediately on batch_capped (break 2) after 1 insert' );
+$json_res   = $json_first;
+$json_loops = 1;
+while ( empty( $json_res['done'] ) && $json_loops < 10 ) {
+	$json_loops++;
+	$json_res = $sync_engine->run_sync_chunk( (string) $json_res['session_id'], array( 'chunk_writes' => 1, 'chunk_scan' => 10 ) );
+}
+assert_test( ! empty( $json_res['done'] ) && 3 === (int) ( $json_res['inserted'] ?? 0 ), 'sync_chunk: Standard JSON array finishes all 3 items across chunks with zero skips or duplicates' );
+
+// Reset products before time-budget pause/resume test on the JSON feed.
+foreach ( array( '9970000000201', '9970000000202', '9970000000203' ) as $rm_ean ) {
+	foreach ( $GLOBALS['wp_postmeta'] as $rm_pid => $rm_meta ) {
+		if ( ( $rm_meta['_product_ean'] ?? '' ) === $rm_ean ) {
+			unset( $GLOBALS['wp_posts'][ $rm_pid ], $GLOBALS['wp_postmeta'][ $rm_pid ] );
+		}
+	}
+}
+$time_first = $sync_engine->run_sync_chunk( '', array( 'chunk_writes' => 50, 'chunk_scan' => 50, 'time_budget' => 0.00001, 'force_unlock' => true ) );
+assert_test( empty( $time_first['done'] ) && 1 === (int) ( $time_first['inserted'] ?? 0 ), 'sync_chunk: Time-budget cap pauses cleanly after first item when budget is exceeded' );
+$time_res   = $time_first;
+$time_loops = 1;
+while ( empty( $time_res['done'] ) && $time_loops < 10 ) {
+	$time_loops++;
+	$time_res = $sync_engine->run_sync_chunk( (string) $time_res['session_id'], array( 'chunk_writes' => 50, 'chunk_scan' => 50, 'time_budget' => 0.00001 ) );
+}
+assert_test( ! empty( $time_res['done'] ) && 3 === (int) ( $time_res['inserted'] ?? 0 ), 'sync_chunk: Time-capped session resumes and inserts all 3 items cleanly' );
+
+@unlink( $compact_xml_path );
+@unlink( $compact_json_path );
+
 // Suite 20: Smart external-AI importer, GIF/WebP media & autofill upgrades.
 echo "\nRunning Suite 20: Smart importer, GIF/WebP & autofill upgrades...\n";
 if ( ! function_exists( 'add_query_arg' ) ) {

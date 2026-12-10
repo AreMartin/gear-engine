@@ -565,6 +565,8 @@
 			isSyncRunning = true;
 			isSyncCancelled = false;
 			activeSessionId = '';
+			var retryCount = 0;
+			var maxRetries = 3;
 			setSyncControlsDisabled(true);
 			$syncSpinner.addClass('is-active');
 			$progressBox.slideDown(150);
@@ -596,6 +598,7 @@
 				})
 				.done(function(response) {
 					if (isSyncCancelled) return;
+					retryCount = 0;
 					if (!response.success) {
 						var err = (response.data && response.data.message) ? response.data.message : gaeAdminData.strings.syncFailed;
 						$syncStatus.css('color', '#ef4444').text(err);
@@ -657,14 +660,33 @@
 				})
 				.fail(function(xhr, status, error) {
 					if (isSyncCancelled) return;
-					var errText = gaeAdminData.strings.syncFailed;
-					if (xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message) {
-						errText = xhr.responseJSON.data.message;
+					var detailParts = [];
+					if (xhr && xhr.status) {
+						detailParts.push('HTTP ' + xhr.status);
+					}
+					if (status === 'timeout') {
+						detailParts.push('tidsavbrudd');
 					} else if (error) {
-						errText += ' (' + error + ')';
+						detailParts.push(error);
+					}
+					var detail = detailParts.join(' · ');
+
+					var isTransient = !xhr || !xhr.status || xhr.status === 0 || xhr.status >= 500 || status === 'timeout';
+					if (retryCount < maxRetries && isTransient) {
+						retryCount++;
+						$progressLabel.text('Midlertidig feil' + (detail ? (' (' + detail + ')') : '') + ' – prøver på nytt (' + retryCount + '/' + maxRetries + ')...');
+						setTimeout(stepChunk, 1500 * retryCount);
+						return;
+					}
+
+					var errText = gaeAdminData.strings.syncFailed;
+					if (xhr && xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message) {
+						errText = xhr.responseJSON.data.message;
+					} else if (detail) {
+						errText += ' (' + detail + ')';
 					}
 					$syncStatus.css('color', '#ef4444').text(errText);
-					$progressLabel.text('Nettverks- eller serverfeil under synkronisering.');
+					$progressLabel.text('Nettverks- eller serverfeil under synkronisering' + (detail ? (' (' + detail + ')') : '') + '.');
 					isSyncRunning = false;
 					setSyncControlsDisabled(false);
 					$syncSpinner.removeClass('is-active');

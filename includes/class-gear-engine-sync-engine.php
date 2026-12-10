@@ -872,7 +872,8 @@ class Gear_Engine_Sync_Engine {
 		}
 
 		$chunk_scan   = max( 1, (int) ( $options['chunk_scan'] ?? 600 ) );
-		$chunk_writes = max( 1, (int) ( $options['chunk_writes'] ?? 50 ) );
+		$chunk_writes = max( 1, (int) ( $options['chunk_writes'] ?? 25 ) );
+		$time_budget  = isset( $options['time_budget'] ) ? (float) $options['time_budget'] : 8.0;
 
 		$idx = (int) $session['feed_index'];
 		if ( ! isset( $session['queue'][ $idx ] ) ) {
@@ -973,6 +974,7 @@ class Gear_Engine_Sync_Engine {
 		$feed_rules['start_offset']       = $start_offset;
 		$feed_rules['max_items_per_sync'] = $effective_write_cap;
 		$feed_rules['max_scan_items']     = $effective_scan_cap;
+		$feed_rules['chunk_deadline']     = ( $time_budget > 0 ) ? ( microtime( true ) + $time_budget ) : 0.0;
 
 		$chunk_report = array(
 			'processed'    => 0,
@@ -1046,7 +1048,7 @@ class Gear_Engine_Sync_Engine {
 		$total_writes_after = (int) $session['totals']['inserted'] + (int) $session['totals']['updated'];
 		$global_writes_hit  = ( $global_max_writes > 0 && $total_writes_after >= $global_max_writes );
 		$global_scan_hit    = ( $global_max_scan > 0 && $new_offset >= $global_max_scan );
-		$chunk_paused       = ( ! empty( $chunk_report['scan_capped'] ) || ! empty( $chunk_report['batch_capped'] ) ) && ! $global_writes_hit && ! $global_scan_hit && $delta_scan > 0;
+		$chunk_paused       = ( ! empty( $chunk_report['scan_capped'] ) || ! empty( $chunk_report['batch_capped'] ) || ! empty( $chunk_report['time_capped'] ) ) && ! $global_writes_hit && ! $global_scan_hit && $delta_scan > 0;
 
 		if ( $chunk_paused ) {
 			$session['offset'] = $new_offset;
@@ -1471,15 +1473,17 @@ class Gear_Engine_Sync_Engine {
 			return;
 		}
 
-		$batch_counter  = 0;
-		$feed_scanned   = 0;
-		$start_offset   = max( 0, (int) ( $filter_rules['start_offset'] ?? 0 ) );
+		$batch_counter          = 0;
+		$feed_scanned           = 0;
+		$start_offset           = max( 0, (int) ( $filter_rules['start_offset'] ?? 0 ) );
 		$report['feed_scanned'] = $start_offset;
-		$max_limit      = (int) ( $filter_rules['max_items_per_sync'] ?? 100 );
-		$max_scan       = (int) ( $filter_rules['max_scan_items'] ?? 5000 );
+		$max_limit              = (int) ( $filter_rules['max_items_per_sync'] ?? 100 );
+		$max_scan               = (int) ( $filter_rules['max_scan_items'] ?? 5000 );
+		$chunk_deadline         = (float) ( $filter_rules['chunk_deadline'] ?? 0.0 );
 
 		// Stream through the XML node by node.
-		while ( $reader->read() ) {
+		$has_node = $reader->read();
+		while ( $has_node ) {
 			if ( $max_scan > 0 && $feed_scanned >= $max_scan ) {
 				$report['scan_capped'] = true;
 				break;
@@ -1489,7 +1493,8 @@ class Gear_Engine_Sync_Engine {
 			if ( \XMLReader::ELEMENT === $reader->nodeType && in_array( strtolower( $reader->localName ), array( 'product', 'item', 'article' ), true ) ) {
 				$feed_scanned++;
 				if ( $feed_scanned <= $start_offset ) {
-					// Already imported by a previous chunk of this cycle.
+					// Skip the entire element subtree without descending into child nodes.
+					$has_node = $reader->next();
 					continue;
 				}
 				if ( $max_limit > 0 && ( $report['inserted'] + $report['updated'] ) >= $max_limit ) {
@@ -1518,6 +1523,7 @@ class Gear_Engine_Sync_Engine {
 				}
 
 				if ( ! $xml_element ) {
+					$has_node = $reader->read();
 					continue;
 				}
 
@@ -1527,7 +1533,14 @@ class Gear_Engine_Sync_Engine {
 				$this->process_single_item( $item, $filter_rules, $report, $batch_counter );
 
 				unset( $xml_element, $node, $item );
+
+				if ( $chunk_deadline > 0 && microtime( true ) >= $chunk_deadline ) {
+					$report['time_capped'] = true;
+					break;
+				}
 			}
+
+			$has_node = $reader->read();
 		}
 
 		$reader->close();
@@ -1562,17 +1575,18 @@ class Gear_Engine_Sync_Engine {
 			return;
 		}
 
-		$batch_counter  = 0;
-		$feed_scanned   = 0;
-		$start_offset   = max( 0, (int) ( $filter_rules['start_offset'] ?? 0 ) );
+		$batch_counter          = 0;
+		$feed_scanned           = 0;
+		$start_offset           = max( 0, (int) ( $filter_rules['start_offset'] ?? 0 ) );
 		$report['feed_scanned'] = $start_offset;
-		$max_limit      = (int) ( $filter_rules['max_items_per_sync'] ?? 100 );
-		$max_scan       = (int) ( $filter_rules['max_scan_items'] ?? 5000 );
-		$depth          = 0;
-		$buffer        = '';
-		$in_string     = false;
-		$escape        = false;
-		$in_array      = false;
+		$max_limit              = (int) ( $filter_rules['max_items_per_sync'] ?? 100 );
+		$max_scan               = (int) ( $filter_rules['max_scan_items'] ?? 5000 );
+		$chunk_deadline         = (float) ( $filter_rules['chunk_deadline'] ?? 0.0 );
+		$depth                  = 0;
+		$buffer                 = '';
+		$in_string              = false;
+		$escape                 = false;
+		$in_array               = false;
 
 		// Check if feed is formatted as NDJSON (JSON Lines).
 		$first_line = fgets( $handle );
@@ -1598,6 +1612,10 @@ class Gear_Engine_Sync_Engine {
 				if ( empty( $line ) ) {
 					continue;
 				}
+				if ( $feed_scanned < $start_offset && '{' === $line[0] && '}' === $line[ strlen( $line ) - 1 ] ) {
+					$feed_scanned++;
+					continue;
+				}
 				$raw = json_decode( $line, true );
 				if ( is_array( $raw ) ) {
 					$feed_scanned++;
@@ -1611,10 +1629,15 @@ class Gear_Engine_Sync_Engine {
 					$report['feed_scanned'] = $feed_scanned;
 					$item = $this->extract_json_item_data( $raw, $source_name, (string) ( $filter_rules['feed_network'] ?? '' ) );
 					$this->process_single_item( $item, $filter_rules, $report, $batch_counter );
+					if ( $chunk_deadline > 0 && microtime( true ) >= $chunk_deadline ) {
+						$report['time_capped'] = true;
+						break;
+					}
 				}
 			}
 		} else {
 			// Streaming parser for standard JSON array / object container.
+			$skip_current_object = false;
 			while ( ( $chunk = fread( $handle, 8192 ) ) !== false && strlen( $chunk ) > 0 ) {
 				if ( $max_scan > 0 && $feed_scanned >= $max_scan ) {
 					$report['scan_capped'] = true;
@@ -1625,7 +1648,7 @@ class Gear_Engine_Sync_Engine {
 					$c = $chunk[ $i ];
 
 					if ( $in_string ) {
-						if ( $in_array && $depth > 0 ) {
+						if ( $in_array && $depth > 0 && ! $skip_current_object ) {
 							$buffer .= $c;
 						}
 						if ( $escape ) {
@@ -1638,48 +1661,73 @@ class Gear_Engine_Sync_Engine {
 					} else {
 						if ( '"' === $c ) {
 							$in_string = true;
-							if ( $in_array && $depth > 0 ) {
+							if ( $in_array && $depth > 0 && ! $skip_current_object ) {
 								$buffer .= $c;
 							}
 						} elseif ( '[' === $c ) {
 							// Nested arrays inside an item object must be buffered verbatim;
 							// only the container-level array toggles the in_array state.
 							if ( $in_array && $depth > 0 ) {
-								$buffer .= $c;
+								if ( ! $skip_current_object ) {
+									$buffer .= $c;
+								}
 							} else {
 								$in_array = true;
 							}
 						} elseif ( ']' === $c ) {
 							if ( $in_array && $depth > 0 ) {
-								$buffer .= $c;
+								if ( ! $skip_current_object ) {
+									$buffer .= $c;
+								}
 							} else {
 								$in_array = false;
 							}
 						} elseif ( '{' === $c && $in_array ) {
+							if ( 0 === $depth ) {
+								$skip_current_object = ( $feed_scanned < $start_offset );
+							}
 							$depth++;
-							$buffer .= $c;
+							if ( ! $skip_current_object ) {
+								$buffer .= $c;
+							}
 						} elseif ( '}' === $c && $in_array ) {
 							$depth--;
-							$buffer .= $c;
-							if ( 0 === $depth && ! empty( $buffer ) ) {
-								$raw = json_decode( $buffer, true );
-								if ( is_array( $raw ) ) {
-									$feed_scanned++;
-									if ( $feed_scanned <= $start_offset ) { $buffer = '';
-										continue;
-									}
-									if ( $max_limit > 0 && ( $report['inserted'] + $report['updated'] ) >= $max_limit ) {
-										$report['batch_capped'] = true;
-										$report['feed_scanned'] = $feed_scanned - 1;
-										break;
-									}
-									$report['feed_scanned'] = $feed_scanned;
-									$item = $this->extract_json_item_data( $raw, $source_name, (string) ( $filter_rules['feed_network'] ?? '' ) );
-									$this->process_single_item( $item, $filter_rules, $report, $batch_counter );
-								}
-								$buffer = '';
+							if ( ! $skip_current_object ) {
+								$buffer .= $c;
 							}
-						} elseif ( $in_array && $depth > 0 ) {
+							if ( 0 === $depth ) {
+								if ( $skip_current_object ) {
+									$feed_scanned++;
+									$skip_current_object = false;
+									$buffer              = '';
+									continue;
+								}
+								if ( ! empty( $buffer ) ) {
+									$raw = json_decode( $buffer, true );
+									if ( is_array( $raw ) ) {
+										$feed_scanned++;
+										if ( $feed_scanned <= $start_offset ) {
+											$buffer = '';
+											continue;
+										}
+										if ( $max_limit > 0 && ( $report['inserted'] + $report['updated'] ) >= $max_limit ) {
+											$report['batch_capped'] = true;
+											$report['feed_scanned'] = $feed_scanned - 1;
+											break 2;
+										}
+										$report['feed_scanned'] = $feed_scanned;
+										$item = $this->extract_json_item_data( $raw, $source_name, (string) ( $filter_rules['feed_network'] ?? '' ) );
+										$this->process_single_item( $item, $filter_rules, $report, $batch_counter );
+										if ( $chunk_deadline > 0 && microtime( true ) >= $chunk_deadline ) {
+											$report['time_capped'] = true;
+											$buffer                = '';
+											break 2;
+										}
+									}
+									$buffer = '';
+								}
+							}
+						} elseif ( $in_array && $depth > 0 && ! $skip_current_object ) {
 							$buffer .= $c;
 						}
 					}
@@ -2734,8 +2782,10 @@ class Gear_Engine_Sync_Engine {
 			libxml_clear_errors();
 		}
 
-		// Clear WP object cache.
-		if ( is_object( $wp_object_cache ) ) {
+		// Prefer core runtime object-cache flush when available.
+		if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+			wp_cache_flush_runtime();
+		} elseif ( is_object( $wp_object_cache ) ) {
 			$wp_object_cache->group_ops      = array();
 			$wp_object_cache->stats          = array();
 			$wp_object_cache->memcache_debug = array();
