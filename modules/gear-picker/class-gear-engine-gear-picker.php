@@ -504,9 +504,9 @@ class Gear_Engine_Gear_Picker {
 			$brand_name = '';
 		}
 
-		$category_name = '';
-		if ( function_exists( 'get_the_terms' ) ) {
-			$cat_terms = get_the_terms( $post->ID, Gear_Engine_CPT::TAX_CATEGORY );
+		$category_name = ! empty( $terms ) && is_string( $terms[0] ?? null ) ? (string) $terms[0] : '';
+		if ( '' === $category_name && function_exists( 'get_the_terms' ) ) {
+			$cat_terms = get_the_terms( $post->ID, Gear_Engine_CPT::TAXONOMY );
 			if ( ! is_wp_error( $cat_terms ) && ! empty( $cat_terms ) && is_object( $cat_terms[0] ) && isset( $cat_terms[0]->name ) ) {
 				$category_name = (string) $cat_terms[0]->name;
 			}

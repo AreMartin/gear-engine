@@ -34,6 +34,13 @@ function get_post_meta( $id, $key, $single = false ) {
 	return $GLOBALS['_test_post_meta'][ $id ][ $key ] ?? '';
 }
 function wp_get_post_terms( $id, $tax, $args = array() ) { return array(); }
+$GLOBALS['_test_get_the_terms'] = array();
+function get_the_terms( $post_id, $taxonomy ) {
+	if ( Gear_Engine_CPT::TAXONOMY !== $taxonomy ) {
+		return false;
+	}
+	return $GLOBALS['_test_get_the_terms'][ $post_id ] ?? false;
+}
 
 function shortcode_atts( $pairs, $atts ) { return array_merge( $pairs, (array) $atts ); }
 function wp_unslash( $v ) { return $v; }
@@ -855,5 +862,13 @@ $GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] = 1;
 t( 'cache warm: skips when lock transient is active', array() === Gear_Engine_Gear_Picker::warm_caches() );
 unset( $GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] );
 Gear_Engine_Product_Service::$raw_posts = array();
+
+// Regression: evaluate_post() resolves category via get_the_terms(..., Gear_Engine_CPT::TAXONOMY) without undefined-constant errors.
+$GLOBALS['_test_get_the_terms'][461] = array( (object) array( 'name' => 'Tredemølle' ) );
+$term_post                          = $make_mock_gear_post( 461, 'Titan Tredemølle Kategori Test', 12990 );
+$term_eval                          = Gear_Engine_Gear_Picker::evaluate_post( $term_post, $config );
+t( 'category: evaluate_post reads category via Gear_Engine_CPT::TAXONOMY cleanly',
+	null !== $term_eval['item'] && 'Tredemølle' === ( $term_eval['item']['category'] ?? '' ) );
+unset( $GLOBALS['_test_get_the_terms'][461] );
 
 exit( $failures ? 1 : 0 );
