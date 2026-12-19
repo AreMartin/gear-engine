@@ -184,8 +184,62 @@
 		return ( parts.length > 1 ? parts[ 0 ][ 0 ] + parts[ 1 ][ 0 ] : parts[ 0 ].slice( 0, 2 ) ).toUpperCase();
 	}
 
+	var KNOWN_MERCHANT_DOMAINS = {
+		'treningspartner':  'treningspartner.no',
+		'gymgrossisten':    'gymgrossisten.no',
+		'fjellsport':       'fjellsport.no',
+		'sportmann':        'sportmann.no',
+		'sportsmaster':     'sportsmaster.no',
+		'mylna':            'mylnasport.no',
+		'mylnasport':       'mylnasport.no',
+		'ewheels':          'e-wheels.no',
+		'xxl':              'xxl.no',
+		'antonsport':       'antonsport.no',
+		'tights':           'tights.no',
+		'milrab':           'milrab.no',
+		'farmasiet':        'farmasiet.no',
+		'proteinfabrikken': 'proteinfabrikken.no',
+		'xlife':            'x-life.no',
+		'abilica':          'abilica.no',
+		'fysiopartner':     'fysiopartner.no'
+	};
+
 	function getMerchantLogo( item ) {
-		return ( item && item.shop_logo ) ? item.shop_logo : null;
+		if ( item && item.shop_logo ) {
+			return item.shop_logo;
+		}
+		var shopName = cleanShopName( ( item && item.shop ) || '' );
+		var lower = shopName.toLowerCase().replace( /[^a-z0-9]/g, '' );
+		var domain = null;
+
+		if ( lower ) {
+			for ( var key in KNOWN_MERCHANT_DOMAINS ) {
+				if ( lower.indexOf( key ) !== -1 || key.indexOf( lower ) !== -1 ) {
+					domain = KNOWN_MERCHANT_DOMAINS[ key ];
+					break;
+				}
+			}
+		}
+
+		if ( ! domain && shopName && shopName.indexOf( '.' ) !== -1 && ! /\s/.test( shopName ) ) {
+			domain = shopName.toLowerCase().trim();
+		}
+
+		if ( ! domain && item && item.url && /^https?:\/\//i.test( item.url ) ) {
+			try {
+				var u = new URL( item.url );
+				var host = u.hostname.replace( /^www\./, '' );
+				if ( host && host.indexOf( 'adtr.co' ) === -1 && host.indexOf( 'adtraction' ) === -1 && host.indexOf( 'tradetracker' ) === -1 && host.indexOf( 'tradedoubler' ) === -1 && host.indexOf( 'example.com' ) === -1 ) {
+					domain = host;
+				}
+			} catch ( e ) {}
+		}
+
+		if ( ! domain && lower.length > 0 ) {
+			domain = lower + '.no';
+		}
+
+		return domain ? 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent( domain ) + '&sz=128' : null;
 	}
 
 	function renderShopAvatar( item, small ) {

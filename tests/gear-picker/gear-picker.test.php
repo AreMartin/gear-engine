@@ -912,6 +912,9 @@ $picker_js_src = (string) file_get_contents( __DIR__ . '/../../modules/gear-pick
 t( 'detail: routes Detaljer button through shared GearEnginePriceComparison.openProductModal with hidePickerLink',
 	false !== strpos( $picker_js_src, 'GearEnginePriceComparison.openProductModal' )
 	&& false !== strpos( $picker_js_src, 'hidePickerLink: true' ) );
+t( 'favicons: Gear Picker restores merchant favicon resolver for result and deals cards',
+	false !== strpos( $picker_js_src, 'KNOWN_MERCHANT_DOMAINS' )
+	&& false !== strpos( $picker_js_src, 'google.com/s2/favicons' ) );
 
 $GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] = 1;
 t( 'cache warm: skips when lock transient is active', array() === Gear_Engine_Gear_Picker::warm_caches() );
