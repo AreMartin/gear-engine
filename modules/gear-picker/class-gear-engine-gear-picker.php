@@ -78,7 +78,7 @@ class Gear_Engine_Gear_Picker {
 		add_action( 'init', array( $this, 'register_shortcode' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_action( 'save_post_' . Gear_Engine_CPT::POST_TYPE, array( __CLASS__, 'flush_cache' ) );
-		add_action( 'deleted_post', array( __CLASS__, 'flush_cache' ) );
+		add_action( 'deleted_post', array( __CLASS__, 'maybe_flush_cache_on_delete' ), 10, 2 );
 		add_action( 'gear_engine_sync_completed', array( __CLASS__, 'schedule_cache_warm' ) );
 		add_action( self::WARM_CACHE_HOOK, array( __CLASS__, 'warm_caches' ) );
 	}
@@ -129,6 +129,26 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
+	 * Flush picker cache only when an exercise_gear post is deleted.
+	 *
+	 * @param int          $post_id Deleted post ID.
+	 * @param WP_Post|null $post    Deleted post object when available.
+	 * @return void
+	 */
+	public static function maybe_flush_cache_on_delete( int $post_id = 0, $post = null ): void {
+		if ( $post instanceof WP_Post && isset( $post->post_type ) ) {
+			if ( Gear_Engine_CPT::POST_TYPE !== $post->post_type ) {
+				return;
+			}
+		} elseif ( $post_id > 0 && function_exists( 'get_post_type' ) ) {
+			if ( Gear_Engine_CPT::POST_TYPE !== get_post_type( $post_id ) ) {
+				return;
+			}
+		}
+		self::flush_cache();
+	}
+
+	/**
 	 * Queue background pre-warming of picker caches after a feed sync finishes.
 	 *
 	 * @return void
@@ -148,7 +168,8 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
-	 * Pre-warm product counts and per-type product caches so visitors never hit a cold build.
+	 * Pre-warm product counts and per-type product caches in a single catalog scan
+	 * so visitors never hit a cold build after feed sync.
 	 *
 	 * @return string[] List of picker type slugs warmed.
 	 */
@@ -167,15 +188,36 @@ class Gear_Engine_Gear_Picker {
 
 		$warmed = array();
 		try {
-			self::get_product_counts();
+			$configs = array();
 			foreach ( self::get_types() as $type ) {
 				$config = self::get_config( $type );
-				if ( is_wp_error( $config ) ) {
-					continue;
+				if ( ! is_wp_error( $config ) ) {
+					$configs[ $type ] = $config;
 				}
-				self::get_products( $type, $config );
-				$warmed[] = $type;
 			}
+
+			$posts = Gear_Engine_Product_Service::get_raw_posts(
+				array(
+					'posts_per_page' => (int) apply_filters( 'gear_engine_gear_picker_max_products', 2500 ),
+				)
+			);
+			$feed_lookup = self::build_feed_lookup();
+			$ttl         = (int) apply_filters( 'gear_engine_gear_picker_cache_ttl', defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 );
+			$counts      = array();
+
+			foreach ( $configs as $type => $config ) {
+				$items = self::build_products_from_posts( $type, $config, $posts, false, $feed_lookup );
+				if ( function_exists( 'set_transient' ) ) {
+					set_transient( self::get_products_cache_key( $type, $config ), $items, $ttl );
+				}
+				$counts[ $type ] = count( $items );
+				$warmed[]        = $type;
+			}
+
+			if ( function_exists( 'set_transient' ) ) {
+				set_transient( self::get_counts_cache_key( $configs ), $counts, $ttl );
+			}
+			self::$product_counts_cache = $counts;
 		} finally {
 			if ( function_exists( 'delete_transient' ) ) {
 				delete_transient( $lock_key );
@@ -854,7 +896,7 @@ class Gear_Engine_Gear_Picker {
 	 *
 	 * Specs were already overridden per item in evaluate_post(); this merges the
 	 * variant listings (sizes, sides, duplicate entries) within the same merchant
-	 * so multi-shop price comparison, shop-accurate sizes, feature_shop, shop_bias,
+	 * so multi-shop price comparison, shop-accurate sizes,
 	 * and best-offer discounts are preserved while keeping fresh price/image/link.
 	 *
 	 * @param array<int, array<string, mixed>> $items Qualifying items.
@@ -992,43 +1034,56 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
-	 * Qualifying products for a picker type, cached.
+	 * Cache key for a picker type's qualifying products list.
 	 *
 	 * @param string               $type     Type slug.
 	 * @param array<string, mixed> $config   Picker config.
-	 * @param string[]             $category Optional gear_category term slugs restricting the query.
-	 * @return array<int, array<string, mixed>>
+	 * @param string[]             $category Optional gear_category term slugs.
+	 * @return string
 	 */
-	public static function get_products( string $type, array $config, array $category = array() ): array {
-		$config_sig = md5( (string) wp_json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) ) . '|' . self::get_enriched_signature( $type ) );
-		$cache_key  = 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . get_option( self::OPTION_CACHE_VERSION, 0 ) . '|' . $config_sig . '|modal_v1' );
-		$cached     = get_transient( $cache_key );
-		if ( is_array( $cached ) ) {
-			return $cached;
+	private static function get_products_cache_key( string $type, array $config, array $category = array() ): string {
+		$encoded = function_exists( 'wp_json_encode' )
+			? (string) wp_json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) )
+			: (string) json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) );
+		$config_sig = md5( $encoded . '|' . self::get_enriched_signature( $type ) );
+		$cache_ver  = function_exists( 'get_option' ) ? get_option( self::OPTION_CACHE_VERSION, 0 ) : 0;
+		return 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . $cache_ver . '|' . $config_sig . '|modal_v1' );
+	}
+
+	/**
+	 * Cache key for qualifying product counts across all valid picker configs.
+	 *
+	 * @param array<string, array<string, mixed>> $configs Map of type => config.
+	 * @return string
+	 */
+	private static function get_counts_cache_key( array $configs ): string {
+		$sig_parts = array();
+		foreach ( $configs as $type => $config ) {
+			$sig_parts[ $type ] = array(
+				'match'    => $config['match'] ?? array(),
+				'specs'    => $config['specs'] ?? array(),
+				'enriched' => self::get_enriched_signature( $type ),
+			);
 		}
+		$encoded_sigs = function_exists( 'wp_json_encode' )
+			? (string) wp_json_encode( $sig_parts )
+			: (string) json_encode( $sig_parts );
+		$cache_ver    = function_exists( 'get_option' ) ? get_option( self::OPTION_CACHE_VERSION, 0 ) : 0;
+		return 'gear_engine_picker_counts_' . md5( (string) $cache_ver . '|' . $encoded_sigs );
+	}
 
-		$posts = Gear_Engine_Product_Service::get_raw_posts(
-			array(
-				'posts_per_page' => (int) apply_filters( 'gear_engine_gear_picker_max_products', 2500 ),
-				'category'       => $category,
-			)
-		);
-
-		$items = array();
-		foreach ( $posts as $post ) {
-			$item = self::build_item( $post, $config, (bool) $category );
-			if ( $item ) {
-				$items[] = $item;
-			}
-		}
-
-		$items = self::collapse_items( $items, $config, $type );
+	/**
+	 * Build an ID and EAN lookup map from the Price Comparison feed once per pass.
+	 *
+	 * @return array{by_id: array<int, array<string, mixed>>, by_ean: array<string, array<string, mixed>>}
+	 */
+	private static function build_feed_lookup(): array {
+		$by_id  = array();
+		$by_ean = array();
 
 		if ( class_exists( 'Gear_Engine_Price_Comparison' ) && method_exists( 'Gear_Engine_Price_Comparison', 'get_feed' ) ) {
 			$feed_rows = Gear_Engine_Price_Comparison::get_feed();
-			if ( is_array( $feed_rows ) && ! empty( $feed_rows ) ) {
-				$by_id  = array();
-				$by_ean = array();
+			if ( is_array( $feed_rows ) ) {
 				foreach ( $feed_rows as $row ) {
 					if ( ! is_array( $row ) ) {
 						continue;
@@ -1042,24 +1097,195 @@ class Gear_Engine_Gear_Picker {
 						$by_ean[ $rean ] = $row;
 					}
 				}
-
-				foreach ( $items as &$item ) {
-					$iid   = (int) ( $item['id'] ?? 0 );
-					$iean  = trim( (string) ( $item['ean'] ?? '' ) );
-					$match = $by_id[ $iid ] ?? ( '' !== $iean ? ( $by_ean[ $iean ] ?? null ) : null );
-					if ( is_array( $match ) ) {
-						if ( ! empty( $match['stores'] ) && is_array( $match['stores'] ) ) {
-							$item['stores'] = $match['stores'];
-						}
-						if ( ! empty( $match['specs'] ) && is_array( $match['specs'] ) ) {
-							$item['modal_specs'] = $match['specs'];
-						}
-					}
-				}
-				unset( $item );
 			}
 		}
 
+		return array(
+			'by_id'  => $by_id,
+			'by_ean' => $by_ean,
+		);
+	}
+
+	/**
+	 * Attach multi-store pricing and modal specs from a pre-indexed feed lookup.
+	 *
+	 * @param array<int, array<string, mixed>>                                                       $items       Qualifying items.
+	 * @param array{by_id: array<int, array<string, mixed>>, by_ean: array<string, array<string, mixed>>} $feed_lookup Feed lookup.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function attach_price_comparison_meta( array $items, array $feed_lookup ): array {
+		$by_id  = $feed_lookup['by_id'] ?? array();
+		$by_ean = $feed_lookup['by_ean'] ?? array();
+		if ( empty( $by_id ) && empty( $by_ean ) ) {
+			return $items;
+		}
+
+		foreach ( $items as &$item ) {
+			$iid   = (int) ( $item['id'] ?? 0 );
+			$iean  = trim( (string) ( $item['ean'] ?? '' ) );
+			$match = $by_id[ $iid ] ?? ( '' !== $iean ? ( $by_ean[ $iean ] ?? null ) : null );
+			if ( is_array( $match ) ) {
+				if ( ! empty( $match['stores'] ) && is_array( $match['stores'] ) ) {
+					$item['stores'] = $match['stores'];
+				}
+				if ( ! empty( $match['specs'] ) && is_array( $match['specs'] ) ) {
+					$item['modal_specs'] = $match['specs'];
+				}
+			}
+		}
+		unset( $item );
+
+		return $items;
+	}
+
+	/**
+	 * Collapse multi-store listings sharing the same EAN into one representative item.
+	 *
+	 * Keeps the cheapest positive-priced offer (tie-broken by post ID ascending)
+	 * and merges available sizes across stores. Full multi-store pricing is attached
+	 * separately via `attach_price_comparison_meta()`.
+	 *
+	 * @param array<int, array<string, mixed>> $items Qualifying items.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function dedupe_by_ean( array $items ): array {
+		$size_rank  = self::get_size_rank();
+		$result     = array();
+		$ean_groups = array();
+		$ean_order  = array();
+
+		foreach ( $items as $item ) {
+			$ean = trim( (string) ( $item['ean'] ?? '' ) );
+			if ( '' === $ean ) {
+				$result[] = array( 'passthrough' => $item );
+				continue;
+			}
+			if ( ! isset( $ean_groups[ $ean ] ) ) {
+				$ean_groups[ $ean ] = array();
+				$ean_order[]        = count( $result );
+				$result[]           = array( 'ean' => $ean );
+			}
+			$ean_groups[ $ean ][] = $item;
+		}
+
+		$collapsed = array();
+		foreach ( $result as $slot ) {
+			if ( isset( $slot['passthrough'] ) ) {
+				$collapsed[] = $slot['passthrough'];
+				continue;
+			}
+			$group = $ean_groups[ $slot['ean'] ];
+			if ( 1 === count( $group ) ) {
+				$collapsed[] = $group[0];
+				continue;
+			}
+
+			usort(
+				$group,
+				static function ( array $a, array $b ): int {
+					$price_a = (float) ( $a['price'] ?? 0 );
+					$price_b = (float) ( $b['price'] ?? 0 );
+					if ( ( $price_a > 0 ) !== ( $price_b > 0 ) ) {
+						return ( $price_a > 0 ) ? -1 : 1;
+					}
+					if ( $price_a !== $price_b ) {
+						return $price_a <=> $price_b;
+					}
+					return (int) ( $a['id'] ?? 0 ) <=> (int) ( $b['id'] ?? 0 );
+				}
+			);
+
+			$winner = $group[0];
+			$sizes  = array();
+			foreach ( $group as $entry ) {
+				if ( ! empty( $entry['sizes'] ) && is_array( $entry['sizes'] ) ) {
+					foreach ( $entry['sizes'] as $sz ) {
+						$sz_str = (string) $sz;
+						if ( '' !== $sz_str && ! in_array( $sz_str, $sizes, true ) ) {
+							$sizes[] = $sz_str;
+						}
+					}
+				}
+			}
+			if ( ! empty( $sizes ) ) {
+				usort(
+					$sizes,
+					static function ( string $a, string $b ) use ( $size_rank ): int {
+						return ( $size_rank[ $a ] ?? 99 ) <=> ( $size_rank[ $b ] ?? 99 );
+					}
+				);
+				$winner['sizes'] = $sizes;
+			}
+			if ( empty( $winner['enriched'] ) ) {
+				foreach ( $group as $entry ) {
+					if ( ! empty( $entry['enriched'] ) ) {
+						$winner['enriched'] = true;
+						if ( isset( $entry['group_id'] ) ) {
+							$winner['group_id'] = $entry['group_id'];
+						}
+						if ( isset( $entry['specs'] ) && is_array( $entry['specs'] ) ) {
+							$winner['specs'] = $entry['specs'];
+						}
+						if ( isset( $entry['est'] ) && is_array( $entry['est'] ) ) {
+							$winner['est'] = $entry['est'];
+						}
+						break;
+					}
+				}
+			}
+
+			$collapsed[] = $winner;
+		}
+
+		return $collapsed;
+	}
+
+	/**
+	 * Build, collapse, and enrich qualifying items from a pre-fetched post array.
+	 *
+	 * @param string                                                                                      $type        Type slug.
+	 * @param array<string, mixed>                                                                        $config      Picker config.
+	 * @param WP_Post[]                                                                                   $posts       Raw gear posts.
+	 * @param bool                                                                                        $has_scope   Whether a category scope restricted the query.
+	 * @param array{by_id: array<int, array<string, mixed>>, by_ean: array<string, array<string, mixed>>} $feed_lookup Pre-indexed feed lookup.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function build_products_from_posts( string $type, array $config, array $posts, bool $has_scope, array $feed_lookup ): array {
+		$items = array();
+		foreach ( $posts as $post ) {
+			$item = self::build_item( $post, $config, $has_scope );
+			if ( $item ) {
+				$items[] = $item;
+			}
+		}
+		$items = self::collapse_items( $items, $config, $type );
+		$items = self::dedupe_by_ean( $items );
+		return self::attach_price_comparison_meta( $items, $feed_lookup );
+	}
+
+	/**
+	 * Qualifying products for a picker type, cached.
+	 *
+	 * @param string               $type     Type slug.
+	 * @param array<string, mixed> $config   Picker config.
+	 * @param string[]             $category Optional gear_category term slugs restricting the query.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function get_products( string $type, array $config, array $category = array() ): array {
+		$cache_key = self::get_products_cache_key( $type, $config, $category );
+		$cached    = get_transient( $cache_key );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+
+		$posts = Gear_Engine_Product_Service::get_raw_posts(
+			array(
+				'posts_per_page' => (int) apply_filters( 'gear_engine_gear_picker_max_products', 2500 ),
+				'category'       => $category,
+			)
+		);
+
+		$items = self::build_products_from_posts( $type, $config, $posts, (bool) $category, self::build_feed_lookup() );
 		set_transient( $cache_key, $items, (int) apply_filters( 'gear_engine_gear_picker_cache_ttl', defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 ) );
 		return $items;
 	}
@@ -1079,27 +1305,15 @@ class Gear_Engine_Gear_Picker {
 			return self::$product_counts_cache;
 		}
 
-		$configs   = array();
-		$sig_parts = array();
+		$configs = array();
 		foreach ( self::get_types() as $type ) {
 			$config = self::get_config( $type );
-			if ( is_wp_error( $config ) ) {
-				continue;
+			if ( ! is_wp_error( $config ) ) {
+				$configs[ $type ] = $config;
 			}
-			$configs[ $type ] = $config;
-			$sig_parts[ $type ] = array(
-				'match'    => $config['match'] ?? array(),
-				'specs'    => $config['specs'] ?? array(),
-				'enriched' => self::get_enriched_signature( $type ),
-			);
 		}
 
-		$encoded_sigs = function_exists( 'wp_json_encode' )
-			? (string) wp_json_encode( $sig_parts )
-			: (string) json_encode( $sig_parts );
-		$cache_ver    = function_exists( 'get_option' ) ? get_option( self::OPTION_CACHE_VERSION, 0 ) : 0;
-		$cache_key    = 'gear_engine_picker_counts_' . md5( (string) $cache_ver . '|' . $encoded_sigs );
-
+		$cache_key = self::get_counts_cache_key( $configs );
 		if ( function_exists( 'get_transient' ) ) {
 			$cached = get_transient( $cache_key );
 			if ( is_array( $cached ) ) {
@@ -1124,6 +1338,7 @@ class Gear_Engine_Gear_Picker {
 				}
 			}
 			$items           = self::collapse_items( $items, $config, $type );
+			$items           = self::dedupe_by_ean( $items );
 			$counts[ $type ] = count( $items );
 		}
 
@@ -1164,7 +1379,7 @@ class Gear_Engine_Gear_Picker {
 	 * @return array<string, mixed>
 	 */
 	public static function get_client_config( array $config ): array {
-		return array_intersect_key( $config, array_flip( array( 'id', 'label', 'pills', 'limit', 'feature_shop', 'intro', 'steps', 'fallback', 'scoring', 'notes', 'presets' ) ) );
+		return array_intersect_key( $config, array_flip( array( 'id', 'label', 'pills', 'limit', 'intro', 'steps', 'fallback', 'scoring', 'notes', 'presets' ) ) );
 	}
 
 	/**
@@ -1204,8 +1419,6 @@ class Gear_Engine_Gear_Picker {
 
 		wp_enqueue_style( 'gear-engine-gear-picker' );
 		wp_enqueue_script( 'gear-engine-gear-picker' );
-		wp_enqueue_style( 'gear-engine-price-comparison' );
-		wp_enqueue_script( 'gear-engine-price-comparison' );
 
 		ob_start();
 		include GEAR_ENGINE_PATH . 'modules/gear-picker/templates/picker-container.php';

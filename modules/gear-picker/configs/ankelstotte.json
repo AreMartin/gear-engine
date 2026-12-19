@@ -129,7 +129,7 @@
 		"title": "Finn riktig ankelstøtte for din ankel.",
 		"desc": "Svar på 4 spørsmål om hva som har skjedd, hvor ustabil ankelen er og når du trenger støtten, så skiller vi mellom elastisk kompresjon, strapstøtte og halvstive skinner.",
 		"benefits": [
-			"Skiller når skalldeling trengs og når en bandasje holder",
+			"Skiller når stivt skall trengs og når en bandasje holder",
 			"Bygget på samme tenkning som symptomsjekken for fot og ankel",
 			"Viser beste dagspriser og modeller på lager"
 		],
@@ -144,7 +144,7 @@
 				{
 					"val": "sprain",
 					"title": "Ny vrikking eller forstuing",
-					"desc": "Foten har vridd seg nylig — hevelse, ømhet og behov for beskyttelse mens den lege.",
+					"desc": "Foten har vridd seg nylig — hevelse, ømhet og behov for beskyttelse mens den leges.",
 					"icon": "medical",
 					"bonus": [
 						{
@@ -273,7 +273,7 @@
 				{
 					"val": "max",
 					"title": "Mest mulig kontroll — halvstiv skinne",
-					"desc": "Skall eller skinne som hindrer ankelen i å vippe siden — for tunge behov.",
+					"desc": "Skall eller skinne som hindrer ankelen i å vippe sideveis — for tunge behov.",
 					"require": [
 						{
 							"field": "shell",
@@ -285,7 +285,7 @@
 				{
 					"val": "medium",
 					"title": "God støtte — bandasje med stropper",
-					"desc": "Strammestropper eller innbygde skinner som stabiliserer uten låst skinne.",
+					"desc": "Strammestropper eller innebygde skinner som stabiliserer uten låst skinne.",
 					"require": [
 						{
 							"any": [
@@ -333,7 +333,7 @@
 				{
 					"val": "any",
 					"title": "Velg det som passer behovet mitt",
-					"desc": "Avancerer automatisk mellom kompresjon, stropper og skalldeling."
+					"desc": "Velger automatisk mellom kompresjon, stropper og skallskinne."
 				}
 			]
 		},
@@ -413,7 +413,7 @@
 						"op": "is",
 						"value": "max"
 					},
-					"text": "Halvstive ankelskinner med skalldeling ligger typisk mellom 2 500 og 3 500 kr."
+					"text": "Halvstive ankelskinner med stivt skall ligger typisk mellom 2 500 og 3 500 kr."
 				},
 				{
 					"when": {
@@ -842,7 +842,7 @@
 					"op": "is",
 					"value": "sprain"
 				},
-				"text": "Anbefales for deg fordi kompresjon og strammestropper beskytter det nyvriede leddbåndet mens det lege seg."
+				"text": "Anbefales for deg fordi kompresjon og strammestropper beskytter det nyvridde leddbåndet mens det leges."
 			},
 			{
 				"when": {

@@ -75,6 +75,11 @@
 				"vinkel",
 				"regulerbar"
 			],
+			"ignore_patterns": [
+				"/(?:ikke|uten)\\s+(?:justerbar\\w*|regulerbar\\w*)/iu",
+				"/fast\\s+rygg/iu",
+				"/ren\\s+flatbenk/iu"
+			],
 			"estimate": [
 				{
 					"gte": 1500,
@@ -98,6 +103,9 @@
 				"sammenleggbar",
 				"foldbar",
 				"foldable"
+			],
+			"ignore_patterns": [
+				"/(?:ikke[\\s-]|uten\\s+)(?:sammenleggbar\\w*|foldbar\\w*)/iu"
 			]
 		},
 		"wheels": {
@@ -158,6 +166,10 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "adjustable", "op": "is", "value": true, "points": 4.5 },
+						{ "field": "wheels", "op": "is", "value": true, "points": 1.5 }
 					]
 				},
 				{
@@ -170,12 +182,20 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "decline", "op": "is", "value": true, "points": 5 },
+						{ "field": "adjustable", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Åpen for alt (inkl. flatbenk)",
-					"desc": "Vis både flate og justerbare benker."
+					"desc": "Vis både flate og justerbare benker.",
+					"bonus": [
+						{ "field": "adjustable", "op": "is", "value": true, "points": 2 },
+						{ "field": "wheels", "op": "is", "value": true, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -194,6 +214,10 @@
 							"op": "gte",
 							"value": 150
 						}
+					],
+					"bonus": [
+						{ "field": "max_load", "op": "gte", "value": 180, "points": 2.5 },
+						{ "field": "wheels", "op": "is", "value": true, "points": 1.5 }
 					]
 				},
 				{
@@ -206,6 +230,10 @@
 							"op": "gte",
 							"value": 250
 						}
+					],
+					"bonus": [
+						{ "field": "max_load", "op": "gte", "value": 280, "points": 4 },
+						{ "field": "wheels", "op": "is", "value": true, "points": 1.5 }
 					]
 				},
 				{
@@ -218,6 +246,10 @@
 							"op": "gte",
 							"value": 300
 						}
+					],
+					"bonus": [
+						{ "field": "max_load", "op": "gte", "value": 350, "points": 5 },
+						{ "field": "foldable", "op": "is", "value": false, "points": 2 }
 					]
 				}
 			]
@@ -237,12 +269,19 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "foldable", "op": "is", "value": true, "points": 4.5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Nei, den kan stå fremme",
-					"desc": "Fast konstruksjon uten hengsler gir ofte enda bedre stivhet."
+					"desc": "Fast konstruksjon uten hengsler gir ofte enda bedre stivhet.",
+					"bonus": [
+						{ "field": "foldable", "op": "is", "value": false, "points": 2.5 },
+						{ "field": "wheels", "op": "is", "value": true, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -274,17 +313,17 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
-		"fallback_score": 70,
+		"base": 70,
+		"fallback_score": 68,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
 				"field": "max_load",
 				"from": {
-					"value": 180
+					"default": 180
 				},
 				"per": 0.04,
 				"cap": 6
@@ -294,7 +333,58 @@
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling for stabil og allsidig styrketrening hjemme.",
-		"best_offer": "Godt tilbud på en solid treningsbenk akkurat nå.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) på en solid treningsbenk.",
+		"fallback_notice": "Ingen treningsbenker oppfylte absolutt alle krav samtidig, så vi viser nærmeste alternativ innenfor utvidet budsjett.",
+		"gap_rules": [
+			{ "group": "adjustable", "when": { "all": [ { "step": "bench_type", "op": "is", "value": "adjustable" }, { "field": "adjustable", "op": "is", "value": false } ] }, "text": "er ikke justerbar skråbenk" },
+			{ "group": "decline", "when": { "all": [ { "step": "bench_type", "op": "is", "value": "decline" }, { "field": "decline", "op": "is", "value": false } ] }, "text": "mangler negativ vinkel (decline)" },
+			{ "group": "max_load", "when": { "all": [ { "step": "load", "op": "is", "value": "pro" }, { "field": "max_load", "op": "lte", "value": 299 } ] }, "text": "har lavere maksbelastning enn 300 kg ({spec.max_load} kg)" },
+			{ "group": "max_load", "when": { "all": [ { "step": "load", "op": "is", "value": "heavy" }, { "field": "max_load", "op": "lte", "value": 249 } ] }, "text": "har lavere maksbelastning enn 250 kg ({spec.max_load} kg)" },
+			{ "group": "foldable", "when": { "all": [ { "step": "space", "op": "is", "value": "foldable" }, { "field": "foldable", "op": "is", "value": false } ] }, "text": "er ikke sammenleggbar" }
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "bench_type", "op": "is", "value": "adjustable" }, "text": "justerbar skråbenk" },
+				{ "when": { "step": "bench_type", "op": "is", "value": "decline" }, "text": "negativ vinkel (decline)" },
+				{ "when": { "step": "load", "op": "is", "value": "pro" }, "text": "maksimal stabilitet (300+ kg)" },
+				{ "when": { "step": "load", "op": "is", "value": "heavy" }, "text": "tung belastning (250+ kg)" },
+				{ "when": { "step": "space", "op": "is", "value": "foldable" }, "text": "sammenleggbar oppbevaring" }
+			],
+			"reasons": [
+				{ "group": "adjustable", "when": { "field": "adjustable", "op": "is", "value": true }, "text": "justerbar rygg og sete" },
+				{ "group": "decline", "when": { "field": "decline", "op": "is", "value": true }, "text": "negativ vinkel (decline)" },
+				{ "group": "max_load", "when": { "field": "max_load", "op": "gte", "value": 100 }, "text": "maks belastning på {spec.max_load} kg" },
+				{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "sammenleggbar ramme" },
+				{ "group": "wheels", "when": { "field": "wheels", "op": "is", "value": true }, "text": "transporthjul for enkel flytting" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{ "group": "adjustable", "matched_choice": true, "when": { "all": [ { "step": "bench_type", "op": "is", "value": "adjustable" }, { "field": "adjustable", "op": "is", "value": true } ] }, "text": "Justerbar skråbenk dekker både flatt, skrått og sittende press" },
+			{ "group": "decline", "matched_choice": true, "when": { "all": [ { "step": "bench_type", "op": "is", "value": "decline" }, { "field": "decline", "op": "is", "value": true } ] }, "text": "Negativ vinkel (decline) gir ekstra muligheter for bryst og mage" },
+			{ "group": "max_load", "matched_choice": true, "when": { "all": [ { "step": "load", "op": "is", "value": "pro" }, { "field": "max_load", "op": "gte", "value": 300 } ] }, "text": "Maks belastning på {spec.max_load} kg gir trygghet ved tunge løft" },
+			{ "group": "max_load", "matched_choice": true, "when": { "all": [ { "step": "load", "op": "is", "value": "heavy" }, { "field": "max_load", "op": "gte", "value": 250 } ] }, "text": "Solid kapasitet på {spec.max_load} kg for tung trening" },
+			{ "group": "foldable", "matched_choice": true, "when": { "all": [ { "step": "space", "op": "is", "value": "foldable" }, { "field": "foldable", "op": "is", "value": true } ] }, "text": "Sammenleggbar ramme som enkelt settes bort etter bruk" },
+			{ "group": "max_load", "when": { "field": "max_load", "op": "gte", "value": 100 }, "text": "Maks belastning: {spec.max_load} kg" },
+			{ "group": "adjustable", "when": { "field": "adjustable", "op": "is", "value": true }, "text": "Justerbar rygg/sete" },
+			{ "group": "wheels", "when": { "field": "wheels", "op": "is", "value": true }, "text": "Integrerte transporthjul" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 400 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "max_load", "op": "gt", "min_diff": 40 }, "text": "Høyere maksbelastning ({spec.max_load} kg mot {best.max_load} kg)." },
+			{ "vs_best": { "field": "adjustable", "op": "is", "value": true }, "text": "Har justerbar rygg og sete." },
+			{ "vs_best": { "field": "decline", "op": "is", "value": true }, "text": "Har negativ vinkel (decline) for flere øvelser." },
+			{ "vs_best": { "field": "foldable", "op": "is", "value": true }, "text": "Er sammenleggbar og tar mindre gulvplass." },
+			{ "vs_best": { "field": "wheels", "op": "is", "value": true }, "text": "Har transporthjul for enklere flytting." }
+		],
 		"pool": [
 			{
 				"when": {

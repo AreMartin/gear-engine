@@ -83,15 +83,20 @@
 		"quick_adjust": {
 			"type": "flag",
 			"keywords": [
-				"justerbar",
 				"hurtigjustering",
+				"hurtigvekt",
+				"rask justering",
+				"enhåndsjustering",
+				"selectorized",
 				"vrihåndtak",
 				"dial",
 				"selecttech",
 				"nuobell",
 				"powerblock",
-				"klikk",
-				"spinlock"
+				"klikk"
+			],
+			"ignore_patterns": [
+				"/spinlock|skrulås|stjernelås|skru(?:e)?lås/iu"
 			]
 		},
 		"stand_included": {
@@ -162,6 +167,10 @@
 							"op": "lte",
 							"value": 22
 						}
+					],
+					"bonus": [
+						{ "field": "compact", "op": "is", "value": true, "points": 3 },
+						{ "field": "quick_adjust", "op": "is", "value": true, "points": 2.5 }
 					]
 				},
 				{
@@ -174,6 +183,10 @@
 							"op": "gte",
 							"value": 20
 						}
+					],
+					"bonus": [
+						{ "field": "max_weight", "op": "gte", "value": 24, "points": 3 },
+						{ "field": "quick_adjust", "op": "is", "value": true, "points": 2.5 }
 					]
 				},
 				{
@@ -186,12 +199,21 @@
 							"op": "gte",
 							"value": 30
 						}
+					],
+					"bonus": [
+						{ "field": "max_weight", "op": "gte", "value": 32, "points": 4 },
+						{ "field": "quick_adjust", "op": "is", "value": true, "points": 2.5 },
+						{ "field": "stand_included", "op": "is", "value": true, "points": 1.5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Åpen for alt",
-					"desc": "Vis de beste settene uavhengig av maksvekt."
+					"desc": "Vis de beste settene uavhengig av maksvekt.",
+					"bonus": [
+						{ "field": "quick_adjust", "op": "is", "value": true, "points": 2 },
+						{ "field": "pair", "op": "is", "value": true, "points": 2 }
+					]
 				}
 			]
 		},
@@ -210,12 +232,18 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "quick_adjust", "op": "is", "value": true, "points": 5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Spiller ingen rolle",
-					"desc": "Både hurtigjustering og klassiske skrulåser fungerer."
+					"desc": "Både hurtigjustering og klassiske skrulåser fungerer.",
+					"bonus": [
+						{ "field": "quick_adjust", "op": "is", "value": true, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -234,12 +262,18 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "pair", "op": "is", "value": true, "points": 4.5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Vis både enkle og par",
-					"desc": "Inkluder også enkeltmanualer i sammenligningen."
+					"desc": "Inkluder også enkeltmanualer i sammenligningen.",
+					"bonus": [
+						{ "field": "pair", "op": "is", "value": true, "points": 2 }
+					]
 				}
 			]
 		},
@@ -271,27 +305,89 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
-		"fallback_score": 70,
+		"base": 70,
+		"fallback_score": 68,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
 				"field": "max_weight",
 				"from": {
-					"value": 15
+					"step": "level",
+					"map": {
+						"heavy": 30,
+						"medium": 20
+					},
+					"default": 15
 				},
-				"per": 0.4,
-				"cap": 6
+				"per": 0.35,
+				"cap": 6,
+				"if": {
+					"any": [
+						{ "step": "level", "op": "is", "value": "medium" },
+						{ "step": "level", "op": "is", "value": "heavy" },
+						{ "step": "level", "op": "is", "value": "any" }
+					]
+				}
 			}
 		],
 		"min_offer_discount": 5
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling for komplett styrketrening på minimal gulvplass.",
-		"best_offer": "Svært god pris per kilo akkurat nå.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) på et populært manualsett.",
+		"fallback_notice": "Ingen manualsett oppfylte absolutt alle krav samtidig, så vi viser nærmeste alternativ innenfor utvidet budsjett.",
+		"gap_rules": [
+			{ "group": "max_weight", "when": { "all": [ { "step": "level", "op": "is", "value": "heavy" }, { "field": "max_weight", "op": "lte", "value": 29 } ] }, "text": "har lavere maksvekt enn 30 kg ({spec.max_weight} kg)" },
+			{ "group": "max_weight", "when": { "all": [ { "step": "level", "op": "is", "value": "medium" }, { "field": "max_weight", "op": "lte", "value": 19 } ] }, "text": "har lavere maksvekt enn 20 kg ({spec.max_weight} kg)" },
+			{ "group": "quick_adjust", "when": { "all": [ { "step": "adjust", "op": "is", "value": "quick" }, { "field": "quick_adjust", "op": "is", "value": false } ] }, "text": "mangler hurtigjustering" },
+			{ "group": "pair", "when": { "all": [ { "step": "set_type", "op": "is", "value": "pair" }, { "field": "pair", "op": "is", "value": false } ] }, "text": "selges ikke spesifisert som komplett par" }
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "level", "op": "is", "value": "heavy" }, "text": "tung styrke (30+ kg)" },
+				{ "when": { "step": "level", "op": "is", "value": "medium" }, "text": "allsidig hjemmestyrke" },
+				{ "when": { "step": "level", "op": "is", "value": "light" }, "text": "lett og kompakt trening" },
+				{ "when": { "step": "adjust", "op": "is", "value": "quick" }, "text": "rask hurtigjustering" },
+				{ "when": { "step": "set_type", "op": "is", "value": "pair" }, "text": "komplett par" }
+			],
+			"reasons": [
+				{ "group": "max_weight", "when": { "field": "max_weight", "op": "gte", "value": 2 }, "text": "opptil {spec.max_weight} kg per manual" },
+				{ "group": "quick_adjust", "when": { "field": "quick_adjust", "op": "is", "value": true }, "text": "rask hurtigjustering uten å skru" },
+				{ "group": "pair", "when": { "field": "pair", "op": "is", "value": true }, "text": "komplett par med 2 manualer" },
+				{ "group": "stand_included", "when": { "field": "stand_included", "op": "is", "value": true }, "text": "medfølgende stativ" },
+				{ "group": "compact", "when": { "field": "compact", "op": "is", "value": true }, "text": "plassbesparende design" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{ "group": "max_weight", "matched_choice": true, "when": { "all": [ { "step": "level", "op": "is", "value": "heavy" }, { "field": "max_weight", "op": "gte", "value": 30 } ] }, "text": "Maksvekt på {spec.max_weight} kg gir nok motstand for tunge løft" },
+			{ "group": "quick_adjust", "matched_choice": true, "when": { "all": [ { "step": "adjust", "op": "is", "value": "quick" }, { "field": "quick_adjust", "op": "is", "value": true } ] }, "text": "Hurtigjustering lar deg bytte vekt på sekunder" },
+			{ "group": "pair", "matched_choice": true, "when": { "all": [ { "step": "set_type", "op": "is", "value": "pair" }, { "field": "pair", "op": "is", "value": true } ] }, "text": "Leveres som komplett par (2 manualer)" },
+			{ "group": "max_weight", "when": { "field": "max_weight", "op": "gte", "value": 2 }, "text": "Maks vekt: {spec.max_weight} kg" },
+			{ "group": "quick_adjust", "when": { "field": "quick_adjust", "op": "is", "value": true }, "text": "Rask hurtigjustering" },
+			{ "group": "pair", "when": { "field": "pair", "op": "is", "value": true }, "text": "Selges som komplett par" },
+			{ "group": "stand_included", "when": { "field": "stand_included", "op": "is", "value": true }, "text": "Inkludert oppbevaringsstativ" },
+			{ "group": "compact", "when": { "field": "compact", "op": "is", "value": true }, "text": "Kompakt og plassbesparende" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 500 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "max_weight", "op": "gt", "min_diff": 4 }, "text": "Høyere maksvekt ({spec.max_weight} kg mot {best.max_weight} kg)." },
+			{ "vs_best": { "field": "quick_adjust", "op": "is", "value": true }, "text": "Har hurtigjustering for raskere vektbytte." },
+			{ "vs_best": { "field": "pair", "op": "is", "value": true }, "text": "Leveres som komplett par (2 manualer)." },
+			{ "vs_best": { "field": "stand_included", "op": "is", "value": true }, "text": "Leveres med stativ inkludert." },
+			{ "vs_best": { "field": "compact", "op": "is", "value": true }, "text": "Mer kompakt utforming." }
+		],
 		"pool": [
 			{
 				"when": {

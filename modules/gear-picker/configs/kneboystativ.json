@@ -71,10 +71,14 @@
 			"keywords": [
 				"power rack",
 				"full rack",
-				"bur",
+				"treningsbur",
+				"squat cage",
 				"cage",
 				"4 stolper",
 				"fire stolper"
+			],
+			"patterns": [
+				"/\\bbur\\b/iu"
 			]
 		},
 		"pullup_bar": {
@@ -105,8 +109,11 @@
 			"keywords": [
 				"nedtrekk",
 				"kabel",
+				"kabeltrekk",
 				"trinse",
-				"lat",
+				"pulley",
+				"lat pull",
+				"latstrekk",
 				"roing"
 			]
 		},
@@ -118,6 +125,9 @@
 				"foldbar",
 				"folding",
 				"wall-mount"
+			],
+			"ignore_patterns": [
+				"/(?:ikke[\\s-]|uten\\s+)(?:sammenleggbar\\w*|foldbar\\w*)/iu"
 			]
 		}
 	},
@@ -175,6 +185,10 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "power_rack", "op": "is", "value": true, "points": 5 },
+						{ "field": "spotter_arms", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
@@ -187,12 +201,20 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "foldable", "op": "is", "value": true, "points": 5 },
+						{ "field": "pullup_bar", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Åpen for alle typer (inkl. Half Rack / Stativ)",
-					"desc": "Vis de beste stativene uavhengig av konstruksjon."
+					"desc": "Vis de beste stativene uavhengig av konstruksjon.",
+					"bonus": [
+						{ "field": "spotter_arms", "op": "is", "value": true, "points": 2 },
+						{ "field": "pullup_bar", "op": "is", "value": true, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -211,6 +233,9 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "pullup_bar", "op": "is", "value": true, "points": 4.5 }
 					]
 				},
 				{
@@ -223,12 +248,18 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "pulley", "op": "is", "value": true, "points": 5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Standard stativ holder",
-					"desc": "Fokus på rent knebøy- og benkpressstativ."
+					"desc": "Fokus på rent knebøy- og benkpressstativ.",
+					"bonus": [
+						{ "field": "spotter_arms", "op": "is", "value": true, "points": 2 }
+					]
 				}
 			]
 		},
@@ -247,12 +278,19 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "spotter_arms", "op": "is", "value": true, "points": 5 },
+						{ "field": "power_rack", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Ikke et krav",
-					"desc": "Vis også modeller uten sikkerhetsarmer."
+					"desc": "Vis også modeller uten sikkerhetsarmer.",
+					"bonus": [
+						{ "field": "spotter_arms", "op": "is", "value": true, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -284,17 +322,17 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
-		"fallback_score": 70,
+		"base": 70,
+		"fallback_score": 68,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
 				"field": "max_load",
 				"from": {
-					"value": 150
+					"default": 150
 				},
 				"per": 0.03,
 				"cap": 6
@@ -304,7 +342,60 @@
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling for trygg og solid trening i baseøvelser hjemme.",
-		"best_offer": "Svært godt tilbud på et robust stativ akkurat nå.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) på et robust stativ.",
+		"fallback_notice": "Ingen stativer oppfylte absolutt alle krav samtidig, så vi viser nærmeste alternativ innenfor utvidet budsjett.",
+		"gap_rules": [
+			{ "group": "power_rack", "when": { "all": [ { "step": "rack_type", "op": "is", "value": "power" }, { "field": "power_rack", "op": "is", "value": false } ] }, "text": "er ikke et fullt Power Rack / bur" },
+			{ "group": "foldable", "when": { "all": [ { "step": "rack_type", "op": "is", "value": "foldable" }, { "field": "foldable", "op": "is", "value": false } ] }, "text": "er ikke veggmontert eller sammenleggbart" },
+			{ "group": "pullup_bar", "when": { "all": [ { "step": "features", "op": "is", "value": "pullup" }, { "field": "pullup_bar", "op": "is", "value": false } ] }, "text": "mangler integrert pull-up stang" },
+			{ "group": "pulley", "when": { "all": [ { "step": "features", "op": "is", "value": "pulley" }, { "field": "pulley", "op": "is", "value": false } ] }, "text": "mangler kabeltrekk / nedtrekk" },
+			{ "group": "spotter_arms", "when": { "all": [ { "step": "safety", "op": "is", "value": "yes" }, { "field": "spotter_arms", "op": "is", "value": false } ] }, "text": "har ikke sikkerhetsarmer inkludert" }
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "rack_type", "op": "is", "value": "power" }, "text": "fullt Power Rack" },
+				{ "when": { "step": "rack_type", "op": "is", "value": "foldable" }, "text": "veggmontert/foldbart stativ" },
+				{ "when": { "step": "features", "op": "is", "value": "pullup" }, "text": "pull-up stang" },
+				{ "when": { "step": "features", "op": "is", "value": "pulley" }, "text": "kabeltrekk" },
+				{ "when": { "step": "safety", "op": "is", "value": "yes" }, "text": "trygg trening alene" }
+			],
+			"reasons": [
+				{ "group": "power_rack", "when": { "field": "power_rack", "op": "is", "value": true }, "text": "solid Power Rack med 4 stolper" },
+				{ "group": "spotter_arms", "when": { "field": "spotter_arms", "op": "is", "value": true }, "text": "sikkerhetsarmer for trening uten spotter" },
+				{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "plassbesparende sammenleggbar ramme" },
+				{ "group": "pulley", "when": { "field": "pulley", "op": "is", "value": true }, "text": "integrert kabeltrekk / nedtrekk" },
+				{ "group": "pullup_bar", "when": { "field": "pullup_bar", "op": "is", "value": true }, "text": "innebygd pull-up stang" },
+				{ "group": "max_load", "when": { "field": "max_load", "op": "gte", "value": 150 }, "text": "maks belastning på {spec.max_load} kg" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{ "group": "power_rack", "matched_choice": true, "when": { "all": [ { "step": "rack_type", "op": "is", "value": "power" }, { "field": "power_rack", "op": "is", "value": true } ] }, "text": "Fullt Power Rack gir trygg ramme for tunge knebøy og benkpress" },
+			{ "group": "foldable", "matched_choice": true, "when": { "all": [ { "step": "rack_type", "op": "is", "value": "foldable" }, { "field": "foldable", "op": "is", "value": true } ] }, "text": "Veggmontert/foldbar løsning sparer gulvplass" },
+			{ "group": "spotter_arms", "matched_choice": true, "when": { "all": [ { "step": "safety", "op": "is", "value": "yes" }, { "field": "spotter_arms", "op": "is", "value": true } ] }, "text": "Sikkerhetsarmer fanger stangen når du trener alene" },
+			{ "group": "pulley", "matched_choice": true, "when": { "all": [ { "step": "features", "op": "is", "value": "pulley" }, { "field": "pulley", "op": "is", "value": true } ] }, "text": "Integrert kabeltrekk utvider øvelsesutvalget" },
+			{ "group": "pullup_bar", "matched_choice": true, "when": { "all": [ { "step": "features", "op": "is", "value": "pullup" }, { "field": "pullup_bar", "op": "is", "value": true } ] }, "text": "Innebygd pull-up stang for kroppshevinger og chins" },
+			{ "group": "max_load", "when": { "field": "max_load", "op": "gte", "value": 80 }, "text": "Maks belastning: {spec.max_load} kg" },
+			{ "group": "spotter_arms", "when": { "field": "spotter_arms", "op": "is", "value": true }, "text": "Med sikkerhetsarmer" },
+			{ "group": "pullup_bar", "when": { "field": "pullup_bar", "op": "is", "value": true }, "text": "Innebygd pull-up stang" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 800 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "max_load", "op": "gt", "min_diff": 40 }, "text": "Tåler mer belastning ({spec.max_load} kg mot {best.max_load} kg)." },
+			{ "vs_best": { "field": "power_rack", "op": "is", "value": true }, "text": "Fullt Power Rack med 4 stolper for ekstra sikkerhet." },
+			{ "vs_best": { "field": "spotter_arms", "op": "is", "value": true }, "text": "Har sikkerhetsarmer inkludert." },
+			{ "vs_best": { "field": "pullup_bar", "op": "is", "value": true }, "text": "Har integrert pull-up stang." },
+			{ "vs_best": { "field": "pulley", "op": "is", "value": true }, "text": "Har kabeltrekk / nedtrekk inkludert." },
+			{ "vs_best": { "field": "foldable", "op": "is", "value": true }, "text": "Veggmontert/foldbar modell som tar mindre plass." }
+		],
 		"pool": [
 			{
 				"when": {

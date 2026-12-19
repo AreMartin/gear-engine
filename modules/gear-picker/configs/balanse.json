@@ -149,6 +149,20 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "pad",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "nonslip",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
 					]
 				},
 				{
@@ -160,6 +174,20 @@
 							"field": "board",
 							"op": "is",
 							"value": true
+						}
+					],
+					"bonus": [
+						{
+							"field": "board",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "nonslip",
+							"op": "is",
+							"value": true,
+							"points": 2
 						}
 					]
 				},
@@ -173,12 +201,34 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "bosu",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "nonslip",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
 					]
 				},
 				{
 					"val": "any",
 					"title": "Åpen for alle typer",
-					"desc": "Vis de beste alternativene uavhengig av type."
+					"desc": "Vis de beste alternativene uavhengig av type.",
+					"bonus": [
+						{
+							"field": "nonslip",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
+					]
 				}
 			]
 		},
@@ -190,17 +240,59 @@
 				{
 					"val": "rehab",
 					"title": "Opptrening av ankel, kne eller fallforebygging",
-					"desc": "Fokus på trygg og kontrollert stabilisering."
+					"desc": "Fokus på trygg og kontrollert stabilisering.",
+					"bonus": [
+						{
+							"field": "pad",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "nonslip",
+							"op": "is",
+							"value": true,
+							"points": 3
+						}
+					]
 				},
 				{
 					"val": "core",
 					"title": "Kjernestyrke og generell stabilitet",
-					"desc": "Utfordrende øvelser for mage, rygg og hofter."
+					"desc": "Utfordrende øvelser for mage, rygg og hofter.",
+					"bonus": [
+						{
+							"field": "bosu",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "board",
+							"op": "is",
+							"value": true,
+							"points": 3
+						},
+						{
+							"field": "nonslip",
+							"op": "is",
+							"value": true,
+							"points": 1.5
+						}
+					]
 				},
 				{
 					"val": "any",
 					"title": "Litt av begge deler",
-					"desc": "Allsidig bruk i hverdagen."
+					"desc": "Allsidig bruk i hverdagen.",
+					"bonus": [
+						{
+							"field": "nonslip",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
+					]
 				}
 			]
 		},
@@ -232,17 +324,17 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
-		"fallback_score": 70,
+		"base": 72,
+		"fallback_score": 68,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
 				"field": "weight",
 				"from": {
-					"value": 100
+					"default": 100
 				},
 				"per": 0.05,
 				"cap": 4
@@ -252,7 +344,123 @@
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling for effektiv og trygg balansetrening hjemme.",
-		"best_offer": "Godt tilbud på populært balanseutstyr akkurat nå.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) på et populært balanseutstyr.",
+		"fallback_notice": "Ingen produkter traff både valgt type balanseutstyr og nøyaktig budsjett. Vi viser det nærmeste alternativet innenfor utvidet budsjett.",
+		"gap_rules": [
+			{
+				"group": "equipment_type",
+				"when": {
+					"all": [
+						{ "step": "equipment_type", "op": "is", "value": "pad" },
+						{ "field": "pad", "op": "is", "value": false }
+					]
+				},
+				"text": "er ikke en ren balansepute"
+			},
+			{
+				"group": "equipment_type",
+				"when": {
+					"all": [
+						{ "step": "equipment_type", "op": "is", "value": "board" },
+						{ "field": "board", "op": "is", "value": false }
+					]
+				},
+				"text": "er ikke et balansebrett"
+			},
+			{
+				"group": "equipment_type",
+				"when": {
+					"all": [
+						{ "step": "equipment_type", "op": "is", "value": "bosu" },
+						{ "field": "bosu", "op": "is", "value": false }
+					]
+				},
+				"text": "er ikke en halvball/BOSU"
+			}
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "equipment_type", "op": "is", "value": "pad" }, "text": "myk balansepute" },
+				{ "when": { "step": "equipment_type", "op": "is", "value": "board" }, "text": "aktivt balansebrett" },
+				{ "when": { "step": "equipment_type", "op": "is", "value": "bosu" }, "text": "allsidig halvball" },
+				{ "when": { "step": "goal", "op": "is", "value": "rehab" }, "text": "trygg opptrening" },
+				{ "when": { "step": "goal", "op": "is", "value": "core" }, "text": "kjernestyrke og stabilitet" }
+			],
+			"reasons": [
+				{ "group": "type", "when": { "field": "pad", "op": "is", "value": true }, "text": "skånsom skumflate for ankel og kne" },
+				{ "group": "type", "when": { "field": "board", "op": "is", "value": true }, "text": "vippekonstruksjon for aktiv leddsans" },
+				{ "group": "type", "when": { "field": "bosu", "op": "is", "value": true }, "text": "tosidig halvball for hele kroppen" },
+				{ "group": "nonslip", "when": { "field": "nonslip", "op": "is", "value": true }, "text": "sklisikker overflate" },
+				{ "group": "weight", "when": { "field": "weight", "op": "gte", "value": 100 }, "text": "maks belastning på {spec.weight} kg" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{
+				"group": "pad",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{ "step": "equipment_type", "op": "is", "value": "pad" },
+						{ "field": "pad", "op": "is", "value": true }
+					]
+				},
+				"text": "Myk balansepute som passer perfekt for kontrollert leddtrening"
+			},
+			{
+				"group": "board",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{ "step": "equipment_type", "op": "is", "value": "board" },
+						{ "field": "board", "op": "is", "value": true }
+					]
+				},
+				"text": "Balansebrett som utfordrer ankelstabilitet og reaksjonsevne"
+			},
+			{
+				"group": "bosu",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{ "step": "equipment_type", "op": "is", "value": "bosu" },
+						{ "field": "bosu", "op": "is", "value": true }
+					]
+				},
+				"text": "Halvball/BOSU som kan brukes til både balanse, kjerne og styrke"
+			},
+			{
+				"group": "nonslip",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{ "step": "goal", "op": "is", "value": "rehab" },
+						{ "field": "nonslip", "op": "is", "value": true }
+					]
+				},
+				"text": "Sklisikker overflate gir tryggere fotfeste under opptrening"
+			},
+			{ "group": "nonslip", "when": { "field": "nonslip", "op": "is", "value": true }, "text": "Sklisikker overflate for stabil bruk" },
+			{ "group": "weight", "when": { "field": "weight", "op": "gte", "value": 50 }, "text": "Maks belastning: {spec.weight} kg" },
+			{ "group": "pad", "when": { "field": "pad", "op": "is", "value": true }, "text": "Myk og skånsom balansepute" },
+			{ "group": "board", "when": { "field": "board", "op": "is", "value": true }, "text": "Stabilt vippebrett for aktiv trening" },
+			{ "group": "bosu", "when": { "field": "bosu", "op": "is", "value": true }, "text": "Allsidig halvball / BOSU" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 150 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "weight", "op": "gt", "min_diff": 20 }, "text": "Høyere maks belastning ({spec.weight} kg mot {best.weight} kg)." },
+			{ "vs_best": { "field": "nonslip", "op": "is", "value": true }, "text": "Har sklisikker overflate for ekstra trygt grep." },
+			{ "vs_best": { "field": "bosu", "op": "is", "value": true }, "text": "Halvball/BOSU gir større øvelsesutvalg for kjernestyrke." },
+			{ "vs_best": { "field": "pad", "op": "is", "value": true }, "text": "Mykere balansepute som er ekstra skånsom for ankel og kne." }
+		],
 		"pool": [
 			{
 				"when": {

@@ -119,6 +119,18 @@
 				"pedaltrener",
 				"skånsom"
 			]
+		},
+		"whole_body": {
+			"type": "flag",
+			"keywords": [
+				"ellipsetrener",
+				"crosstrainer",
+				"cross trainer",
+				"elliptical",
+				"romaskin",
+				"rowing",
+				"rower"
+			]
 		}
 	},
 	"pills": [
@@ -129,6 +141,10 @@
 		{
 			"field": "back_support",
 			"text": "Med ryggstøtte"
+		},
+		{
+			"field": "whole_body",
+			"text": "Helkropp uten støt"
 		},
 		{
 			"field": "weight",
@@ -171,6 +187,11 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "back_support", "op": "is", "value": true, "points": 5 },
+						{ "field": "low_step", "op": "is", "value": true, "points": 2.5 },
+						{ "field": "magnetic", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
@@ -183,6 +204,10 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "low_step", "op": "is", "value": true, "points": 5 },
+						{ "field": "magnetic", "op": "is", "value": true, "points": 2.5 }
 					]
 				},
 				{
@@ -191,16 +216,24 @@
 					"desc": "Aktiverer både armer og ben med myke bevegelser.",
 					"require": [
 						{
-							"field": "no_impact",
+							"field": "whole_body",
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "whole_body", "op": "is", "value": true, "points": 5 },
+						{ "field": "magnetic", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Åpen for alle skånsomme apparater",
-					"desc": "Vis de beste valgene uavhengig av stilling."
+					"desc": "Vis de beste valgene uavhengig av stilling.",
+					"bonus": [
+						{ "field": "low_step", "op": "is", "value": true, "points": 2 },
+						{ "field": "magnetic", "op": "is", "value": true, "points": 2 }
+					]
 				}
 			]
 		},
@@ -219,6 +252,11 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "back_support", "op": "is", "value": true, "points": 3 },
+						{ "field": "low_step", "op": "is", "value": true, "points": 3 },
+						{ "field": "magnetic", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
@@ -231,12 +269,20 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "low_step", "op": "is", "value": true, "points": 4 },
+						{ "field": "back_support", "op": "is", "value": true, "points": 3 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Generell hjerte- og lungetrim",
-					"desc": "God kondisjon med lav skaderisiko."
+					"desc": "God kondisjon med lav skaderisiko.",
+					"bonus": [
+						{ "field": "no_impact", "op": "is", "value": true, "points": 2 },
+						{ "field": "magnetic", "op": "is", "value": true, "points": 2 }
+					]
 				}
 			]
 		},
@@ -290,11 +336,11 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
+		"base": 72,
 		"fallback_score": 70,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
@@ -302,15 +348,64 @@
 				"from": {
 					"ref": "w"
 				},
-				"per": 0.1,
-				"cap": 4
+				"per": 0.05,
+				"cap": 3
 			}
 		],
 		"min_offer_discount": 5
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling for trygg, leddvennlig og effektiv kondisjon hjemme.",
-		"best_offer": "Godt tilbud på et svært skånsomt treningsapparat akkurat nå.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) på et skånsomt treningsapparat.",
+		"fallback_notice": "Ingen skånsomme apparater oppfylte alle valgene samtidig. Vi viser nærmeste alternativ innenfor vekt og utvidet budsjett.",
+		"gap_rules": [
+			{ "group": "posture", "when": { "all": [ { "step": "posture", "op": "is", "value": "back" }, { "field": "back_support", "op": "is", "value": false } ] }, "text": "mangler ryggstøtte" },
+			{ "group": "posture", "when": { "all": [ { "step": "posture", "op": "is", "value": "low_step" }, { "field": "low_step", "op": "is", "value": false } ] }, "text": "er ikke merket med lavt innsteg" },
+			{ "group": "posture", "when": { "all": [ { "step": "posture", "op": "is", "value": "standing" }, { "field": "whole_body", "op": "is", "value": false } ] }, "text": "er ikke et helkroppsapparat (ellipse/romaskin)" }
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "posture", "op": "is", "value": "back" }, "text": "sittende ryggstøtte" },
+				{ "when": { "step": "posture", "op": "is", "value": "low_step" }, "text": "lavt innsteg" },
+				{ "when": { "step": "posture", "op": "is", "value": "standing" }, "text": "støtfri helkroppstrening" },
+				{ "when": { "step": "joint_focus", "op": "is", "value": "knees" }, "text": "skåning av knær og hofter" },
+				{ "when": { "step": "joint_focus", "op": "is", "value": "balance" }, "text": "trygg av- og påstigning" }
+			],
+			"reasons": [
+				{ "group": "back_support", "when": { "field": "back_support", "op": "is", "value": true }, "text": "ergonomisk ryggstøtte" },
+				{ "group": "low_step", "when": { "field": "low_step", "op": "is", "value": true }, "text": "lavt og trygt innsteg" },
+				{ "group": "whole_body", "when": { "field": "whole_body", "op": "is", "value": true }, "text": "skånsom helkroppsbevegelse uten støt" },
+				{ "group": "magnetic", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "myk og stillegående magnetmotstand" },
+				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 20 }, "text": "{weight_margin} kg vektmargin for {filter.w} kg" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{ "group": "back_support", "matched_choice": true, "when": { "all": [ { "step": "posture", "op": "is", "value": "back" }, { "field": "back_support", "op": "is", "value": true } ] }, "text": "Ergonomisk ryggstøtte avlaster korsrygg og hofter" },
+			{ "group": "low_step", "matched_choice": true, "when": { "all": [ { "step": "posture", "op": "is", "value": "low_step" }, { "field": "low_step", "op": "is", "value": true } ] }, "text": "Lavt innsteg gjør det enkelt og trygt å stige av og på" },
+			{ "group": "whole_body", "matched_choice": true, "when": { "all": [ { "step": "posture", "op": "is", "value": "standing" }, { "field": "whole_body", "op": "is", "value": true } ] }, "text": "Aktiverer både armer og ben uten støt mot leddene" },
+			{ "group": "weight", "matched_choice": true, "when": { "field": "weight", "op": "gte", "ref": "w", "add": 20 }, "text": "Tåler {spec.weight} kg ({weight_margin} kg sikkerhetsmargin over {filter.w} kg)" },
+			{ "group": "back_support", "when": { "field": "back_support", "op": "is", "value": true }, "text": "Sittende med ryggstøtte" },
+			{ "group": "low_step", "when": { "field": "low_step", "op": "is", "value": true }, "text": "Lavt innsteg for enkel påstigning" },
+			{ "group": "magnetic", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "Myk og stillegående magnetmotstand" },
+			{ "group": "weight", "when": { "field": "weight", "op": "gte", "value": 50 }, "text": "Maks brukervekt: {spec.weight} kg" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 1000 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "weight", "op": "gt", "min_diff": 15 }, "text": "Høyere maks brukervekt ({spec.weight} kg mot {best.weight} kg)." },
+			{ "vs_best": { "field": "back_support", "op": "is", "value": true }, "text": "Har ergonomisk ryggstøtte for ekstra avlastning." },
+			{ "vs_best": { "field": "low_step", "op": "is", "value": true }, "text": "Har lavt innsteg for enklere av- og påstigning." },
+			{ "vs_best": { "field": "whole_body", "op": "is", "value": true }, "text": "Trener både armer og ben uten støt." },
+			{ "vs_best": { "field": "magnetic", "op": "is", "value": true }, "text": "Har stillegående magnetisk motstand." }
+		],
 		"pool": [
 			{
 				"when": {

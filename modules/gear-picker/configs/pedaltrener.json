@@ -48,6 +48,9 @@
 				"motor",
 				"strøm",
 				"fjernkontroll"
+			],
+			"ignore_patterns": [
+				"/(?:ikke|uten)\\s+(?:elektrisk|motor(?:isert)?|strøm)/iu"
 			]
 		},
 		"magnetic": {
@@ -91,7 +94,11 @@
 				"armer og ben",
 				"arm og ben",
 				"hender og føtter",
-				"bord",
+				"på bord",
+				"på bordet",
+				"bordplate",
+				"bordtrening",
+				"overkropp",
 				"armtrening"
 			]
 		}
@@ -139,7 +146,28 @@
 				{
 					"val": "manual",
 					"title": "Manuell motstand (du tråkker selv)",
-					"desc": "Enkel, lett og rimelig – justerbar motstand med skrue eller magnet."
+					"desc": "Enkel, lett og rimelig – justerbar motstand med skrue eller magnet.",
+					"require": [
+						{
+							"field": "electric",
+							"op": "is",
+							"value": false
+						}
+					],
+					"bonus": [
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true,
+							"points": 4
+						},
+						{
+							"field": "display",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
+					]
 				},
 				{
 					"val": "electric",
@@ -151,12 +179,40 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "electric",
+							"op": "is",
+							"value": true,
+							"points": 5
+						},
+						{
+							"field": "display",
+							"op": "is",
+							"value": true,
+							"points": 2
+						}
 					]
 				},
 				{
 					"val": "any",
 					"title": "Åpen for begge",
-					"desc": "Vis både manuelle og elektriske modeller."
+					"desc": "Vis både manuelle og elektriske modeller.",
+					"bonus": [
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true,
+							"points": 2.5
+						},
+						{
+							"field": "display",
+							"op": "is",
+							"value": true,
+							"points": 1.5
+						}
+					]
 				}
 			]
 		},
@@ -175,12 +231,28 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "arms_legs",
+							"op": "is",
+							"value": true,
+							"points": 4.5
+						}
 					]
 				},
 				{
 					"val": "any",
 					"title": "Først og fremst for bena (stol / kontorpult)",
-					"desc": "Øke blodsirkulasjonen og holde leddene i gang mens du sitter."
+					"desc": "Øke blodsirkulasjonen og holde leddene i gang mens du sitter.",
+					"bonus": [
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true,
+							"points": 2.5
+						}
+					]
 				}
 			]
 		},
@@ -199,12 +271,28 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{
+							"field": "foldable",
+							"op": "is",
+							"value": true,
+							"points": 4
+						}
 					]
 				},
 				{
 					"val": "any",
 					"title": "Ikke viktig",
-					"desc": "Kan stå fremme ved favorittstolen."
+					"desc": "Kan stå fremme ved favorittstolen.",
+					"bonus": [
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true,
+							"points": 1.5
+						}
+					]
 				}
 			]
 		},
@@ -236,18 +324,142 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
-		"fallback_score": 70,
+		"base": 72,
+		"fallback_score": 68,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [],
 		"min_offer_discount": 5
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling for enkel og skånsom sirkulasjonstrening sittende.",
-		"best_offer": "Svært god pris på en populær pedaltrener akkurat nå.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) på en populær pedaltrener.",
+		"fallback_notice": "Ingen pedaltrenere traff alle valgene dine innenfor budsjettet. Vi viser det nærmeste alternativet innenfor utvidet budsjett.",
+		"gap_rules": [
+			{
+				"group": "electric",
+				"when": {
+					"all": [
+						{ "step": "drive_type", "op": "is", "value": "electric" },
+						{ "field": "electric", "op": "is", "value": false }
+					]
+				},
+				"text": "er manuell og mangler motorisert drift"
+			},
+			{
+				"group": "electric",
+				"when": {
+					"all": [
+						{ "step": "drive_type", "op": "is", "value": "manual" },
+						{ "field": "electric", "op": "is", "value": true }
+					]
+				},
+				"text": "er motorisert i stedet for manuell"
+			},
+			{
+				"group": "arms_legs",
+				"when": {
+					"all": [
+						{ "step": "usage", "op": "is", "value": "both" },
+						{ "field": "arms_legs", "op": "is", "value": false }
+					]
+				},
+				"text": "er ikke spesifisert for både armer og ben"
+			},
+			{
+				"group": "foldable",
+				"when": {
+					"all": [
+						{ "step": "storage", "op": "is", "value": "foldable" },
+						{ "field": "foldable", "op": "is", "value": false }
+					]
+				},
+				"text": "er ikke sammenleggbar"
+			}
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "drive_type", "op": "is", "value": "electric" }, "text": "motorisert hjelp" },
+				{ "when": { "step": "drive_type", "op": "is", "value": "manual" }, "text": "enkel manuell drift" },
+				{ "when": { "step": "usage", "op": "is", "value": "both" }, "text": "trening av både armer og ben" },
+				{ "when": { "step": "storage", "op": "is", "value": "foldable" }, "text": "kompakt oppbevaring" }
+			],
+			"reasons": [
+				{ "group": "drive", "when": { "field": "electric", "op": "is", "value": true }, "text": "elektrisk motor som hjelper leddene i gang" },
+				{ "group": "drive", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "stillegående magnetmotstand" },
+				{ "group": "arms_legs", "when": { "field": "arms_legs", "op": "is", "value": true }, "text": "bruk for både armer og ben" },
+				{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "sammenleggbar ramme" },
+				{ "group": "display", "when": { "field": "display", "op": "is", "value": true }, "text": "oversiktlig LCD-display" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{
+				"group": "electric",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{ "step": "drive_type", "op": "is", "value": "electric" },
+						{ "field": "electric", "op": "is", "value": true }
+					]
+				},
+				"text": "Motorisert drift gir skånsom og passiv bevegelse for stive ledd"
+			},
+			{
+				"group": "magnetic",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{ "step": "drive_type", "op": "is", "value": "manual" },
+						{ "field": "magnetic", "op": "is", "value": true }
+					]
+				},
+				"text": "Magnetisk motstand gir jevnt og stillegående tråkk uten støy"
+			},
+			{
+				"group": "arms_legs",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{ "step": "usage", "op": "is", "value": "both" },
+						{ "field": "arms_legs", "op": "is", "value": true }
+					]
+				},
+				"text": "Kan brukes til både ben på gulvet og armer på bordet"
+			},
+			{
+				"group": "foldable",
+				"matched_choice": true,
+				"when": {
+					"all": [
+						{ "step": "storage", "op": "is", "value": "foldable" },
+						{ "field": "foldable", "op": "is", "value": true }
+					]
+				},
+				"text": "Sammenleggbar konstruksjon gjør den enkel å legge bort"
+			},
+			{ "group": "magnetic", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "Stillegående magnetmotstand" },
+			{ "group": "display", "when": { "field": "display", "op": "is", "value": true }, "text": "LCD-display viser tid, distanse og kalorier" },
+			{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "Kompakt og enkel å oppbevare" },
+			{ "group": "arms_legs", "when": { "field": "arms_legs", "op": "is", "value": true }, "text": "Egnet for både armer og ben" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 250 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "electric", "op": "is", "value": true }, "text": "Motorisert modell som hjelper bena rundt automatisk." },
+			{ "vs_best": { "field": "magnetic", "op": "is", "value": true }, "text": "Har stillegående magnetisk motstand." },
+			{ "vs_best": { "field": "arms_legs", "op": "is", "value": true }, "text": "Kan brukes til både armer og ben." },
+			{ "vs_best": { "field": "foldable", "op": "is", "value": true }, "text": "Er sammenleggbar og tar mindre plass." }
+		],
 		"pool": [
 			{
 				"when": {

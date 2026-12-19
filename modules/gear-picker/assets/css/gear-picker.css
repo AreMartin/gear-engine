@@ -1276,6 +1276,123 @@
 	width: 28%;
 }
 
+/* Self-contained Product Detail Sheet */
+.gear-engine-picker .ge-detail-hero {
+	display: flex;
+	gap: 16px;
+	align-items: center;
+	margin-bottom: 18px;
+}
+.gear-engine-picker .ge-detail-media {
+	flex: 0 0 110px;
+	width: 110px;
+	height: 110px;
+	border-radius: 14px;
+	background: var(--md-sys-color-surface-container-low, #F5F7FA);
+	display: grid;
+	place-items: center;
+	overflow: hidden;
+	padding: 8px;
+}
+.gear-engine-picker .ge-detail-media img {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+}
+.gear-engine-picker .ge-detail-info {
+	flex: 1;
+	min-width: 0;
+}
+.gear-engine-picker .ge-detail-price-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	font-size: 20px;
+	color: var(--md-sys-color-primary, #0C2340);
+}
+.gear-engine-picker .ge-detail-price-row s {
+	font-size: 14px;
+	color: var(--md-sys-color-on-surface-variant, #667085);
+}
+.gear-engine-picker .ge-detail-section {
+	margin-top: 18px;
+}
+.gear-engine-picker .ge-detail-section-title {
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--md-sys-color-primary, #0C2340);
+	margin: 0 0 8px;
+}
+.gear-engine-picker .ge-detail-stores {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.gear-engine-picker .ge-detail-store-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px;
+	border-radius: 12px;
+	border: 1px solid var(--md-sys-color-outline-variant, #E4E7EC);
+	background: var(--md-sys-color-surface, #FFFFFF);
+}
+.gear-engine-picker .ge-detail-store-row.is-best {
+	border-color: var(--md-sys-color-tertiary, #005236);
+	background: var(--md-sys-color-tertiary-container, #F0FDF7);
+}
+.gear-engine-picker .ge-detail-store-meta {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.gear-engine-picker .ge-detail-store-meta b {
+	font-size: 14px;
+	color: var(--md-sys-color-on-surface, #0C2340);
+}
+.gear-engine-picker .ge-detail-stock {
+	font-size: 12px;
+	font-weight: 500;
+}
+.gear-engine-picker .ge-detail-stock.in-stock {
+	color: var(--md-sys-color-tertiary, #005236);
+}
+.gear-engine-picker .ge-detail-stock.out-of-stock {
+	color: var(--md-sys-color-error, #B42318);
+}
+.gear-engine-picker .ge-detail-store-right {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+}
+.gear-engine-picker .ge-detail-store-price {
+	font-size: 15px;
+	font-weight: 700;
+	color: var(--md-sys-color-primary, #0C2340);
+}
+.gear-engine-picker .ge-detail-store-btn {
+	height: 34px;
+	padding: 0 12px;
+	font-size: 13px;
+}
+@media (max-width: 480px) {
+	.gear-engine-picker .ge-detail-hero {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.gear-engine-picker .ge-detail-store-row {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.gear-engine-picker .ge-detail-store-right {
+		width: 100%;
+		justify-content: space-between;
+	}
+}
+
 /* Animations */
 @keyframes gep-fadein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gep-up { from { transform: translateY(100%); } to { transform: translateY(0); } }

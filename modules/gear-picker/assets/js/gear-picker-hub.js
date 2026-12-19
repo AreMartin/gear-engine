@@ -20,7 +20,7 @@
 			chips.forEach( function ( chip ) {
 				var matches = chip.getAttribute( 'data-category' ) === category;
 				chip.classList.toggle( 'gear-engine-hub__chip--active', matches );
-				chip.setAttribute( 'aria-pressed', matches ? 'true' : 'false' );
+				chip.setAttribute( 'aria-selected', matches ? 'true' : 'false' );
 			} );
 
 			cards.forEach( function ( card ) {

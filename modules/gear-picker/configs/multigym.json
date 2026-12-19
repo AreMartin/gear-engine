@@ -118,7 +118,9 @@
 				"smith",
 				"smith-maskin",
 				"smithmaskin",
-				"knebøy"
+				"smith-stang",
+				"smithstang",
+				"smith machine"
 			]
 		},
 		"compact": {
@@ -186,6 +188,10 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "cable_pulley", "op": "is", "value": true, "points": 4 },
+						{ "field": "stack_weight", "op": "gte", "value": 65, "points": 2.5 }
 					]
 				},
 				{
@@ -198,6 +204,10 @@
 							"op": "gte",
 							"value": 80
 						}
+					],
+					"bonus": [
+						{ "field": "stack_weight", "op": "gte", "value": 90, "points": 4.5 },
+						{ "field": "cable_pulley", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
@@ -210,12 +220,20 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "leg_press", "op": "is", "value": true, "points": 5 },
+						{ "field": "stack_weight", "op": "gte", "value": 70, "points": 2.5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Åpen for alt",
-					"desc": "Vis de beste modellene uavhengig av funksjon."
+					"desc": "Vis de beste modellene uavhengig av funksjon.",
+					"bonus": [
+						{ "field": "cable_pulley", "op": "is", "value": true, "points": 2.5 },
+						{ "field": "stack_weight", "op": "gte", "value": 70, "points": 2 }
+					]
 				}
 			]
 		},
@@ -234,12 +252,19 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "compact", "op": "is", "value": true, "points": 4.5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "God plass",
-					"desc": "Kan ha en fullverdig treningsstasjon."
+					"desc": "Kan ha en fullverdig treningsstasjon.",
+					"bonus": [
+						{ "field": "stack_weight", "op": "gte", "value": 80, "points": 2 },
+						{ "field": "leg_press", "op": "is", "value": true, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -293,27 +318,83 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
+		"base": 70,
 		"fallback_score": 70,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
 				"field": "stack_weight",
 				"from": {
-					"value": 50
+					"default": 50
 				},
-				"per": 0.15,
+				"per": 0.12,
 				"cap": 6
+			},
+			{
+				"field": "user_weight",
+				"from": {
+					"ref": "w"
+				},
+				"per": 0.04,
+				"cap": 2.5
 			}
 		],
 		"min_offer_discount": 5
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling for komplett og trygg styrketrening av hele kroppen hjemme.",
-		"best_offer": "Godt priskutt på en solid treningsstasjon akkurat nå.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) på en solid treningsstasjon.",
+		"fallback_notice": "Ingen multigym oppfylte absolutt alle krav samtidig, så vi viser nærmeste alternativ innenfor vekt og utvidet budsjett.",
+		"gap_rules": [
+			{ "group": "stack_weight", "when": { "all": [ { "step": "goal", "op": "is", "value": "heavy" }, { "field": "stack_weight", "op": "lte", "value": 79 } ] }, "text": "har mindre vektmagasin enn 80 kg ({spec.stack_weight} kg)" },
+			{ "group": "leg_press", "when": { "all": [ { "step": "goal", "op": "is", "value": "legpress" }, { "field": "leg_press", "op": "is", "value": false } ] }, "text": "mangler beinpress-stasjon" },
+			{ "group": "compact", "when": { "all": [ { "step": "space", "op": "is", "value": "compact" }, { "field": "compact", "op": "is", "value": false } ] }, "text": "er ikke merket som kompakt hjørnemodell" },
+			{ "group": "cable_pulley", "when": { "all": [ { "step": "goal", "op": "is", "value": "allround" }, { "field": "cable_pulley", "op": "is", "value": false } ] }, "text": "mangler kabeltrekk / nedtrekk" }
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "goal", "op": "is", "value": "heavy" }, "text": "tungt vektmagasin (80+ kg)" },
+				{ "when": { "step": "goal", "op": "is", "value": "legpress" }, "text": "beinpress-stasjon" },
+				{ "when": { "step": "goal", "op": "is", "value": "allround" }, "text": "allsidig kabeltrening" },
+				{ "when": { "step": "space", "op": "is", "value": "compact" }, "text": "plassbesparende fotavtrykk" }
+			],
+			"reasons": [
+				{ "group": "stack_weight", "when": { "field": "stack_weight", "op": "gte", "value": 20 }, "text": "{spec.stack_weight} kg vektmagasin" },
+				{ "group": "leg_press", "when": { "field": "leg_press", "op": "is", "value": true }, "text": "integrert beinpress" },
+				{ "group": "cable_pulley", "when": { "field": "cable_pulley", "op": "is", "value": true }, "text": "kabeltrekk og nedtrekk" },
+				{ "group": "compact", "when": { "field": "compact", "op": "is", "value": true }, "text": "kompakt hjørnevennlig design" },
+				{ "group": "user_weight", "when": { "field": "user_weight", "op": "gte", "ref": "w" }, "text": "maks brukervekt på {spec.user_weight} kg for {filter.w} kg" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{ "group": "stack_weight", "matched_choice": true, "when": { "all": [ { "step": "goal", "op": "is", "value": "heavy" }, { "field": "stack_weight", "op": "gte", "value": 80 } ] }, "text": "Vektmagasin på {spec.stack_weight} kg gir rikelig motstand over tid" },
+			{ "group": "leg_press", "matched_choice": true, "when": { "all": [ { "step": "goal", "op": "is", "value": "legpress" }, { "field": "leg_press", "op": "is", "value": true } ] }, "text": "Egen beinpress-stasjon for tung og trygg beintrening" },
+			{ "group": "cable_pulley", "matched_choice": true, "when": { "all": [ { "step": "goal", "op": "is", "value": "allround" }, { "field": "cable_pulley", "op": "is", "value": true } ] }, "text": "Kabeltrekk og nedtrekk for komplett overkroppstrening" },
+			{ "group": "compact", "matched_choice": true, "when": { "all": [ { "step": "space", "op": "is", "value": "compact" }, { "field": "compact", "op": "is", "value": true } ] }, "text": "Kompakt fotavtrykk som passer mindre rom" },
+			{ "group": "stack_weight", "when": { "field": "stack_weight", "op": "gte", "value": 20 }, "text": "Vektmagasin: {spec.stack_weight} kg" },
+			{ "group": "user_weight", "when": { "field": "user_weight", "op": "gte", "value": 60 }, "text": "Maks brukervekt: {spec.user_weight} kg" },
+			{ "group": "cable_pulley", "when": { "field": "cable_pulley", "op": "is", "value": true }, "text": "Kabeltrekk og nedtrekk inkludert" },
+			{ "group": "leg_press", "when": { "field": "leg_press", "op": "is", "value": true }, "text": "Med integrert beinpress" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 1500 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "stack_weight", "op": "gt", "min_diff": 15 }, "text": "Større vektmagasin ({spec.stack_weight} kg mot {best.stack_weight} kg)." },
+			{ "vs_best": { "field": "leg_press", "op": "is", "value": true }, "text": "Har egen beinpress-stasjon inkludert." },
+			{ "vs_best": { "field": "smith", "op": "is", "value": true }, "text": "Har integrert Smith-stang for styrt løftebane." },
+			{ "vs_best": { "field": "compact", "op": "is", "value": true }, "text": "Mer plassbesparende konstruksjon." }
+		],
 		"pool": [
 			{
 				"when": {

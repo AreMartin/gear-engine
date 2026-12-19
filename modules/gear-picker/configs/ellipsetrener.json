@@ -115,7 +115,13 @@
 				"frontdrevet",
 				"front-drive",
 				"front drive",
-				"foran"
+				"svinghjul foran",
+				"svinghjulet foran",
+				"drivhjul foran"
+			],
+			"ignore_patterns": [
+				"/(?:ikke|uten)\\s+(?:forhjulsdrevet|frontdrevet)/iu",
+				"/bakhjulsdrevet/iu"
 			]
 		},
 		"magnetic": {
@@ -155,6 +161,9 @@
 				"sammenleggbar",
 				"foldbar",
 				"foldable"
+			],
+			"ignore_patterns": [
+				"/(?:ikke[\\s-]|uten\\s+)(?:sammenleggbar\\w*|foldbar\\w*)/iu"
 			]
 		},
 		"app": {
@@ -230,7 +239,12 @@
 				{
 					"val": "gentle",
 					"title": "Rolig mosjon & opptrening (1–2 økter/uke)",
-					"desc": "Skånsom helkroppsbevegelse uten støt mot knær og hofter."
+					"desc": "Skånsom helkroppsbevegelse uten støt mot knær og hofter.",
+					"bonus": [
+						{ "field": "magnetic", "op": "is", "value": true, "points": 3 },
+						{ "field": "stride", "op": "gte", "value": 35, "points": 2 },
+						{ "field": "price", "op": "lte", "value": 10000, "points": 2 }
+					]
 				},
 				{
 					"val": "active",
@@ -247,6 +261,11 @@
 							"op": "gte",
 							"value": 7
 						}
+					],
+					"bonus": [
+						{ "field": "stride", "op": "gte", "value": 42, "points": 3 },
+						{ "field": "flywheel", "op": "gte", "value": 10, "points": 2.5 },
+						{ "field": "magnetic", "op": "is", "value": true, "points": 1.5 }
 					]
 				},
 				{
@@ -264,6 +283,12 @@
 							"op": "gte",
 							"value": 10
 						}
+					],
+					"bonus": [
+						{ "field": "stride", "op": "gte", "value": 50, "points": 4 },
+						{ "field": "flywheel", "op": "gte", "value": 14, "points": 3 },
+						{ "field": "front_drive", "op": "is", "value": true, "points": 2.5 },
+						{ "field": "incline", "op": "is", "value": true, "points": 1.5 }
 					]
 				}
 			]
@@ -283,12 +308,19 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "front_drive", "op": "is", "value": true, "points": 4 },
+						{ "field": "stride", "op": "gte", "value": 45, "points": 2 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Spiller ingen rolle",
-					"desc": "Både bakhjulsdrevet (kompakt) og forhjulsdrevet fungerer fint."
+					"desc": "Både bakhjulsdrevet (kompakt) og forhjulsdrevet fungerer fint.",
+					"bonus": [
+						{ "field": "magnetic", "op": "is", "value": true, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -307,12 +339,19 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "foldable", "op": "is", "value": true, "points": 4 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Nei, den kan stå fremme",
-					"desc": "Fast ramme gir ofte best stabilitet."
+					"desc": "Fast ramme gir ofte best stabilitet.",
+					"bonus": [
+						{ "field": "foldable", "op": "is", "value": false, "points": 2 },
+						{ "field": "weight", "op": "gte", "value": 135, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -331,12 +370,18 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "app", "op": "is", "value": true, "points": 3.5 }
 					]
 				},
 				{
 					"val": "none",
 					"title": "Standard treningscomputer",
-					"desc": "Grunnleggende visning av tid, distanse, puls og watt holder."
+					"desc": "Grunnleggende visning av tid, distanse, puls og watt holder.",
+					"bonus": [
+						{ "field": "app", "op": "is", "value": false, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -390,11 +435,11 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
+		"base": 70,
 		"fallback_score": 70,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
@@ -402,23 +447,155 @@
 				"from": {
 					"ref": "w"
 				},
-				"per": 0.1,
-				"cap": 4
+				"per": 0.05,
+				"cap": 3
 			},
 			{
 				"field": "stride",
 				"from": {
-					"value": 38
+					"step": "use",
+					"map": {
+						"heavy": 45,
+						"active": 38
+					},
+					"default": 35
 				},
-				"per": 0.4,
-				"cap": 5
+				"per": 0.35,
+				"cap": 4.5,
+				"if": {
+					"any": [
+						{ "step": "use", "op": "is", "value": "active" },
+						{ "step": "use", "op": "is", "value": "heavy" }
+					]
+				}
+			},
+			{
+				"field": "flywheel",
+				"from": {
+					"step": "use",
+					"map": {
+						"heavy": 10,
+						"active": 7
+					},
+					"default": 6
+				},
+				"per": 0.3,
+				"cap": 3,
+				"if": {
+					"any": [
+						{ "step": "use", "op": "is", "value": "active" },
+						{ "step": "use", "op": "is", "value": "heavy" }
+					]
+				}
 			}
 		],
 		"min_offer_discount": 5
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling basert på dine kriterier. God kombinasjon av steglengde, stabilitet og pris.",
-		"best_offer": "Godt tilbud akkurat nå innenfor ditt budsjett.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) innenfor ditt budsjett.",
+		"fallback_notice": "Ingen ellipsetrenere oppfylte absolutt alle krav samtidig, så vi viser nærmeste alternativ innenfor vekt og utvidet budsjett.",
+		"gap_rules": [
+			{
+				"group": "stride",
+				"when": {
+					"all": [
+						{ "step": "use", "op": "is", "value": "heavy" },
+						{ "field": "stride", "op": "lte", "value": 44 }
+					]
+				},
+				"text": "har kortere steglengde enn 45 cm ({spec.stride} cm)"
+			},
+			{
+				"group": "flywheel",
+				"when": {
+					"all": [
+						{ "step": "use", "op": "is", "value": "heavy" },
+						{ "field": "flywheel", "op": "lte", "value": 9 }
+					]
+				},
+				"text": "har lettere svinghjul enn 10 kg ({spec.flywheel} kg)"
+			},
+			{
+				"group": "front_drive",
+				"when": {
+					"all": [
+						{ "step": "drive", "op": "is", "value": "front" },
+						{ "field": "front_drive", "op": "is", "value": false }
+					]
+				},
+				"text": "er ikke forhjulsdrevet"
+			},
+			{
+				"group": "foldable",
+				"when": {
+					"all": [
+						{ "step": "space", "op": "is", "value": "foldable" },
+						{ "field": "foldable", "op": "is", "value": false }
+					]
+				},
+				"text": "er ikke sammenleggbar"
+			},
+			{
+				"group": "app",
+				"when": {
+					"all": [
+						{ "step": "tech", "op": "is", "value": "app" },
+						{ "field": "app", "op": "is", "value": false }
+					]
+				},
+				"text": "mangler Bluetooth / app-støtte"
+			}
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "use", "op": "is", "value": "heavy" }, "text": "mye og hard trening" },
+				{ "when": { "step": "use", "op": "is", "value": "active" }, "text": "regelmessig kondisjonstrening" },
+				{ "when": { "step": "use", "op": "is", "value": "gentle" }, "text": "skånsom mosjon" },
+				{ "when": { "step": "drive", "op": "is", "value": "front" }, "text": "forhjulsdrevet steg" },
+				{ "when": { "step": "space", "op": "is", "value": "foldable" }, "text": "sammenleggbar lagring" },
+				{ "when": { "step": "tech", "op": "is", "value": "app" }, "text": "app-tilkobling" }
+			],
+			"reasons": [
+				{ "group": "front_drive", "when": { "field": "front_drive", "op": "is", "value": true }, "text": "forhjulsdrevet ergonomisk steg" },
+				{ "group": "stride", "when": { "field": "stride", "op": "gte", "value": 35 }, "text": "{spec.stride} cm steglengde" },
+				{ "group": "flywheel", "when": { "field": "flywheel", "op": "gte", "value": 6 }, "text": "{spec.flywheel} kg svinghjul" },
+				{ "group": "magnetic", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "stillegående magnetmotstand" },
+				{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "sammenleggbar ramme" },
+				{ "group": "app", "when": { "all": [ { "step": "tech", "op": "is", "value": "app" }, { "field": "app", "op": "is", "value": true } ] }, "text": "Bluetooth for Kinomap og Zwift" },
+				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 20 }, "text": "{weight_margin} kg vektmargin for {filter.w} kg" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{ "group": "front_drive", "matched_choice": true, "when": { "all": [ { "step": "drive", "op": "is", "value": "front" }, { "field": "front_drive", "op": "is", "value": true } ] }, "text": "Forhjulsdrevet konstruksjon gir flatere og mer naturlig løpesteg" },
+			{ "group": "stride", "matched_choice": true, "when": { "all": [ { "step": "use", "op": "is", "value": "heavy" }, { "field": "stride", "op": "gte", "value": 45 } ] }, "text": "Lang steglengde ({spec.stride} cm) passer intensiv trening" },
+			{ "group": "stride", "matched_choice": true, "when": { "all": [ { "step": "use", "op": "is", "value": "active" }, { "field": "stride", "op": "gte", "value": 38 } ] }, "text": "God steglengde ({spec.stride} cm) for jevne økter" },
+			{ "group": "foldable", "matched_choice": true, "when": { "all": [ { "step": "space", "op": "is", "value": "foldable" }, { "field": "foldable", "op": "is", "value": true } ] }, "text": "Sammenleggbar ramme sparer gulvplass" },
+			{ "group": "app", "matched_choice": true, "when": { "all": [ { "step": "tech", "op": "is", "value": "app" }, { "field": "app", "op": "is", "value": true } ] }, "text": "Bluetooth-støtte for Kinomap, Zwift og apper" },
+			{ "group": "weight", "matched_choice": true, "when": { "field": "weight", "op": "gte", "ref": "w", "add": 25 }, "text": "Tåler {spec.weight} kg ({weight_margin} kg sikkerhetsmargin over {filter.w} kg)" },
+			{ "group": "stride", "when": { "field": "stride", "op": "gte", "value": 25 }, "text": "Steglengde: {spec.stride} cm" },
+			{ "group": "flywheel", "when": { "field": "flywheel", "op": "gte", "value": 2 }, "text": "Svinghjul: {spec.flywheel} kg" },
+			{ "group": "magnetic", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "Stillegående magnetisk motstand" },
+			{ "group": "weight", "when": { "field": "weight", "op": "gte", "value": 50 }, "text": "Maks brukervekt: {spec.weight} kg" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 1500 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "stride", "op": "gt", "min_diff": 3 }, "text": "Lengre steglengde ({spec.stride} cm mot {best.stride} cm)." },
+			{ "vs_best": { "field": "flywheel", "op": "gt", "min_diff": 2 }, "text": "Tyngre svinghjul ({spec.flywheel} kg mot {best.flywheel} kg)." },
+			{ "vs_best": { "field": "front_drive", "op": "is", "value": true }, "text": "Er forhjulsdrevet for mer naturlig løpesteg." },
+			{ "vs_best": { "field": "foldable", "op": "is", "value": true }, "text": "Kan legges sammen for å spare plass." },
+			{ "vs_best": { "field": "incline", "op": "is", "value": true }, "text": "Har justerbar stigning for mer variasjon." },
+			{ "vs_best": { "field": "app", "op": "is", "value": true }, "text": "Har Bluetooth / app-støtte." }
+		],
 		"pool": [
 			{
 				"when": {

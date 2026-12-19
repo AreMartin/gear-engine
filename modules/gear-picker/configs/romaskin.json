@@ -63,7 +63,7 @@
 			"type": "flag",
 			"keywords": [
 				"luftmotstand",
-				"luftrormaskin",
+				"luftromaskin",
 				"air rower",
 				"vifte"
 			]
@@ -72,10 +72,11 @@
 			"type": "flag",
 			"keywords": [
 				"vannmotstand",
-				"vann-",
+				"vanntank",
+				"vannbeholder",
 				"water rower",
 				"waterrower",
-				"vannrormaskin"
+				"vannromaskin"
 			]
 		},
 		"quiet": {
@@ -103,6 +104,9 @@
 				"vertikalt",
 				"oppbevaring",
 				"klappbar"
+			],
+			"ignore_patterns": [
+				"/(?:ikke[\\s-]|uten\\s+)(?:sammenleggbar\\w*|foldbar\\w*)/iu"
 			]
 		},
 		"app": {
@@ -195,7 +199,13 @@
 				{
 					"val": "cardio",
 					"title": "Generell kondisjon og forbrenning",
-					"desc": "Jevne økter for hjerte, lunge og helkropps utholdenhet."
+					"desc": "Jevne økter for hjerte, lunge og helkropps utholdenhet.",
+					"bonus": [
+						{ "field": "magnetic", "op": "is", "value": true, "points": 2.5 },
+						{ "field": "water", "op": "is", "value": true, "points": 2.5 },
+						{ "field": "air", "op": "is", "value": true, "points": 2 },
+						{ "field": "quiet", "op": "is", "value": true, "points": 1.5 }
+					]
 				},
 				{
 					"val": "intervals",
@@ -208,6 +218,11 @@
 								{ "field": "water", "op": "is", "value": true }
 							]
 						}
+					],
+					"bonus": [
+						{ "field": "air", "op": "is", "value": true, "points": 5 },
+						{ "field": "water", "op": "is", "value": true, "points": 3 },
+						{ "field": "weight", "op": "gte", "value": 140, "points": 2 }
 					]
 				},
 				{
@@ -220,6 +235,10 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "magnetic", "op": "is", "value": true, "points": 4.5 },
+						{ "field": "quiet", "op": "is", "value": true, "points": 3 }
 					]
 				}
 			]
@@ -239,6 +258,10 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "magnetic", "op": "is", "value": true, "points": 4 },
+						{ "field": "quiet", "op": "is", "value": true, "points": 2 }
 					]
 				},
 				{
@@ -251,24 +274,33 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "air", "op": "is", "value": true, "points": 4.5 }
 					]
 				},
 				{
 					"val": "water",
 					"title": "Vann",
-					"desc": "Mest naturlig romfølelse og pent design.",
+					"desc": "Mest naturlig rofølelse og pent design.",
 					"require": [
 						{
 							"field": "water",
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "water", "op": "is", "value": true, "points": 4.5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Vet ikke / spiller ingen rolle",
-					"desc": "Vis meg de beste uansett type."
+					"desc": "Vis meg de beste uansett type.",
+					"bonus": [
+						{ "field": "quiet", "op": "is", "value": true, "points": 1 }
+					]
 				}
 			]
 		},
@@ -316,6 +348,18 @@
 							"op": "is",
 							"value": true,
 							"points": 4
+						},
+						{
+							"field": "magnetic",
+							"op": "is",
+							"value": true,
+							"points": 2
+						},
+						{
+							"field": "water",
+							"op": "is",
+							"value": true,
+							"points": 1.5
 						}
 					]
 				},
@@ -341,12 +385,18 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "foldable", "op": "is", "value": true, "points": 3.5 }
 					]
 				},
 				{
 					"val": "any",
 					"title": "Fast plass / spiller ingen rolle",
-					"desc": "Har dedikert plass."
+					"desc": "Har dedikert plass.",
+					"bonus": [
+						{ "field": "weight", "op": "gte", "value": 145, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -365,6 +415,9 @@
 							"op": "is",
 							"value": true
 						}
+					],
+					"bonus": [
+						{ "field": "screen", "op": "is", "value": true, "points": 3 }
 					]
 				},
 				{
@@ -386,12 +439,18 @@
 								}
 							]
 						}
+					],
+					"bonus": [
+						{ "field": "app", "op": "is", "value": true, "points": 3 }
 					]
 				},
 				{
 					"val": "none",
 					"title": "Enkel monitor holder",
-					"desc": "Trenger kun tid, tempo og distanse."
+					"desc": "Trenger kun tid, tempo og distanse.",
+					"bonus": [
+						{ "field": "screen", "op": "is", "value": false, "points": 1.5 }
+					]
 				}
 			]
 		},
@@ -446,11 +505,11 @@
 		}
 	],
 	"scoring": {
-		"base": 80,
+		"base": 70,
 		"fallback_score": 70,
 		"price_margin": {
 			"ref": "b",
-			"factor": 10
+			"factor": 4
 		},
 		"margins": [
 			{
@@ -458,15 +517,81 @@
 				"from": {
 					"ref": "w"
 				},
-				"per": 0.1,
-				"cap": 4
+				"per": 0.05,
+				"cap": 3
 			}
 		],
 		"min_offer_discount": 5
 	},
 	"notes": {
 		"best_match": "Vår toppanbefaling basert på dine kriterier. Optimal kombinasjon av ytelse og pris.",
-		"best_offer": "Stort priskutt akkurat nå. Mye for pengene innenfor dine preferanser.",
+		"best_offer": "Godt tilbud akkurat nå – spar {discount_pct} % ({save_kr}) på en romaskin innenfor dine preferanser.",
+		"fallback_notice": "Ingen romaskiner oppfylte absolutt alle krav samtidig, så vi viser nærmeste alternativ innenfor vekt og utvidet budsjett.",
+		"gap_rules": [
+			{ "group": "resistance", "when": { "all": [ { "step": "resistance", "op": "is", "value": "water" }, { "field": "water", "op": "is", "value": false } ] }, "text": "har ikke vannmotstand" },
+			{ "group": "resistance", "when": { "all": [ { "step": "resistance", "op": "is", "value": "air" }, { "field": "air", "op": "is", "value": false } ] }, "text": "har ikke luftmotstand" },
+			{ "group": "resistance", "when": { "all": [ { "step": "resistance", "op": "is", "value": "magnetic" }, { "field": "magnetic", "op": "is", "value": false } ] }, "text": "har ikke magnetisk motstand" },
+			{ "group": "quiet", "when": { "all": [ { "step": "noise", "op": "is", "value": "quiet" }, { "field": "quiet", "op": "is", "value": false }, { "field": "magnetic", "op": "is", "value": false }, { "field": "water", "op": "is", "value": false } ] }, "text": "er ikke stillegående" },
+			{ "group": "foldable", "when": { "all": [ { "step": "space", "op": "is", "value": "foldable" }, { "field": "foldable", "op": "is", "value": false } ] }, "text": "er ikke plassbesparende/sammenleggbar" },
+			{ "group": "tech", "when": { "all": [ { "step": "tech", "op": "is", "value": "screen" }, { "field": "screen", "op": "is", "value": false } ] }, "text": "mangler integrert skjerm" },
+			{ "group": "tech", "when": { "all": [ { "step": "tech", "op": "is", "value": "app" }, { "field": "app", "op": "is", "value": false }, { "field": "screen", "op": "is", "value": false } ] }, "text": "mangler Bluetooth / app-støtte" }
+		],
+		"personalize": {
+			"lead": "For deg som prioriterer {context}, treffer denne best med {reasons}.",
+			"fallback_lead": "Nærmeste alternativ for {context}: tilbyr {reasons}.",
+			"lead_reasons_only": "Sterkt valg med {reasons}.",
+			"max_context": 2,
+			"max_reasons": 3,
+			"context_parts": [
+				{ "when": { "step": "goal", "op": "is", "value": "intervals" }, "text": "tøffe intervaller og kraft" },
+				{ "when": { "step": "goal", "op": "is", "value": "rehab" }, "text": "skånsom opptrening" },
+				{ "when": { "step": "goal", "op": "is", "value": "cardio" }, "text": "kondisjon og forbrenning" },
+				{ "when": { "step": "resistance", "op": "is", "value": "water" }, "text": "naturlig vannmotstand" },
+				{ "when": { "step": "resistance", "op": "is", "value": "air" }, "text": "dynamisk luftmotstand" },
+				{ "when": { "step": "resistance", "op": "is", "value": "magnetic" }, "text": "stillegående magnetmotstand" },
+				{ "when": { "step": "noise", "op": "is", "value": "quiet" }, "text": "lavt støynivå" },
+				{ "when": { "step": "space", "op": "is", "value": "foldable" }, "text": "plassbesparende lagring" }
+			],
+			"reasons": [
+				{ "group": "resistance", "when": { "all": [ { "step": "resistance", "op": "is", "value": "water" }, { "field": "water", "op": "is", "value": true } ] }, "text": "vannmotstand med naturlig rofølelse" },
+				{ "group": "resistance", "when": { "all": [ { "step": "resistance", "op": "is", "value": "air" }, { "field": "air", "op": "is", "value": true } ] }, "text": "luftmotstand som svarer direkte på innsatsen" },
+				{ "group": "resistance", "when": { "all": [ { "step": "resistance", "op": "is", "value": "magnetic" }, { "field": "magnetic", "op": "is", "value": true } ] }, "text": "jevn og stillegående magnetmotstand" },
+				{ "group": "resistance", "when": { "field": "water", "op": "is", "value": true }, "text": "naturlig vannmotstand" },
+				{ "group": "resistance", "when": { "field": "air", "op": "is", "value": true }, "text": "luftmotstand for tøffe økter" },
+				{ "group": "resistance", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "magnetisk motstand" },
+				{ "group": "quiet", "when": { "field": "quiet", "op": "is", "value": true }, "text": "lavt støynivå for leilighet" },
+				{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "plassbesparende oppbevaring" },
+				{ "group": "tech", "when": { "all": [ { "step": "tech", "op": "is", "value": "app" }, { "field": "app", "op": "is", "value": true } ] }, "text": "Bluetooth for Kinomap og Zwift" },
+				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 25 }, "text": "{weight_margin} kg vektmargin for {filter.w} kg" }
+			],
+			"tail": [
+				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
+				{ "when": { "field": "price", "op": "lte", "ref": "b" }, "text": "Holder seg innenfor maksbudsjettet på {filter.b_kr}." }
+			]
+		},
+		"why_rules": [
+			{ "group": "water", "matched_choice": true, "when": { "all": [ { "step": "resistance", "op": "is", "value": "water" }, { "field": "water", "op": "is", "value": true } ] }, "text": "Vannmotstand gir jevn og naturlig rofølelse" },
+			{ "group": "air", "matched_choice": true, "when": { "all": [ { "step": "resistance", "op": "is", "value": "air" }, { "field": "air", "op": "is", "value": true } ] }, "text": "Luftmotstand tilpasser seg innsatsen – ideelt til intervaller" },
+			{ "group": "magnetic", "matched_choice": true, "when": { "all": [ { "step": "resistance", "op": "is", "value": "magnetic" }, { "field": "magnetic", "op": "is", "value": true } ] }, "text": "Magnetisk motstand gir svært stillegående drift" },
+			{ "group": "quiet", "matched_choice": true, "when": { "all": [ { "step": "noise", "op": "is", "value": "quiet" }, { "field": "quiet", "op": "is", "value": true } ] }, "text": "Stillegående konstruksjon tilpasset leilighet og hjemmebruk" },
+			{ "group": "foldable", "matched_choice": true, "when": { "all": [ { "step": "space", "op": "is", "value": "foldable" }, { "field": "foldable", "op": "is", "value": true } ] }, "text": "Plassbesparende og enkel å sette bort etter økten" },
+			{ "group": "app", "matched_choice": true, "when": { "all": [ { "step": "tech", "op": "is", "value": "app" }, { "field": "app", "op": "is", "value": true } ] }, "text": "Bluetooth-støtte for Kinomap, Zwift og treningsapper" },
+			{ "group": "weight", "matched_choice": true, "when": { "field": "weight", "op": "gte", "ref": "w", "add": 25 }, "text": "Tåler {spec.weight} kg ({weight_margin} kg sikkerhetsmargin over {filter.w} kg)" },
+			{ "group": "water", "when": { "field": "water", "op": "is", "value": true }, "text": "Naturlig vannmotstand" },
+			{ "group": "air", "when": { "field": "air", "op": "is", "value": true }, "text": "Luftmotstand for høy intensitet" },
+			{ "group": "magnetic", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "Jevn magnetisk motstand" },
+			{ "group": "weight", "when": { "field": "weight", "op": "gte", "value": 51 }, "text": "Maks brukervekt: {spec.weight} kg" }
+		],
+		"alt_compare": [
+			{ "vs_best": { "field": "price", "op": "lt", "min_diff": 1500 }, "text": "Rimeligere alternativ – spar {diff_price_kr} sammenlignet med toppvalget." },
+			{ "vs_best": { "field": "weight", "op": "gt", "min_diff": 20 }, "text": "Høyere maks brukervekt ({spec.weight} kg mot {best.weight} kg)." },
+			{ "vs_best": { "field": "water", "op": "is", "value": true }, "text": "Har vannmotstand for ekstra naturlig rofølelse." },
+			{ "vs_best": { "field": "air", "op": "is", "value": true }, "text": "Har luftmotstand for maksimal intervallrespons." },
+			{ "vs_best": { "field": "magnetic", "op": "is", "value": true }, "text": "Har magnetmotstand for enda lavere støynivå." },
+			{ "vs_best": { "field": "quiet", "op": "is", "value": true }, "text": "Er spesifisert som ekstra stillegående." },
+			{ "vs_best": { "field": "foldable", "op": "is", "value": true }, "text": "Er plassbesparende og lettere å lagre." },
+			{ "vs_best": { "field": "app", "op": "is", "value": true }, "text": "Har Bluetooth / app-støtte." }
+		],
 		"pool": [
 			{
 				"when": {
@@ -474,7 +599,7 @@
 					"op": "is",
 					"value": true
 				},
-				"text": "Vannmotstand gir en naturlig og jevn romfølelse, med den beroligende lyden av vann."
+				"text": "Vannmotstand gir en naturlig og jevn rofølelse, med den beroligende lyden av vann."
 			},
 			{
 				"when": {
@@ -553,7 +678,7 @@
 		{
 			"key": "water",
 			"label": "Vannmotstand",
-			"desc": "Naturlig romfølelse og pent design",
+			"desc": "Naturlig rofølelse og pent design",
 			"icon": "medical",
 			"filters": {
 				"resistance": "water",

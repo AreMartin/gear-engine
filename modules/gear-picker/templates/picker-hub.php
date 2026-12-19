@@ -55,7 +55,7 @@ if ( ! function_exists( 'gear_engine_hub_icon' ) ) {
 						class="gear-engine-hub__chip fp-chip<?php echo $is_active ? ' gear-engine-hub__chip--active' : ''; ?>"
 						data-category="<?php echo esc_attr( $cat_id ); ?>"
 						role="tab"
-						aria-pressed="<?php echo $is_active ? 'true' : 'false'; ?>">
+						aria-selected="<?php echo $is_active ? 'true' : 'false'; ?>">
 						<span class="gear-engine-hub__chip-check chip-check material-symbols-outlined" aria-hidden="true">check</span>
 						<span class="gear-engine-hub__chip-label"><?php echo esc_html( $cat['label'] ); ?></span>
 						<span class="gear-engine-hub__chip-count chip-count"><?php echo esc_html( (string) $count ); ?></span>

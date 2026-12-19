@@ -10,12 +10,7 @@
 
 	var Scoring = window.GearEnginePickerScoring;
 
-	var NO_IMAGE = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-		'<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="100%" height="100%" fill="#e2e8f0"/></svg>'
-	);
-
 	var PLACEHOLDER_SVG = '<svg viewBox="0 0 140 90" width="120" height="78" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"><rect x="20" y="22" width="100" height="46" rx="8" stroke-dasharray="4 3"/><circle cx="50" cy="45" r="10"/><path d="M70 45h20M90 38v14"/></svg>';
-	var TREAD_SVG = PLACEHOLDER_SVG;
 
 	/* =========================================================
 	   Icons (Material Symbols, stroke controlled by CSS)
@@ -189,47 +184,8 @@
 		return ( parts.length > 1 ? parts[ 0 ][ 0 ] + parts[ 1 ][ 0 ] : parts[ 0 ].slice( 0, 2 ) ).toUpperCase();
 	}
 
-	var KNOWN_MERCHANT_DOMAINS = {
-		'treningspartner': 'treningspartner.no',
-		'gymgrossisten':   'gymgrossisten.no',
-		'fjellsport':      'fjellsport.no',
-		'sportmann':       'sportmann.no',
-		'mylna':           'mylnasport.no',
-		'e-wheels':        'e-wheels.no',
-		'xxl':             'xxl.no',
-		'antonsport':      'antonsport.no',
-		'tights':          'tights.no',
-		'milrab':          'milrab.no',
-		'farmasiet':       'farmasiet.no',
-		'proteinfabrikken':'proteinfabrikken.no'
-	};
-
 	function getMerchantLogo( item ) {
-		if ( item.shop_logo ) {
-			return item.shop_logo;
-		}
-		var shopName = cleanShopName( item.shop || '' );
-		var lower = shopName.toLowerCase().replace( /[^a-z0-9]/g, '' );
-		var domain = null;
-
-		for ( var key in KNOWN_MERCHANT_DOMAINS ) {
-			if ( lower.indexOf( key ) !== -1 || key.indexOf( lower ) !== -1 ) {
-				domain = KNOWN_MERCHANT_DOMAINS[ key ];
-				break;
-			}
-		}
-
-		if ( ! domain && item.url && /^https?:\/\//i.test( item.url ) ) {
-			try {
-				var u = new URL( item.url );
-				var host = u.hostname.replace( /^www\./, '' );
-				if ( host && host.indexOf( 'adtr.co' ) === -1 && host.indexOf( 'tradetracker' ) === -1 && host.indexOf( 'tradedoubler' ) === -1 && host.indexOf( 'example.com' ) === -1 ) {
-					domain = host;
-				}
-			} catch ( e ) {}
-		}
-
-		return domain ? 'https://www.google.com/s2/favicons?domain=' + domain + '&sz=128' : null;
+		return ( item && item.shop_logo ) ? item.shop_logo : null;
 	}
 
 	function renderShopAvatar( item, small ) {
@@ -358,28 +314,34 @@
 		var state = {
 			step: initialStep, // 0 = intro, 1..N = quiz steps, N+1 = results
 			dir: 'forward',
-			busy: false,
-			sheet: null, // null | 'compare' | 'ranking'
-			cmpId: null,
+			sheet: null, // null | 'detail' | 'ranking'
+			detailId: null,
 			view: 'quiz', // 'quiz' | 'deals'
 			dealSort: 'pct', // 'pct' | 'amount'
 			presetApplied: false,
 			editingFromResults: false,
-			advanceTimer: null
+			advanceTimer: null,
+			lastSheetTrigger: null
 		};
 
-		var STORAGE_KEY = 'gear_engine_picker_' + ( config.id || 'default' );
-
-		function saveSession() {
-			// In-memory state only: session storage persistence disabled to ensure the quiz always starts fresh from Step 0
+		function trackEvent( eventName, detail ) {
+			var payload = Object.assign( { picker: config.id || '', event: eventName }, detail || {} );
+			try {
+				root.dispatchEvent( new CustomEvent( 'gear_engine_picker_event', { bubbles: true, detail: payload } ) );
+			} catch ( e ) {}
+			if ( Array.isArray( window.dataLayer ) ) {
+				window.dataLayer.push( Object.assign( { event: 'gear_engine_picker_' + eventName }, payload ) );
+			}
 		}
 
-		function clearSession() {
-			try {
-				if ( window.sessionStorage ) {
-					window.sessionStorage.removeItem( STORAGE_KEY );
-				}
-			} catch ( e ) {}
+		function detailBtnLabel( p ) {
+			var count = ( p && Array.isArray( p.stores ) ) ? p.stores.length : 0;
+			return count > 1 ? ( 'Detaljer · ' + count + ' butikker' ) : 'Detaljer';
+		}
+
+		function affiliateDataAttrs( p ) {
+			if ( ! p ) { return ''; }
+			return ' data-product-id="' + esc( p.id ) + '" data-shop="' + esc( cleanShopName( p.shop ) ) + '" data-price="' + esc( Math.round( Number( p.price ) || 0 ) ) + '"';
 		}
 
 		// Helper to fetch all discounted products sorted by discount % or kr savings
@@ -402,14 +364,6 @@
 			} );
 		}
 
-		// Unique merchant count
-		var uniqueShops = [];
-		items.forEach( function ( p ) {
-			if ( p.shop && uniqueShops.indexOf( p.shop ) === -1 ) {
-				uniqueShops.push( p.shop );
-			}
-		} );
-
 		function getStepIndex( id ) {
 			for ( var i = 0; i < steps.length; i++ ) {
 				if ( steps[ i ].id === id ) {
@@ -419,17 +373,23 @@
 			return 1;
 		}
 
-		function getLiveCount() {
-			var ranked = Scoring.rank( config, items, filters );
-			var count = ranked.items ? ranked.items.length : 0;
-			var total = items.length || 1;
-			var allOverBudget = count > 0 && filters.b != null && ranked.items.every( function ( it ) {
-				return Number( it.price ) > Number( filters.b );
+		function getActiveStepIds() {
+			if ( state.editingFromResults || state.presetApplied || state.step > steps.length ) {
+				return null;
+			}
+			return steps.slice( 0, Math.max( 0, state.step ) ).map( function ( s ) {
+				return s.id;
 			} );
+		}
+
+		function getLiveCount() {
+			var res = Scoring.countMatches( config, items, filters, getActiveStepIds() );
+			var count = res.count || 0;
+			var total = items.length || 1;
 			return {
 				count: count,
-				isFallback: !! ranked.isFallback,
-				allOverBudget: allOverBudget,
+				isFallback: !! res.isFallback,
+				allOverBudget: !! res.allOverBudget,
 				pct: Math.round( ( count / total ) * 100 )
 			};
 		}
@@ -438,7 +398,6 @@
 			state.dir = dir || ( next < state.step ? 'backward' : 'forward' );
 			state.step = next;
 			state.sheet = null;
-			saveSession();
 			render();
 			var stage = app.querySelector( '.gear-engine-picker__stage' );
 			if ( stage && stage.focus ) {
@@ -464,7 +423,7 @@
 			filters = Scoring.defaults( config );
 			var p = PRESETS[ key ] || PRESETS.budget;
 			Object.assign( filters, p );
-			saveSession();
+			trackEvent( 'preset', { preset: key } );
 			// Jump straight to recommended results for this preset
 			go( steps.length + 1, 'forward' );
 		}
@@ -474,7 +433,6 @@
 			state.editingFromResults = false;
 			state.dir = 'forward';
 			state.sheet = null;
-			saveSession();
 			render();
 			var stage = app.querySelector( '.gear-engine-picker__stage' );
 			if ( stage ) { stage.focus(); }
@@ -567,12 +525,8 @@
 		/* --- Intro View --- */
 		function renderIntro() {
 			var intro = config.intro || {};
-			var sortedByDiscount = items.slice().sort( function ( a, b ) {
-				var da = a.old > a.price ? ( a.old - a.price ) / a.old : 0;
-				var db = b.old > b.price ? ( b.old - b.price ) / b.old : 0;
-				return db - da;
-			} );
-			var deals = sortedByDiscount.slice( 0, 2 );
+			var allDeals = getDeals( 'pct' );
+			var deals = allDeals.slice( 0, 2 );
 
 			/* Top section mirrors the hub header: badge → H1 → ingress → actions → quick chips. */
 			var introTitle = String( intro.title || ( 'Finn riktig ' + ( config.label || 'utstyr' ).toLowerCase() ) ).replace( /\.\s*$/, '' );
@@ -584,8 +538,11 @@
 				'<div class="intro-actions">' +
 					'<button type="button" class="btn filled primary sl intro-cta" data-action="start">' +
 					esc( intro.start || 'Start utstyrsvelger' ) + ms( 'chevR', 18 ) + '</button>' +
-					'<button type="button" class="btn outlined sl intro-deals-btn" data-action="deals">' +
-					ic( 'tag', 17 ) + '<span>Dagens tilbud</span></button>' +
+					( allDeals.length
+						? '<button type="button" class="btn outlined sl intro-deals-btn" data-action="deals">' +
+							ic( 'tag', 17 ) + '<span>Dagens tilbud</span></button>'
+						: ''
+					) +
 				'</div>' +
 			'</header>';
 
@@ -597,8 +554,8 @@
 				introPresets.forEach( function ( pr ) {
 					var meta = tileMeta( pr );
 					var presetFilters = Object.assign( {}, Scoring.defaults( config ), pr.filters || pr.answers || {} );
-					var ranked = items.length ? Scoring.rank( config, items, presetFilters ) : null;
-					var count = ( ranked && ranked.items ) ? ranked.items.length : items.length;
+					var matched = items.length ? Scoring.countMatches( config, items, presetFilters ) : null;
+					var count = matched ? matched.count : items.length;
 					var isEmpty = items.length > 0 && count === 0;
 					var desc = pr.desc || pr.lead || '';
 					h += '<button type="button" class="tile" data-action="quick" data-preset="' + esc( pr.key ) + '" data-tone="' + esc( meta.tone ) + '"' + ( isEmpty ? ' disabled' : '' ) + '>' +
@@ -620,7 +577,7 @@
 					var disc = d.old > d.price ? Math.round( ( ( d.old - d.price ) / d.old ) * 100 ) : ( d.discount || 0 );
 					var save = ( d.old && d.old > d.price ) ? ( d.old - d.price ) : 0;
 
-					h += '<a class="fp-deal-card" href="' + safeUrl( d.url ) + '" target="_blank" rel="noopener nofollow sponsored">' +
+					h += '<a class="fp-deal-card" href="' + safeUrl( d.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( d ) + '>' +
 						'<div class="fp-deal-card__media">' +
 							( disc ? '<span class="fp-deal-card__badge">-' + disc + ' %</span>' : '' ) +
 							( d.img ? '<img src="' + esc( d.img ) + '" alt="' + esc( d.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
@@ -715,10 +672,7 @@
 				// Single-choice steps auto-advance on click, so keep bottom nav lightweight & uncluttered
 				h += '<div class="dock dock--auto">' +
 					'<button type="button" class="btn text btn-back sl" data-action="back">' + ic( 'back', 18 ) + '<span>' + esc( backLabel ) + '</span></button>' +
-					( hasAnswer
-						? '<button type="button" class="btn text btn-next-inline sl" data-action="next"><span>' + ( state.editingFromResults || isLast ? 'Se anbefalinger' : 'Neste' ) + '</span>' + ic( 'chevR', 18 ) + '</button>'
-						: ''
-					) +
+					'<button type="button" class="btn text btn-next-inline sl" data-action="next"' + ( hasAnswer ? '' : ' hidden disabled' ) + '><span>' + ( state.editingFromResults || isLast ? 'Se anbefalinger' : 'Neste' ) + '</span>' + ic( 'chevR', 18 ) + '</button>' +
 					'</div>';
 			} else {
 				var val = filters[ s.id ] != null ? filters[ s.id ] : ( s.default || s.min );
@@ -786,6 +740,12 @@
 			var results = ranked.items || [];
 			var best = results[ 0 ] || null;
 			var others = results.slice( 1 );
+
+			trackEvent( 'results', {
+				isFallback: !! ranked.isFallback,
+				totalMatched: ranked.totalMatched != null ? ranked.totalMatched : results.length,
+				shown: results.length
+			} );
 
 			var h = renderAppbar( config.label || 'Utstyrsvelger', 'results' ) +
 				'<div class="results-head">' +
@@ -891,8 +851,8 @@
 						( bestSave > 0 ? '<span class="pill tert num">Spar ' + money( bestSave, best.cur ) + '</span>' : '' ) +
 					'</div>' +
 					'<div class="actions">' +
-						'<button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( best.id ) + '">' + ic( 'info', 18 ) + 'Detaljer</button>' +
-						'<a class="btn filled sl" href="' + safeUrl( best.url ) + '" target="_blank" rel="noopener nofollow sponsored">Til butikk' + ic( 'ext', 16 ) + '</a>' +
+						'<button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( best.id ) + '">' + ic( 'info', 18 ) + esc( detailBtnLabel( best ) ) + '</button>' +
+						'<a class="btn filled sl" href="' + safeUrl( best.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( best ) + '>Til butikk' + ic( 'ext', 16 ) + '</a>' +
 					'</div>' +
 				'</div>' +
 				'</article>';
@@ -924,7 +884,7 @@
 								( o.old > o.price ? '<s class="num">' + money( o.old, o.cur ) + '</s>' : '' ) +
 								( oSave > 0 ? '<span class="pill tert num" style="margin-left:auto">Spar ' + money( oSave, o.cur ) + '</span>' : '' ) +
 							'</div>' +
-							'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '">' + ic( 'info', 18 ) + 'Detaljer</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored">Butikk' + ic( 'ext', 16 ) + '</a></div>' +
+							'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '">' + ic( 'info', 18 ) + esc( detailBtnLabel( o ) ) + '</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( o ) + '>Butikk' + ic( 'ext', 16 ) + '</a></div>' +
 						'</div></div>';
 				} );
 				h += '</div>';
@@ -1013,8 +973,8 @@
 						( bestSave ? '<span class="pill tert num">Spar ' + money( bestSave, best.cur ) + '</span>' : '' ) +
 					'</div>' +
 					'<div class="actions">' +
-						'<button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( best.id ) + '">' + ic( 'info', 18 ) + 'Detaljer</button>' +
-						'<a class="btn filled sl" href="' + safeUrl( best.url ) + '" target="_blank" rel="noopener nofollow sponsored">Til butikk' + ic( 'ext', 16 ) + '</a>' +
+						'<button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( best.id ) + '">' + ic( 'info', 18 ) + esc( detailBtnLabel( best ) ) + '</button>' +
+						'<a class="btn filled sl" href="' + safeUrl( best.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( best ) + '>Til butikk' + ic( 'ext', 16 ) + '</a>' +
 					'</div>' +
 				'</div>' +
 				'</article>';
@@ -1039,7 +999,7 @@
 						( o.note ? '<p class="alt-reason">' + esc( o.note ) + '</p>' : '' ) +
 						'<div class="specs">' + renderProductPills( config, o, true ) + '</div></div>' +
 						'<div class="pricebar"><div class="price"><b class="num" style="font-size:21px;line-height:26px">' + money( o.price, o.cur ) + '</b>' + ( o.old > o.price ? '<s class="num">' + money( o.old, o.cur ) + '</s>' : '' ) + '</div>' +
-						'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '">' + ic( 'info', 18 ) + 'Detaljer</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored">Butikk' + ic( 'ext', 16 ) + '</a></div></div></div>';
+						'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '">' + ic( 'info', 18 ) + esc( detailBtnLabel( o ) ) + '</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( o ) + '>Butikk' + ic( 'ext', 16 ) + '</a></div></div></div>';
 				} );
 				h += '</div>';
 			}
@@ -1050,90 +1010,104 @@
 			return h;
 		}
 
-		/* --- Comparison Bottom Sheet Modal --- */
-		function renderCompareSheet() {
-			if ( state.sheet !== 'compare' ) { return ''; }
-			var res = state.view === 'deals' ? getDeals() : ( Scoring.rank( config, items, filters ).items || [] );
-			var p1 = res[ 0 ] || null;
-			var p2 = null;
+		/* --- Product Detail Bottom Sheet Modal (self-contained, no price-comparison dep) --- */
+		function renderDetailSheet() {
+			if ( state.sheet !== 'detail' || ! state.detailId ) { return ''; }
+			var prod = items.filter( function ( item ) {
+				return String( item.id ) === String( state.detailId );
+			} )[ 0 ] || null;
+			if ( ! prod ) { return ''; }
 
-			if ( state.cmpId ) {
-				for ( var i = 0; i < res.length; i++ ) {
-					if ( String( res[ i ].id ) === String( state.cmpId ) ) {
-						p2 = res[ i ];
-						break;
-					}
-				}
-			}
-			if ( ! p2 ) {
-				p2 = res[ 1 ] || p1;
-			}
-			if ( ! p1 || ! p2 ) { return ''; }
+			var disc = prod.discount || ( ( prod.old && prod.old > prod.price ) ? Math.round( ( ( prod.old - prod.price ) / prod.old ) * 100 ) : 0 );
+			var save = ( prod.old && prod.old > prod.price ) ? ( prod.old - prod.price ) : 0;
 
-			function row( label, val1, val2 ) {
-				return '<tr><th>' + label + '</th><td>' + val1 + '</td><td>' + val2 + '</td></tr>';
-			}
-
-			function formatCompareVal( pDef, item ) {
-				var val = getSpec( item, pDef.field );
-				if ( val === null || val === undefined || val === '' ) {
-					return '–';
-				}
-				if ( typeof val === 'boolean' ) {
-					return val ? 'Ja' : 'Nei';
-				}
-				var txt = pDef.text || String( val );
-				if ( typeof val === 'number' || typeof val === 'string' ) {
-					txt = txt.replace( '{v}', val );
-				}
-				return esc( txt );
+			var storesHtml = '';
+			if ( Array.isArray( prod.stores ) && prod.stores.length > 1 ) {
+				var sortedStores = prod.stores.slice().sort( function ( a, b ) {
+					return ( Number( a.price ) || 0 ) - ( Number( b.price ) || 0 );
+				} );
+				storesHtml = '<div class="ge-detail-section">' +
+					'<h4 class="ge-detail-section-title">Sammenlign pris hos ' + sortedStores.length + ' butikker</h4>' +
+					'<div class="ge-detail-stores">' +
+					sortedStores.map( function ( st, idx ) {
+						var inStock = st.inStock !== false;
+						var stPrice = Number( st.price ) || 0;
+						var stShop = cleanShopName( st.shop || 'Nettbutikk' );
+						return '<div class="ge-detail-store-row' + ( idx === 0 ? ' is-best' : '' ) + '">' +
+							'<div class="ge-detail-store-meta">' +
+								'<b>' + esc( stShop ) + '</b>' +
+								'<span class="ge-detail-stock ' + ( inStock ? 'in-stock' : 'out-of-stock' ) + '">' + ( inStock ? 'På lager' : 'Utsolgt' ) + '</span>' +
+							'</div>' +
+							'<div class="ge-detail-store-right">' +
+								'<span class="num ge-detail-store-price">' + ( stPrice > 0 ? money( stPrice, prod.cur ) : 'Se pris' ) + '</span>' +
+								'<a class="btn ' + ( idx === 0 ? 'filled' : 'outlined' ) + ' sl ge-detail-store-btn" href="' + safeUrl( st.url ) + '" target="_blank" rel="noopener nofollow sponsored" data-product-id="' + esc( prod.id ) + '" data-shop="' + esc( stShop ) + '" data-price="' + esc( Math.round( stPrice ) ) + '">Til butikk' + ic( 'ext', 14 ) + '</a>' +
+							'</div>' +
+						'</div>';
+					} ).join( '' ) +
+					'</div></div>';
 			}
 
-			var specRows = '';
-			var pillsDefs = ( config && config.pills ) || [];
-			if ( pillsDefs.length ) {
-				pillsDefs.forEach( function ( pDef ) {
-					var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
-					var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
-					specRows += row( label, formatCompareVal( pDef, p1 ), formatCompareVal( pDef, p2 ) );
+			var specRows = [];
+			if ( prod.modal_specs && typeof prod.modal_specs === 'object' && Object.keys( prod.modal_specs ).length > 0 ) {
+				Object.keys( prod.modal_specs ).forEach( function ( label ) {
+					var rawVal = prod.modal_specs[ label ];
+					if ( rawVal === null || rawVal === undefined || rawVal === '' ) { return; }
+					var txt = typeof rawVal === 'boolean' ? ( rawVal ? 'Ja' : 'Nei' ) : String( rawVal );
+					specRows.push( '<tr><th>' + esc( label ) + '</th><td>' + esc( txt ) + '</td></tr>' );
 				} );
 			} else {
-				var p1Sp = getSpec( p1, 'speed' );
-				var p2Sp = getSpec( p2, 'speed' );
-				var p1Wt = getSpec( p1, 'weight' );
-				var p2Wt = getSpec( p2, 'weight' );
-				var p1Inc = getSpec( p1, 'motor_incline' );
-				var p2Inc = getSpec( p2, 'motor_incline' );
-				var p1Fd = getSpec( p1, 'foldable' );
-				var p2Fd = getSpec( p2, 'foldable' );
-				specRows += row( 'Toppfart', ( p1Sp ? p1Sp + ' km/t' : '–' ), ( p2Sp ? p2Sp + ' km/t' : '–' ) ) +
-					row( 'Maks vekt', ( p1Wt ? p1Wt + ' kg' : '–' ), ( p2Wt ? p2Wt + ' kg' : '–' ) ) +
-					row( 'Stigning', ( p1Inc ? 'Motorisert' : 'Manuell / flat' ), ( p2Inc ? 'Motorisert' : 'Manuell / flat' ) ) +
-					row( 'Folding', ( p1Fd ? 'Sammenleggbar' : 'Fast ramme' ), ( p2Fd ? 'Sammenleggbar' : 'Fast ramme' ) );
+				( ( config && config.pills ) || [] ).forEach( function ( pDef ) {
+					var val = getSpec( prod, pDef.field );
+					if ( val === null || val === undefined || val === '' ) { return; }
+					var guessed = isEst( prod, pDef.field );
+					if ( guessed && typeof val === 'boolean' ) { return; }
+					var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
+					var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
+					var txt;
+					if ( typeof val === 'boolean' ) {
+						txt = val ? 'Ja' : 'Nei';
+					} else {
+						txt = pDef.text || String( val );
+						if ( typeof val === 'number' || typeof val === 'string' ) {
+							txt = txt.replace( '{v}', guessed ? ( 'ca. ' + val ) : val );
+						}
+					}
+					specRows.push( '<tr><th>' + esc( label ) + '</th><td>' + esc( txt ) + '</td></tr>' );
+				} );
 			}
 
-			var metricRow = state.view === 'deals'
-				? row( 'Rabatt', '<span class="pill warn num">-' + ( p1.discount || Math.round( ( ( p1.old - p1.price ) / p1.old ) * 100 ) || 0 ) + ' %</span>', '<span class="pill warn num">-' + ( p2.discount || Math.round( ( ( p2.old - p2.price ) / p2.old ) * 100 ) || 0 ) + ' %</span>' )
-				: row( 'Match', '<span class="pill tert">' + ( p1.matchPercentage || '–' ) + '%</span>', '<span class="pill sec">' + ( p2.matchPercentage || '–' ) + '%</span>' );
+			var specsHtml = specRows.length
+				? '<div class="ge-detail-section"><h4 class="ge-detail-section-title">Spesifikasjoner</h4><table class="cmp"><tbody>' + specRows.join( '' ) + '</tbody></table></div>'
+				: '';
 
 			return '<div class="scrim" data-action="close-sheet"></div>' +
-				'<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ge-cmp-title">' +
+				'<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ge-detail-title" tabindex="-1">' +
 					'<div class="grabber"></div>' +
-					'<div class="head-row" style="margin-bottom:8px">' +
-						'<h3 class="title-l" id="ge-cmp-title" style="margin:0">Sammenlign spesifikasjoner</h3>' +
+					'<div class="head-row" style="margin-bottom:12px">' +
+						'<h3 class="title-l" id="ge-detail-title" style="margin:0">Produktdetaljer</h3>' +
 						'<button type="button" class="ibtn tonal sl" data-action="close-sheet" aria-label="Lukk">' + ic( 'close', 18 ) + '</button>' +
 					'</div>' +
-					'<table class="cmp"><tbody>' +
-						row( 'Merke', esc( p1.brand || '—' ), esc( p2.brand || '—' ) ) +
-					row( 'Modell', '<b>' + esc( p1.name ) + '</b>', '<b>' + esc( p2.name ) + '</b>' ) +
-						row( 'Forhandler', esc( cleanShopName( p1.shop ) ), esc( cleanShopName( p2.shop ) ) ) +
-						metricRow +
-						row( 'Pris', '<b class="num">' + money( p1.price, p1.cur ) + '</b>', '<b class="num">' + money( p2.price, p2.cur ) + '</b>' ) +
-						specRows +
-					'</tbody></table>' +
+					'<div class="ge-detail-hero">' +
+						'<div class="ge-detail-media">' +
+							( prod.img ? '<img src="' + esc( prod.img ) + '" alt="' + esc( prod.name ) + '" loading="lazy">' : PLACEHOLDER_SVG ) +
+						'</div>' +
+						'<div class="ge-detail-info">' +
+							brandEyebrow( prod ) +
+							'<h4 class="title-m" style="margin:0 0 8px;line-height:1.3">' + esc( prod.name ) + '</h4>' +
+							'<div class="ge-detail-price-row">' +
+								'<b class="num">' + money( prod.price, prod.cur ) + '</b>' +
+								( prod.old > prod.price ? '<s class="num">' + money( prod.old, prod.cur ) + '</s>' : '' ) +
+								( disc ? '<span class="pill warn num">-' + disc + ' %</span>' : '' ) +
+								( save > 0 ? '<span class="pill tert num">Spar ' + money( save, prod.cur ) + '</span>' : '' ) +
+							'</div>' +
+							'<div class="body-s muted" style="margin-top:4px">Laveste pris hos ' + esc( cleanShopName( prod.shop ) ) + '</div>' +
+						'</div>' +
+					'</div>' +
+					storesHtml +
+					specsHtml +
 					'<div style="display:flex;gap:10px;margin-top:22px;justify-content:flex-end">' +
 						'<button type="button" class="btn text sl" data-action="close-sheet">Lukk</button>' +
-						'<a class="btn filled sl" href="' + safeUrl( p1.url ) + '" target="_blank" rel="noopener nofollow sponsored">Til ' + esc( cleanShopName( p1.shop ) ) + ic( 'ext', 16 ) + '</a>' +
+						'<a class="btn filled sl" href="' + safeUrl( prod.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( prod ) + '>Til ' + esc( cleanShopName( prod.shop ) ) + ic( 'ext', 16 ) + '</a>' +
 					'</div>' +
 				'</div>';
 		}
@@ -1154,7 +1128,7 @@
 						: 'Vi prioriterer først modellene som faktisk dekker de fysiske og funksjonelle kravene dine, før pris og tilbud avgjør rekkefølgen.' ) );
 
 			return '<div class="scrim" data-action="close-sheet"></div>' +
-				'<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ge-rank-title">' +
+				'<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ge-rank-title" tabindex="-1">' +
 					'<div class="grabber"></div>' +
 					'<div class="head-row" style="margin-bottom:14px">' +
 						'<h3 class="title-l" id="ge-rank-title" style="margin:0">Slik fungerer rangeringen</h3>' +
@@ -1201,6 +1175,15 @@
 		   ========================================================= */
 		function bindEvents( stage ) {
 			stage.addEventListener( 'click', function ( e ) {
+				var outLink = e.target.closest( 'a[target="_blank"][rel*="sponsored"]' );
+				if ( outLink ) {
+					trackEvent( 'outbound_click', {
+						productId: outLink.getAttribute( 'data-product-id' ) || '',
+						shop: outLink.getAttribute( 'data-shop' ) || '',
+						price: Number( outLink.getAttribute( 'data-price' ) || 0 )
+					} );
+					return;
+				}
 				var target = e.target.closest( '[data-action]' );
 				if ( ! target ) { return; }
 
@@ -1215,7 +1198,7 @@
 					state.view = 'quiz';
 					state.presetApplied = false;
 					state.editingFromResults = false;
-					clearSession();
+					trackEvent( 'start' );
 					go( 1, 'forward' );
 				} else if ( act === 'deals' ) {
 					if ( state.advanceTimer ) {
@@ -1227,7 +1210,6 @@
 					var sortType = target.getAttribute( 'data-sort' );
 					if ( sortType && state.dealSort !== sortType ) {
 						state.dealSort = sortType;
-						saveSession();
 						render();
 					}
 				} else if ( act === 'back' ) {
@@ -1271,7 +1253,6 @@
 					state.view = 'quiz';
 					state.presetApplied = false;
 					state.editingFromResults = false;
-					clearSession();
 					go( 0, 'backward' );
 				} else if ( act === 'quick' ) {
 					var presetKey = target.getAttribute( 'data-preset' );
@@ -1287,66 +1268,22 @@
 					go( stepIdx, 'backward' );
 				} else if ( act === 'detail' ) {
 					var detailId = target.getAttribute( 'data-id' ) || '';
-					var prod = items.filter( function ( item ) {
-						return String( item.id ) === String( detailId );
-					} )[ 0 ] || null;
-					if ( prod && window.GearEnginePriceComparison && typeof window.GearEnginePriceComparison.openProductModal === 'function' ) {
-						var formattedSpecs = {};
-						if ( prod.modal_specs && typeof prod.modal_specs === 'object' && Object.keys( prod.modal_specs ).length > 0 ) {
-							formattedSpecs = prod.modal_specs;
-						} else {
-							( ( config && config.pills ) || [] ).forEach( function ( pDef ) {
-								var val = getSpec( prod, pDef.field );
-								if ( val === null || val === undefined || val === '' ) {
-									return;
-								}
-								var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
-								var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
-								var txt;
-								if ( typeof val === 'boolean' ) {
-									txt = val ? 'Ja' : 'Nei';
-								} else {
-									txt = pDef.text || String( val );
-									if ( typeof val === 'number' || typeof val === 'string' ) {
-										txt = txt.replace( '{v}', val );
-									}
-								}
-								formattedSpecs[ label ] = txt;
-							} );
-						}
-						window.GearEnginePriceComparison.openProductModal(
-							{
-								id: prod.id,
-								name: prod.name,
-								brand: prod.brand,
-								shop: prod.shop,
-								category: prod.category || ( config && config.label ) || '',
-								ean: prod.ean || '',
-								price: prod.price,
-								old: prod.old,
-								discount: prod.discount || 0,
-								img: prod.img,
-								url: prod.url,
-								stores: prod.stores || null,
-								modalSpecs: formattedSpecs
-							},
-							{ hidePickerLink: true }
-						);
+					if ( detailId ) {
+						state.lastSheetTrigger = target;
+						state.detailId = detailId;
+						state.sheet = 'detail';
+						trackEvent( 'detail_open', { productId: detailId } );
+						renderSheetOverlay();
 					}
-				} else if ( act === 'cmp' ) {
-					state.cmpId = target.getAttribute( 'data-id' ) || null;
-					state.sheet = 'compare';
-					renderSheetOverlay();
 				} else if ( act === 'how-we-rank' ) {
+					state.lastSheetTrigger = target;
 					state.sheet = 'ranking';
 					renderSheetOverlay();
 				} else if ( act === 'close-sheet' ) {
-					state.sheet = null;
-					renderSheetOverlay();
+					closeSheet();
 				} else if ( act === 'bpreset' ) {
 					var val = parseInt( target.getAttribute( 'data-val' ), 10 );
 					filters.b = val;
-					saveSession();
 					var slider = stage.querySelector( '.slider' );
 					if ( slider ) {
 						slider.value = val;
@@ -1386,27 +1323,32 @@
 					// Immediately enable next button in the dock
 					var nextBtn = stage.querySelector( '[data-action="next"]' );
 					if ( nextBtn ) {
+						nextBtn.hidden = false;
 						nextBtn.removeAttribute( 'disabled' );
 					}
 
+					var liveAfter = getLiveCount();
 					updateLiveElements();
-					saveSession();
 
 					// Smooth, deliberate pacing (450ms gives user time to see selection register)
+					// Skip auto-advance on fallback or empty matches so the user can read the notice.
 					if ( state.advanceTimer ) {
 						window.clearTimeout( state.advanceTimer );
-					}
-					state.advanceTimer = window.setTimeout( function () {
 						state.advanceTimer = null;
-						if ( invalidStep ) {
-							go( invalidStep, 'forward' );
-						} else if ( state.editingFromResults ) {
-							state.editingFromResults = false;
-							go( steps.length + 1, 'forward' );
-						} else if ( state.step <= steps.length ) {
-							go( state.step + 1, 'forward' );
-						}
-					}, 450 );
+					}
+					if ( liveAfter.count > 0 && ! liveAfter.isFallback ) {
+						state.advanceTimer = window.setTimeout( function () {
+							state.advanceTimer = null;
+							if ( invalidStep ) {
+								go( invalidStep, 'forward' );
+							} else if ( state.editingFromResults ) {
+								state.editingFromResults = false;
+								go( steps.length + 1, 'forward' );
+							} else if ( state.step <= steps.length ) {
+								go( state.step + 1, 'forward' );
+							}
+						}, 450 );
+					}
 				}
 			} );
 
@@ -1417,7 +1359,7 @@
 					var qId = sliderInput.getAttribute( 'data-id' );
 					var numVal = Number( sliderInput.value );
 					filters[ qId ] = numVal;
-					if ( qId === 'w' && ! state.editingFromResults ) {
+					if ( qId === 'w' ) {
 						state.presetApplied = false;
 					}
 
@@ -1438,8 +1380,17 @@
 					}
 
 					updateLiveElements();
-					saveSession();
 				} );
+			}
+		}
+
+		function closeSheet() {
+			state.sheet = null;
+			renderSheetOverlay();
+			var trigger = state.lastSheetTrigger;
+			state.lastSheetTrigger = null;
+			if ( trigger && trigger.isConnected && typeof trigger.focus === 'function' ) {
+				trigger.focus();
 			}
 		}
 
@@ -1450,20 +1401,38 @@
 				existing.className = 'ge-sheet-overlay';
 				root.appendChild( existing );
 			}
-			if ( state.sheet === 'compare' ) {
-				existing.innerHTML = renderCompareSheet();
+			if ( state.sheet === 'detail' ) {
+				existing.innerHTML = renderDetailSheet();
 			} else if ( state.sheet === 'ranking' ) {
 				existing.innerHTML = renderRankingSheet();
 			} else {
 				existing.innerHTML = '';
 			}
-			existing.querySelectorAll( '[data-action="close-sheet"]' ).forEach( function ( btn ) {
-				btn.addEventListener( 'click', function () {
-					state.sheet = null;
-					renderSheetOverlay();
+			existing.querySelectorAll( 'a[target="_blank"][rel*="sponsored"]' ).forEach( function ( outLink ) {
+				outLink.addEventListener( 'click', function () {
+					trackEvent( 'outbound_click', {
+						productId: outLink.getAttribute( 'data-product-id' ) || '',
+						shop: outLink.getAttribute( 'data-shop' ) || '',
+						price: Number( outLink.getAttribute( 'data-price' ) || 0 )
+					} );
 				} );
 			} );
+			existing.querySelectorAll( '[data-action="close-sheet"]' ).forEach( function ( btn ) {
+				btn.addEventListener( 'click', closeSheet );
+			} );
+			if ( state.sheet ) {
+				var sheetEl = existing.querySelector( '.sheet' );
+				if ( sheetEl && typeof sheetEl.focus === 'function' ) {
+					sheetEl.focus();
+				}
+			}
 		}
+
+		document.addEventListener( 'keydown', function ( e ) {
+			if ( e.key === 'Escape' && state.sheet ) {
+				closeSheet();
+			}
+		} );
 
 		/* =========================================================
 		   Main Render
@@ -1495,7 +1464,6 @@
 			renderSheetOverlay();
 		}
 
-		clearSession();
 		render();
 	}
 

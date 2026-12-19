@@ -46,8 +46,11 @@ function shortcode_atts( $pairs, $atts ) { return array_merge( $pairs, (array) $
 function wp_unslash( $v ) { return $v; }
 function add_query_arg( $a, $u = '' ) { return 'http://example.com/?' . http_build_query( (array) $a ); }
 function remove_query_arg( $k, $u = '' ) { return 'http://example.com/'; }
-function wp_enqueue_style( $h ) {}
-function wp_enqueue_script( $h ) {}
+$GLOBALS['_test_enqueued_styles']  = array();
+$GLOBALS['_test_enqueued_scripts'] = array();
+function wp_enqueue_style( $h ) { $GLOBALS['_test_enqueued_styles'][] = $h; }
+function wp_enqueue_script( $h ) { $GLOBALS['_test_enqueued_scripts'][] = $h; }
+function sanitize_title( $s ) { return sanitize_key( $s ); }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_url( $s ) { return (string) $s; }
@@ -56,7 +59,16 @@ function esc_attr_e( $s ) { echo esc_attr( $s ); }
 function wp_json_encode( $d ) { return json_encode( $d, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ); }
 $GLOBALS['_test_track_transients'] = false;
 $GLOBALS['_test_transients']       = array();
-function get_option( $k, $d = false ) { return $d; }
+$GLOBALS['_test_options']             = array();
+$GLOBALS['_test_update_option_calls'] = 0;
+function get_option( $k, $d = false ) { return $GLOBALS['_test_options'][ $k ] ?? $d; }
+function update_option( $k, $v, $autoload = null ) {
+	$GLOBALS['_test_options'][ $k ] = $v;
+	$GLOBALS['_test_update_option_calls']++;
+	return true;
+}
+$GLOBALS['_test_post_types'] = array();
+function get_post_type( $id ) { return $GLOBALS['_test_post_types'][ $id ] ?? false; }
 function get_transient( $k ) { return $GLOBALS['_test_track_transients'] ? ( $GLOBALS['_test_transients'][ $k ] ?? false ) : false; }
 function set_transient( $k, $v, $t = 0 ) {
 	if ( $GLOBALS['_test_track_transients'] ) {
@@ -73,6 +85,7 @@ class WP_Error {}
 function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
 class WP_Post {
 	public $ID = 0;
+	public $post_type = '';
 	public $post_title = '';
 	public $post_excerpt = '';
 	public $post_content = '';
@@ -267,7 +280,9 @@ $GLOBALS['_test_filters']['gear_engine_picker_item'] = array();
 if ( ! class_exists( 'Gear_Engine_Product_Service', false ) ) {
 	class Gear_Engine_Product_Service {
 		public static $raw_posts = array();
+		public static $raw_posts_calls = 0;
 		public static function get_raw_posts( array $args = array() ): array {
+			self::$raw_posts_calls++;
 			return self::$raw_posts;
 		}
 	}
@@ -846,17 +861,53 @@ t( 'ankle enriched: Futuro Sport Ankelstøtte collapses and resolves specs',
 	&& true === $res_futuro_ank['item']['specs']['sleeve']
 	&& true === $res_futuro_ank['item']['specs']['inversion'] );
 
-// Cache pre-warming + lock behavior.
+// Cache pre-warming + lock behavior (single catalog scan).
+Gear_Engine_Gear_Picker::flush_cache();
 $GLOBALS['_test_track_transients'] = true;
 $GLOBALS['_test_transients']       = array();
+Gear_Engine_Product_Service::$raw_posts_calls = 0;
 Gear_Engine_Product_Service::$raw_posts = array(
 	$make_mock_gear_post( 460, 'Titan Tredemølle Warm Test', 13990 ),
 );
 $warmed_types = Gear_Engine_Gear_Picker::warm_caches();
+$count_transients = array_filter( array_keys( $GLOBALS['_test_transients'] ), static function ( $k ) { return 0 === strpos( $k, 'gear_engine_picker_counts_' ); } );
+$prod_transients  = array_filter( array_keys( $GLOBALS['_test_transients'] ), static function ( $k ) { return 0 === strpos( $k, 'gear_engine_picker_' ) && 0 !== strpos( $k, 'gear_engine_picker_counts_' ); } );
 t( 'cache warm: warms all picker configs and releases lock transient',
 	in_array( 'treadmill', $warmed_types, true )
 	&& ! isset( $GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] )
 	&& ! empty( $GLOBALS['_test_transients'] ) );
+t( 'cache warm: performs exactly 1 raw_posts scan and writes counts + per-type transients',
+	1 === Gear_Engine_Product_Service::$raw_posts_calls
+	&& 1 === count( $count_transients )
+	&& count( $prod_transients ) === count( $warmed_types ) );
+
+// Deletion cache invalidation: ignores non-gear post types, flushes for exercise_gear.
+$GLOBALS['_test_update_option_calls'] = 0;
+$blog_post            = new WP_Post();
+$blog_post->ID        = 500;
+$blog_post->post_type = 'post';
+Gear_Engine_Gear_Picker::maybe_flush_cache_on_delete( 500, $blog_post );
+$GLOBALS['_test_post_types'][501] = 'page';
+Gear_Engine_Gear_Picker::maybe_flush_cache_on_delete( 501, null );
+$calls_after_non_gear = $GLOBALS['_test_update_option_calls'];
+$gear_post            = new WP_Post();
+$gear_post->ID        = 502;
+$gear_post->post_type = Gear_Engine_CPT::POST_TYPE;
+Gear_Engine_Gear_Picker::maybe_flush_cache_on_delete( 502, $gear_post );
+t( 'deleted_post: ignores post/page and flushes cache only for exercise_gear',
+	0 === $calls_after_non_gear && 1 === $GLOBALS['_test_update_option_calls'] );
+
+// Asset enqueuing: render() loads only gear-picker assets, not price-comparison.
+$GLOBALS['_test_enqueued_styles']  = array();
+$GLOBALS['_test_enqueued_scripts'] = array();
+$picker_instance = new Gear_Engine_Gear_Picker();
+$rendered_picker = $picker_instance->render( array( 'type' => 'treadmill' ) );
+t( 'render: enqueues gear-engine-gear-picker and does NOT enqueue gear-engine-price-comparison',
+	in_array( 'gear-engine-gear-picker', $GLOBALS['_test_enqueued_styles'], true )
+	&& in_array( 'gear-engine-gear-picker', $GLOBALS['_test_enqueued_scripts'], true )
+	&& ! in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_styles'], true )
+	&& ! in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_scripts'], true )
+	&& false !== strpos( $rendered_picker, 'gear-engine-picker' ) );
 
 $GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] = 1;
 t( 'cache warm: skips when lock transient is active', array() === Gear_Engine_Gear_Picker::warm_caches() );
@@ -870,5 +921,23 @@ $term_eval                          = Gear_Engine_Gear_Picker::evaluate_post( $t
 t( 'category: evaluate_post reads category via Gear_Engine_CPT::TAXONOMY cleanly',
 	null !== $term_eval['item'] && 'Tredemølle' === ( $term_eval['item']['category'] ?? '' ) );
 unset( $GLOBALS['_test_get_the_terms'][461] );
+
+// Regression (AP1): dedupe_by_ean() collapses multi-store items sharing the same EAN into 1 (cheapest wins) while keeping distinct/empty EANs.
+$ean_dedupe_input = array(
+	array( 'id' => 10, 'ean' => '7090001', 'name' => 'RowErg PM5', 'shop' => 'Shop A', 'price' => 12990.0, 'sizes' => array( 'L' ) ),
+	array( 'id' => 11, 'ean' => '7090001', 'name' => 'RowErg PM5', 'shop' => 'Shop B', 'price' => 11990.0, 'sizes' => array( 'M' ) ),
+	array( 'id' => 12, 'ean' => '7090002', 'name' => 'Annen modell', 'shop' => 'Shop A', 'price' => 9990.0 ),
+	array( 'id' => 13, 'ean' => '',        'name' => 'Uten EAN 1', 'shop' => 'Shop A', 'price' => 4990.0 ),
+	array( 'id' => 14, 'ean' => '',        'name' => 'Uten EAN 2', 'shop' => 'Shop B', 'price' => 5990.0 ),
+);
+$ean_dedupe_out = Gear_Engine_Gear_Picker::dedupe_by_ean( $ean_dedupe_input );
+t( 'dedupe_by_ean: collapses same EAN to cheapest item, merges sizes, preserves distinct and empty EANs',
+	count( $ean_dedupe_out ) === 4
+	&& 11 === $ean_dedupe_out[0]['id']
+	&& 'Shop B' === $ean_dedupe_out[0]['shop']
+	&& array( 'M', 'L' ) === ( $ean_dedupe_out[0]['sizes'] ?? array() )
+	&& 12 === $ean_dedupe_out[1]['id']
+	&& 13 === $ean_dedupe_out[2]['id']
+	&& 14 === $ean_dedupe_out[3]['id'] );
 
 exit( $failures ? 1 : 0 );

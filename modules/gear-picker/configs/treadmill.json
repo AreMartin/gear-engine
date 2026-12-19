@@ -226,7 +226,6 @@
 		}
 	],
 	"limit": 4,
-	"feature_shop": "treningspartner",
 	"intro": {
 		"eyebrow": "Kjøpsguide",
 		"title": "Finn riktig tredemølle.",
@@ -795,10 +794,6 @@
 				}
 			}
 		],
-		"shop_bias": {
-			"treningspartner": 3.5,
-			"maxa": -2
-		},
 		"min_offer_discount": 5
 	},
 	"notes": {

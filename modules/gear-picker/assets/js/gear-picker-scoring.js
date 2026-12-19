@@ -120,9 +120,12 @@
 		return filters;
 	}
 
-	function hardRules( config, filters ) {
+	function hardRules( config, filters, activeStepIds ) {
 		var rules = [];
 		config.steps.forEach( function ( step ) {
+			if ( Array.isArray( activeStepIds ) && activeStepIds.indexOf( step.id ) === -1 ) {
+				return;
+			}
 			if ( step.type === 'slider' ) {
 				rules = rules.concat( step.rules || [] );
 			} else {
@@ -139,7 +142,7 @@
 		}
 		var map = from.map || {};
 		var answer = filters[ from.step ];
-		return answer in map ? map[ answer ] : from.default;
+		return answer in map ? map[ answer ] : ( from.default !== undefined ? from.default : from.value );
 	}
 
 	function score( config, item, filters ) {
@@ -175,13 +178,6 @@
 					total += b.points;
 				}
 			} );
-		} );
-
-		var shop = String( item.shop || '' ).toLowerCase();
-		Object.keys( s.shop_bias || {} ).forEach( function ( name ) {
-			if ( shop.indexOf( name ) !== -1 ) {
-				total += s.shop_bias[ name ];
-			}
 		} );
 
 		return total;
@@ -742,6 +738,62 @@
 	}
 
 	/**
+	 * Lightweight match counter without sorting, scoring, or note generation.
+	 *
+	 * @param {Object}     config        Picker config.
+	 * @param {Array}      items         Products.
+	 * @param {Object}     filters       Answers keyed by step id.
+	 * @param {Array|null} activeStepIds Optional list of step ids to enforce; null/omitted enforces all steps.
+	 * @return {{count: number, totalMatched: number, isFallback: boolean, allOverBudget: boolean}}
+	 */
+	function countMatches( config, items, filters, activeStepIds ) {
+		var list = items || [];
+		var rules = hardRules( config, filters, activeStepIds );
+		var pool = list.filter( function ( item ) {
+			return passes( rules, item, filters );
+		} );
+
+		if ( pool.length > 0 ) {
+			return {
+				count: pool.length,
+				totalMatched: pool.length,
+				isFallback: false,
+				allOverBudget: false
+			};
+		}
+
+		var sliderIds = {};
+		( ( config && config.steps ) || [] ).forEach( function ( st ) {
+			if ( st && st.type === 'slider' ) {
+				sliderIds[ st.id ] = true;
+			}
+		} );
+
+		var fbRules = ( ( config && config.fallback ) || [] ).filter( function ( r ) {
+			if ( Array.isArray( activeStepIds ) && r && r.ref && sliderIds[ r.ref ] && activeStepIds.indexOf( r.ref ) === -1 ) {
+				return false;
+			}
+			return true;
+		} );
+
+		var fbPool = list.filter( function ( item ) {
+			return passes( fbRules, item, filters );
+		} );
+
+		var budgetActive = ( ! Array.isArray( activeStepIds ) || activeStepIds.indexOf( 'b' ) !== -1 ) && filters && filters.b != null;
+		var allOverBudget = !! ( budgetActive && fbPool.length > 0 && fbPool.every( function ( it ) {
+			return Number( it.price ) > Number( filters.b );
+		} ) );
+
+		return {
+			count: fbPool.length,
+			totalMatched: fbPool.length,
+			isFallback: true,
+			allOverBudget: allOverBudget
+		};
+	}
+
+	/**
 	 * Rank products for the given answers.
 	 *
 	 * @param {Object} config  Picker config.
@@ -809,32 +861,13 @@
 			}
 		} );
 
-		var shopName = String( config.feature_shop || '' ).toLowerCase();
-		if ( shopName ) {
-			var isFeatured = function ( p ) {
-				return String( p.shop || '' ).toLowerCase().indexOf( shopName ) !== -1;
-			};
-			var extra = scored.filter( function ( p ) {
-				return isFeatured( p ) && results.indexOf( p ) === -1;
-			} )[ 0 ];
-			if ( extra && ! results.some( isFeatured ) ) {
-				var last = results[ results.length - 1 ];
-				if ( results.length >= limit && last && ! last.isBestMatch && ! last.isBestOffer ) {
-					results.pop();
-				}
-				if ( results.length < limit ) {
-					results.push( extra );
-				}
-			}
-		}
-
 		results.forEach( function ( p, i ) {
 			p.unmetGaps = isFallback ? collectGaps( config, p, filters ) : [];
 			p.note = expertNote( config, p, i, filters, best, isFallback );
 		} );
 
-		return { items: results, isFallback: isFallback };
+		return { items: results, isFallback: isFallback, totalMatched: pool.length };
 	}
 
-	return { rank: rank, defaults: defaults, evaluate: evaluate, hardRules: hardRules, isEstimated: isEstimated, whyPoints: whyPoints };
+	return { rank: rank, countMatches: countMatches, defaults: defaults, evaluate: evaluate, hardRules: hardRules, isEstimated: isEstimated, whyPoints: whyPoints };
 } ) );

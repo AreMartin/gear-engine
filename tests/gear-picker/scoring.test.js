@@ -2,6 +2,8 @@
  * Gear picker scoring tests. Run with: node tests/gear-picker/scoring.test.js
  */
 const assert = require( 'assert' );
+const fs = require( 'fs' );
+const path = require( 'path' );
 const Scoring = require( '../../modules/gear-picker/assets/js/gear-picker-scoring.js' );
 const config = require( '../../modules/gear-picker/configs/treadmill.json' );
 
@@ -77,10 +79,16 @@ test( 'cheaper than budget scores higher, bonus applies for rehab', () => {
 	assert.strictEqual( Math.round( withBonus - base ), 5 );
 } );
 
-test( 'shop bias favors Treningspartner and penalises Maxa', () => {
-	const score = ( shop ) => Scoring.rank( config, [ item( 1, 12000, {}, { shop } ) ], answers() ).items[ 0 ].rawScore;
-	assert.ok( Math.abs( score( 'Treningspartner' ) - score( 'Annen' ) - 3.5 ) < 1e-9 );
-	assert.ok( Math.abs( score( 'Annen' ) - score( 'Maxa' ) - 2 ) < 1e-9 );
+test( 'ranking is shop-neutral: identical products from different shops score identically', () => {
+	const scoreWith = ( cfg, shop ) => Scoring.rank( cfg, [ item( 1, 12000, {}, { shop } ) ], answers() ).items[ 0 ].rawScore;
+	const base = scoreWith( config, 'Annen' );
+	assert.strictEqual( scoreWith( config, 'Treningspartner' ), base );
+	assert.strictEqual( scoreWith( config, 'Maxa' ), base );
+
+	const biased = JSON.parse( JSON.stringify( config ) );
+	biased.scoring.shop_bias = { treningspartner: 3.5, maxa: -2 };
+	assert.strictEqual( scoreWith( biased, 'Treningspartner' ), base );
+	assert.strictEqual( scoreWith( biased, 'Maxa' ), base );
 } );
 
 test( 'best offer is the biggest discount >= 5% that is not the best match', () => {
@@ -103,15 +111,27 @@ test( 'at most 4 results, no duplicates', () => {
 	assert.strictEqual( new Set( ids( r ) ).size, 4 );
 } );
 
-test( 'a Treningspartner product is featured when available', () => {
+test( 'all picker configs are shop-neutral (no shop_bias or feature_shop) and feature_shop is ignored', () => {
+	const configDir = path.join( __dirname, '../../modules/gear-picker/configs' );
+	const files = fs.readdirSync( configDir ).filter( ( f ) => f.endsWith( '.json' ) && ! f.endsWith( '_enriched.json' ) );
+	assert.ok( files.length > 0 );
+	files.forEach( ( file ) => {
+		const cfg = JSON.parse( fs.readFileSync( path.join( configDir, file ), 'utf8' ) );
+		assert.strictEqual( cfg.feature_shop, undefined, file + ' must not define feature_shop' );
+		assert.strictEqual( cfg.scoring && cfg.scoring.shop_bias, undefined, file + ' must not define scoring.shop_bias' );
+	} );
+
 	const many = [];
 	for ( let i = 1; i <= 6; i++ ) {
-		many.push( item( i, 6000 + i * 500, {} ) );
+		many.push( item( i, 6000 + i * 500, {}, { shop: 'Maxa' } ) );
 	}
 	many.push( item( 99, 20000, { weight: 120 }, { shop: 'Treningspartner' } ) );
-	const r = Scoring.rank( config, many.map( ( p ) => ( p.id === 99 ? p : Object.assign( p, { shop: 'Maxa' } ) ) ), answers( { b: 25000 } ) );
-	assert.ok( r.items.some( ( p ) => p.shop === 'Treningspartner' ) );
+	const featuredCfg = JSON.parse( JSON.stringify( config ) );
+	featuredCfg.feature_shop = 'treningspartner';
+	const r = Scoring.rank( featuredCfg, many, answers( { b: 25000 } ) );
 	assert.strictEqual( r.items.length, 4 );
+	assert.ok( ! r.items.some( ( p ) => p.id === 99 ) );
+	assert.deepStrictEqual( ids( r ), [ 1, 2, 3, 4 ] );
 	assert.ok( r.items[ 0 ].isBestMatch );
 } );
 
@@ -124,7 +144,7 @@ test( 'fallback relaxes to budget +20%, weight and speed >= 14, at a flat 70%', 
 
 test( 'empty when nothing fits even the fallback', () => {
 	const r = Scoring.rank( config, items, answers( { b: 5000, w: 180 } ) );
-	assert.deepStrictEqual( r, { items: [], isFallback: true } );
+	assert.deepStrictEqual( r, { items: [], isFallback: true, totalMatched: 0 } );
 } );
 
 test( 'expert notes: personalized for best match/offer, alt comparison or pool otherwise', () => {
@@ -469,6 +489,249 @@ test( 'whyPoints suppresses pills that contradict forbidden fields in active har
 	const weirdItem = item( 99, 5000, { weight: 120, flywheel: 10, low_step: false, spinning: true, recumbent: false, magnetic: false, quiet: false, app: false }, { est: [] } );
 	const whys = Scoring.whyPoints( bikeConfig, weirdItem, { bike_type: 'upright', access: 'any', use: 'gentle', resistance: 'any', tech: 'none', w: 80, b: 8000 } );
 	assert.ok( whys.every( ( w ) => ! /Spinningsykkel/i.test( w.t ) ) );
+} );
+
+test( 'rank() returns totalMatched across the full pool even when items is capped at limit', () => {
+	const many = [];
+	for ( let i = 1; i <= 8; i++ ) {
+		many.push( item( i, 10000 + i * 500, { speed: 16, weight: 130 } ) );
+	}
+	const r = Scoring.rank( config, many, answers( { b: 35000 } ) );
+	assert.strictEqual( r.items.length, 4 );
+	assert.strictEqual( r.totalMatched, 8 );
+	assert.strictEqual( r.isFallback, false );
+} );
+
+test( 'countMatches() counts all matching products (> 4) without capping at limit', () => {
+	const many = [];
+	for ( let i = 1; i <= 10; i++ ) {
+		many.push( item( i, 10000 + i * 500, { speed: 16, weight: 130 } ) );
+	}
+	const res = Scoring.countMatches( config, many, answers( { b: 35000 } ) );
+	assert.deepStrictEqual( res, { count: 10, totalMatched: 10, isFallback: false, allOverBudget: false } );
+} );
+
+test( 'countMatches() with activeStepIds ignores unseen slider defaults (e.g. ankelstotte default budget on step 2)', () => {
+	const ankleCfg = require( '../../modules/gear-picker/configs/ankelstotte.json' );
+	const shellBrace = {
+		id: 50,
+		name: 'Halvstiv ankelskinne',
+		shop: 'Test',
+		price: 2900,
+		old: 0,
+		specs: { shell: true, straps: true, sleeve: false, inversion: true },
+		est: [],
+	};
+	const a = { problem: 'sprain', strength: 'max', b: 1000 };
+
+	const beforeBudget = Scoring.countMatches( ankleCfg, [ shellBrace ], a, [ 'problem', 'strength' ] );
+	assert.deepStrictEqual( beforeBudget, { count: 1, totalMatched: 1, isFallback: false, allOverBudget: false } );
+
+	const withBudget = Scoring.countMatches( ankleCfg, [ shellBrace ], a, [ 'problem', 'strength', 'situation', 'b' ] );
+	assert.strictEqual( withBudget.isFallback, true );
+	assert.strictEqual( withBudget.allOverBudget, true );
+} );
+
+test( 'baseValue() supports from.value fallback in margins', () => {
+	const synth = {
+		id: 'synth',
+		label: 'Synth',
+		limit: 4,
+		steps: [
+			{ id: 'b', type: 'slider', min: 100, max: 1000, step: 100, default: 1000, rules: [] },
+		],
+		fallback: [],
+		scoring: {
+			base: 70,
+			fallback_score: 60,
+			margins: [
+				{ field: 'weight', from: { value: 100 }, per: 0.1, cap: 5 },
+			],
+		},
+		notes: {},
+	};
+	const low = { id: 1, name: 'Low', shop: 'T', price: 500, old: 0, specs: { weight: 100 }, est: [] };
+	const high = { id: 2, name: 'High', shop: 'T', price: 500, old: 0, specs: { weight: 140 }, est: [] };
+	const r = Scoring.rank( synth, [ low, high ], { b: 1000 } );
+	assert.strictEqual( r.items[ 0 ].id, 2 );
+	assert.ok( Math.abs( r.items[ 0 ].rawScore - 74 ) < 1e-9 );
+	assert.ok( Math.abs( r.items[ 1 ].rawScore - 70 ) < 1e-9 );
+} );
+
+test( 'all 14 picker configs schema: Gen 2 notes, balanced price_margin <= 5, no from.value margins, no dead steps', () => {
+	const configDir = path.join( __dirname, '../../modules/gear-picker/configs' );
+	const files = fs.readdirSync( configDir ).filter( ( f ) => f.endsWith( '.json' ) && ! f.endsWith( '_enriched.json' ) ).sort();
+	assert.strictEqual( files.length, 14, 'Expected 14 picker config files, got ' + files.length );
+	files.forEach( ( file ) => {
+		const cfg = JSON.parse( fs.readFileSync( path.join( configDir, file ), 'utf8' ) );
+		if ( cfg.scoring && cfg.scoring.price_margin ) {
+			assert.ok( cfg.scoring.price_margin.factor <= 5, file + ' price_margin too high' );
+		}
+		( ( cfg.scoring && cfg.scoring.margins ) || [] ).forEach( ( m ) => {
+			assert.strictEqual( m.from && m.from.value, undefined, file + ' margin ' + m.field + ' must not use from.value' );
+		} );
+		( cfg.steps || [] ).forEach( ( st ) => {
+			if ( st.type === 'choice' ) {
+				const hasLogic = ( st.options || [] ).some( ( o ) => ( o.require && o.require.length ) || ( o.bonus && o.bonus.length ) );
+				assert.ok( hasLogic, file + ' dead choice step: ' + st.id );
+			}
+		} );
+		assert.ok( cfg.notes && cfg.notes.personalize, file + ' missing notes.personalize' );
+		assert.ok( Array.isArray( cfg.notes.why_rules ) && cfg.notes.why_rules.length > 0, file + ' missing notes.why_rules' );
+		assert.ok( Array.isArray( cfg.notes.alt_compare ) && cfg.notes.alt_compare.length > 0, file + ' missing notes.alt_compare' );
+		assert.ok( Array.isArray( cfg.notes.gap_rules ) && cfg.notes.gap_rules.length > 0, file + ' missing notes.gap_rules' );
+		assert.ok( typeof cfg.notes.fallback_notice === 'string' && cfg.notes.fallback_notice.length > 0, file + ' missing fallback_notice' );
+	} );
+} );
+
+test( 'balanse: goal step (rehab vs core) changes winner over lower price and produces personalized note & whyPoints', () => {
+	const cfg = require( '../../modules/gear-picker/configs/balanse.json' );
+	const list = [
+		{ id: 1, name: 'Billig Brett', shop: 'T', price: 299, old: 0, specs: { weight: 100, bosu: false, board: true, pad: false, nonslip: false }, est: [] },
+		{ id: 2, name: 'Myk Pute Antiskli', shop: 'T', price: 699, old: 0, specs: { weight: 140, bosu: false, board: false, pad: true, nonslip: true }, est: [] },
+		{ id: 3, name: 'BOSU Pro', shop: 'T', price: 1899, old: 0, specs: { weight: 160, bosu: true, board: false, pad: false, nonslip: true }, est: [] },
+	];
+
+	const rRehab = Scoring.rank( cfg, list, { equipment_type: 'any', goal: 'rehab', b: 2500 } );
+	assert.strictEqual( rRehab.items[ 0 ].id, 2 );
+	assert.ok( rRehab.items[ 0 ].note.includes( 'trygg opptrening' ) && ! /\{|\}/.test( rRehab.items[ 0 ].note ) );
+	assert.ok( Scoring.whyPoints( cfg, rRehab.items[ 0 ], { equipment_type: 'any', goal: 'rehab', b: 2500 } ).length > 0 );
+
+	const rCore = Scoring.rank( cfg, list, { equipment_type: 'any', goal: 'core', b: 2500 } );
+	assert.strictEqual( rCore.items[ 0 ].id, 3 );
+	assert.ok( rCore.items[ 0 ].note.includes( 'kjernestyrke og stabilitet' ) && ! /\{|\}/.test( rCore.items[ 0 ].note ) );
+} );
+
+test( 'ellipsetrener: stride margin and use/drive choices beat cheaper basic model, with personalized note and alt_compare', () => {
+	const cfg = require( '../../modules/gear-picker/configs/ellipsetrener.json' );
+	assert.ok( ! cfg.specs.front_drive.keywords.includes( 'foran' ) );
+	const list = [
+		{ id: 1, name: 'Basis Ellipse', shop: 'T', price: 9000, old: 0, specs: { weight: 120, stride: 46, flywheel: 11, front_drive: false, magnetic: false, incline: false, foldable: false, app: false }, est: [] },
+		{ id: 2, name: 'Pro Front Drive', shop: 'T', price: 16000, old: 0, specs: { weight: 150, stride: 51, flywheel: 14, front_drive: true, magnetic: true, incline: true, foldable: false, app: true }, est: [] },
+	];
+	const a = { use: 'heavy', drive: 'any', space: 'any', tech: 'none', w: 80, b: 20000 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.strictEqual( r.items[ 0 ].id, 2 );
+	assert.ok( r.items[ 0 ].note.includes( '51 cm steglengde' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+	assert.ok( r.items[ 1 ].note.includes( '7 000 kr' ) && ! /\{|\}/.test( r.items[ 1 ].note ) );
+} );
+
+test( 'pedaltrener: drive_type=manual excludes electric models, magnetic wins over cheaper basic model, personalized note works', () => {
+	const cfg = require( '../../modules/gear-picker/configs/pedaltrener.json' );
+	assert.ok( ! cfg.specs.arms_legs.keywords.includes( 'bord' ) );
+	const list = [
+		{ id: 1, name: 'Enkel Manuell', shop: 'T', price: 499, old: 0, specs: { electric: false, magnetic: false, display: false, foldable: false, arms_legs: false }, est: [] },
+		{ id: 2, name: 'Magnetisk Manuell', shop: 'T', price: 1199, old: 0, specs: { electric: false, magnetic: true, display: true, foldable: true, arms_legs: false }, est: [] },
+		{ id: 3, name: 'Motorisert Senior', shop: 'T', price: 1999, old: 0, specs: { electric: true, magnetic: false, display: true, foldable: false, arms_legs: true }, est: [] },
+	];
+	const a = { drive_type: 'manual', usage: 'any', storage: 'any', b: 2500 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.deepStrictEqual( ids( r ), [ 2, 1 ] );
+	assert.ok( r.items[ 0 ].note.includes( 'stillegående magnetmotstand' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+} );
+
+test( 'romaskin: goal/resistance choices drive ranking over lower price, no "romfølelse" typo, personalized note works', () => {
+	const raw = fs.readFileSync( path.join( __dirname, '../../modules/gear-picker/configs/romaskin.json' ), 'utf8' );
+	assert.ok( ! raw.includes( 'romfølelse' ) );
+	assert.ok( ! raw.includes( 'luftrormaskin' ) );
+	assert.ok( ! raw.includes( 'vannrormaskin' ) );
+	const cfg = JSON.parse( raw );
+	const list = [
+		{ id: 1, name: 'Billig Magnet', shop: 'T', price: 3999, old: 0, specs: { weight: 110, magnetic: true, air: false, water: false, quiet: false, foldable: false, app: false, screen: false }, est: [] },
+		{ id: 2, name: 'Stille Vann', shop: 'T', price: 11990, old: 0, specs: { weight: 150, magnetic: false, air: false, water: true, quiet: true, foldable: true, app: true, screen: false }, est: [] },
+	];
+	const a = { goal: 'cardio', resistance: 'any', noise: 'quiet', space: 'any', tech: 'none', w: 85, b: 15000 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.strictEqual( r.items[ 0 ].id, 2 );
+	assert.ok( r.items[ 0 ].note.includes( 'naturlig vannmotstand' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+} );
+
+test( 'skaansom-kondisjon: posture=standing requires whole_body (excludes seated bike), personalized note works', () => {
+	const cfg = require( '../../modules/gear-picker/configs/skaansom-kondisjon.json' );
+	const list = [
+		{ id: 1, name: 'Sittesykkel', shop: 'T', price: 5999, old: 0, specs: { weight: 130, low_step: true, back_support: true, magnetic: true, no_impact: true, whole_body: false }, est: [] },
+		{ id: 2, name: 'Ellipsetrener Comfort', shop: 'T', price: 9999, old: 0, specs: { weight: 140, low_step: false, back_support: false, magnetic: true, no_impact: true, whole_body: true }, est: [] },
+	];
+	const a = { posture: 'standing', joint_focus: 'knees', w: 80, b: 15000 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.strictEqual( r.isFallback, false );
+	assert.deepStrictEqual( ids( r ), [ 2 ] );
+	assert.ok( r.items[ 0 ].note.includes( 'støtfri helkroppstrening' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+} );
+
+test( 'kneboystativ: keyword fixes, max_load margin + choices beat cheaper basic rack, personalized note & alt_compare', () => {
+	const cfg = require( '../../modules/gear-picker/configs/kneboystativ.json' );
+	assert.ok( ! cfg.specs.pulley.keywords.includes( 'lat' ) );
+	assert.ok( ! cfg.specs.power_rack.keywords.includes( 'bur' ) );
+	const list = [
+		{ id: 1, name: 'Enkelt Stativ', shop: 'T', price: 3000, old: 0, specs: { max_load: 150, power_rack: false, pullup_bar: false, spotter_arms: false, pulley: false, foldable: false }, est: [] },
+		{ id: 2, name: 'Pro Power Rack', shop: 'T', price: 7500, old: 0, specs: { max_load: 400, power_rack: true, pullup_bar: true, spotter_arms: true, pulley: true, foldable: false }, est: [] },
+	];
+	const a = { rack_type: 'any', features: 'any', safety: 'any', b: 10000 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.strictEqual( r.items[ 0 ].id, 2 );
+	assert.ok( r.items[ 0 ].note.includes( 'Power Rack' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+	assert.ok( Scoring.whyPoints( cfg, r.items[ 0 ], a ).some( ( w ) => w.t.includes( '400 kg' ) ) );
+	assert.ok( r.items[ 1 ].note.includes( '4 500 kr' ) && ! /\{|\}/.test( r.items[ 1 ].note ) );
+} );
+
+test( 'manualer: removes spinlock/justerbar false positives, heavy quick-adjust wins over cheaper model, personalized note works', () => {
+	const cfg = require( '../../modules/gear-picker/configs/manualer.json' );
+	assert.ok( ! cfg.specs.quick_adjust.keywords.includes( 'spinlock' ) );
+	assert.ok( ! cfg.specs.quick_adjust.keywords.includes( 'justerbar' ) );
+	const list = [
+		{ id: 1, name: 'Basis 30kg', shop: 'T', price: 4500, old: 0, specs: { max_weight: 30, pair: false, quick_adjust: true, stand_included: false, compact: false }, est: [] },
+		{ id: 2, name: 'Pro Dial 40kg Par', shop: 'T', price: 8500, old: 0, specs: { max_weight: 40, pair: true, quick_adjust: true, stand_included: true, compact: true }, est: [] },
+	];
+	const a = { level: 'heavy', adjust: 'quick', set_type: 'any', b: 12000 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.strictEqual( r.items[ 0 ].id, 2 );
+	assert.ok( r.items[ 0 ].note.includes( 'tung styrke' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+	assert.ok( Scoring.whyPoints( cfg, r.items[ 0 ], a ).length > 0 );
+} );
+
+test( 'multigym: removes kneboy false positive from smith, stack_weight margin beats cheaper model, personalized note uses user_weight cleanly', () => {
+	const cfg = require( '../../modules/gear-picker/configs/multigym.json' );
+	assert.ok( ! cfg.specs.smith.keywords.includes( 'knebøy' ) );
+	const list = [
+		{ id: 1, name: 'Basis Gym 50', shop: 'T', price: 9000, old: 0, specs: { stack_weight: 50, user_weight: 100, cable_pulley: true, leg_press: false, smith: false, compact: false }, est: [] },
+		{ id: 2, name: 'Pro Gym 95', shop: 'T', price: 18000, old: 0, specs: { stack_weight: 95, user_weight: 150, cable_pulley: true, leg_press: true, smith: true, compact: false }, est: [] },
+	];
+	const a = { goal: 'allround', space: 'any', w: 90, b: 25000 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.strictEqual( r.items[ 0 ].id, 2 );
+	assert.ok( r.items[ 0 ].note.includes( '95 kg vektmagasin' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+	assert.ok( Scoring.whyPoints( cfg, r.items[ 0 ], a ).length > 0 );
+} );
+
+test( 'treningsbenk: max_load margin + load=heavy beat cheaper bench, personalized note & alt_compare work', () => {
+	const cfg = require( '../../modules/gear-picker/configs/treningsbenk.json' );
+	const list = [
+		{ id: 1, name: 'Billig Benk 250', shop: 'T', price: 1500, old: 0, specs: { max_load: 250, adjustable: true, decline: false, foldable: false, wheels: false }, est: [] },
+		{ id: 2, name: 'Kraftbenk 350', shop: 'T', price: 3200, old: 0, specs: { max_load: 350, adjustable: true, decline: true, foldable: false, wheels: true }, est: [] },
+	];
+	const a = { bench_type: 'adjustable', load: 'heavy', space: 'any', b: 5000 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.strictEqual( r.items[ 0 ].id, 2 );
+	assert.ok( r.items[ 0 ].note.includes( '350 kg' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+	assert.ok( r.items[ 1 ].note.includes( '1 700 kr' ) && ! /\{|\}/.test( r.items[ 1 ].note ) );
+} );
+
+test( 'rehab-guide: typo fixed and personalized note, whyPoints, and alt_compare render cleanly', () => {
+	const raw = fs.readFileSync( path.join( __dirname, '../../modules/gear-picker/configs/rehab-guide.json' ), 'utf8' );
+	assert.ok( ! raw.includes( 'ømte' ) );
+	assert.ok( ! raw.includes( 'Leddbandstøtte' ) );
+	const cfg = JSON.parse( raw );
+	const list = [
+		{ id: 1, name: 'Knebandasje', shop: 'T', price: 399, old: 0, specs: { weight: null, support: true, pedal: false, balance: false, massage: false, cushion: false, heat_cold: false, area_knee: true, area_back: false, area_ankle: false, area_shoulder: false, resistance: false }, est: [] },
+		{ id: 2, name: 'Knestøtte Gel', shop: 'T', price: 699, old: 0, specs: { weight: null, support: true, pedal: false, balance: false, massage: false, cushion: true, heat_cold: true, area_knee: true, area_back: false, area_ankle: false, area_shoulder: false, resistance: false }, est: [] },
+	];
+	const a = { goal: 'support', area: 'knee', situation: 'daily', w: 80, b: 1200 };
+	const r = Scoring.rank( cfg, list, a );
+	assert.strictEqual( r.isFallback, false );
+	assert.ok( r.items[ 0 ].note.includes( 'målrettet leddstøtte' ) && ! /\{|\}/.test( r.items[ 0 ].note ) );
+	assert.ok( Scoring.whyPoints( cfg, r.items[ 0 ], a ).length > 0 );
+	assert.ok( r.items[ 1 ].note && ! /\{|\}/.test( r.items[ 1 ].note ) );
 } );
 
 console.log( n + ' passed' );
