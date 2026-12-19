@@ -205,12 +205,24 @@ function gear_engine_activate_plugin(): void {
 	// Sample seeding is skipped on live installs (run via tests if needed).
 	// Sample seeding flag left unset on live installs.
 
-	// Schedule daily sync WP-Cron job if not already scheduled.
-	if ( ! wp_next_scheduled( 'gae_daily_sync_event' ) ) {
-		wp_schedule_event( time(), 'daily', 'gae_daily_sync_event' );
-	}
+	// Schedule daily sync (Action Scheduler preferred, WP-Cron fallback).
+	Gear_Engine_Sync_Engine::ensure_daily_schedule();
 }
 register_activation_hook( __FILE__, 'gear_engine_activate_plugin' );
+
+/**
+ * Ensure existing sites migrate to Action Scheduler recurring sync without reactivation.
+ *
+ * @return void
+ */
+function gear_engine_maybe_ensure_sync_schedule(): void {
+	if ( get_transient( 'gear_engine_sync_schedule_verified' ) ) {
+		return;
+	}
+	Gear_Engine_Sync_Engine::ensure_daily_schedule();
+	set_transient( 'gear_engine_sync_schedule_verified', 1, DAY_IN_SECONDS );
+}
+add_action( 'admin_init', 'gear_engine_maybe_ensure_sync_schedule', 25 );
 
 /**
  * Plugin deactivation hook callback.
@@ -230,6 +242,8 @@ function gear_engine_deactivate_plugin(): void {
 		as_unschedule_all_actions( 'gae_sync_continue_event' );
 		as_unschedule_all_actions( 'gae_daily_sync_event' );
 	}
+
+	delete_transient( 'gear_engine_sync_schedule_verified' );
 
 	flush_rewrite_rules();
 }

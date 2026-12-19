@@ -916,25 +916,15 @@ class Gear_Engine_Settings {
 			return;
 		}
 
-		// Adtraction check
-		if ( false !== stripos( $url, 'adtraction.com' ) ) {
-			if ( preg_match( '/[?&]zip=1/i', $url ) ) {
-				$url = preg_replace( '/([?&])zip=1/i', '${1}gzip=1', $url );
-			} elseif ( ! preg_match( '/[?&](?:gzip|zip)=/i', $url ) ) {
-				$url .= ( false !== strpos( $url, '?' ) ? '&' : '?' ) . 'gzip=1';
-			}
-		}
-
-		// Perform a lightweight probe request (first 8KB) using range header
-		$response = wp_remote_get(
-			$url,
-			array(
-				'timeout'    => 15,
-				'sslverify'  => (bool) apply_filters( 'gear_engine_http_sslverify', true, $url ),
-				'headers'    => array( 'Range' => 'bytes=0-8191' ),
-				'user-agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-			)
+		// Perform a safe, capped lightweight probe request (first 8KB–16KB) using range header + limit_response_size.
+		$probe_args = array(
+			'timeout'             => 15,
+			'limit_response_size' => 16384,
+			'sslverify'           => (bool) apply_filters( 'gear_engine_http_sslverify', true, $url ),
+			'headers'             => array( 'Range' => 'bytes=0-8191' ),
+			'user-agent'          => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 		);
+		$response   = function_exists( 'wp_safe_remote_get' ) ? wp_safe_remote_get( $url, $probe_args ) : wp_remote_get( $url, $probe_args );
 
 		if ( is_wp_error( $response ) ) {
 			wp_send_json_error( array( 'message' => sprintf( __( 'Connection failed: %s', 'gear-engine' ), $response->get_error_message() ) ) );
@@ -952,8 +942,17 @@ class Gear_Engine_Settings {
 		$format = 'XML';
 		$sample = $body;
 
-		if ( $is_gz && function_exists( 'gzdecode' ) ) {
-			$uncompressed = @gzdecode( $body );
+		if ( $is_gz ) {
+			$uncompressed = function_exists( 'gzdecode' ) ? @gzdecode( $body ) : false;
+			if ( ( false === $uncompressed || '' === trim( $uncompressed ) ) && function_exists( 'inflate_init' ) && function_exists( 'inflate_add' ) ) {
+				$ctx = @inflate_init( ZLIB_ENCODING_GZIP );
+				if ( false !== $ctx ) {
+					$partial = @inflate_add( $ctx, $body );
+					if ( false !== $partial && '' !== trim( $partial ) ) {
+						$uncompressed = $partial;
+					}
+				}
+			}
 			if ( false !== $uncompressed && '' !== trim( $uncompressed ) ) {
 				$sample = $uncompressed;
 			}
@@ -1280,7 +1279,7 @@ class Gear_Engine_Settings {
 
 		$total_gear   = wp_count_posts( Gear_Engine_CPT::POST_TYPE );
 		$published    = $total_gear->publish ?? 0;
-		$next_cron    = wp_next_scheduled( 'gae_daily_sync_event' );
+		$next_cron    = Gear_Engine_Sync_Engine::get_next_scheduled_sync();
 		$last_report  = get_option( 'gae_last_sync_report', array() );
 		$catalog_cap  = (int) get_option( 'gae_max_total_products', 2500 );
 		$sync_limit   = (int) get_option( 'gae_max_items_per_sync', 100 );
@@ -1383,8 +1382,9 @@ class Gear_Engine_Settings {
 			}
 		}
 
-		// Force unlock orphaned locks on manual admin click.
-		$report = $sync_engine->run_sync( array(), true, $override_rules );
+		// Do not break an active cron/background lock unless force_unlock is explicitly requested.
+		$force_unlock = ! empty( $_POST['force_unlock'] );
+		$report       = $sync_engine->run_sync( array(), $force_unlock, $override_rules );
 
 		if ( isset( $report['status'] ) && 'locked' === $report['status'] ) {
 			wp_send_json_error( array( 'message' => $report['message'] ?? __( 'A sync process is already currently running.', 'gear-engine' ) ) );
@@ -1491,50 +1491,99 @@ class Gear_Engine_Settings {
 			@set_time_limit( 0 ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
 		}
 
-		// Defer term and comment counting to prevent quadratic slowdown on bulk deletes.
-		if ( function_exists( 'wp_defer_term_counting' ) ) {
-			wp_defer_term_counting( true );
-		}
-		if ( function_exists( 'wp_defer_comment_counting' ) ) {
-			wp_defer_comment_counting( true );
+		if ( ! class_exists( 'Gear_Engine_Sync_Engine' ) ) {
+			require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-sync-engine.php';
 		}
 
-		$posts = get_posts(
-			array(
-				'post_type'      => Gear_Engine_CPT::POST_TYPE,
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-			)
-		);
+		$batch_size = isset( $_POST['batch_size'] ) ? absint( $_POST['batch_size'] ) : 150;
+		$batch_size = max( 25, min( 500, $batch_size ) );
 
 		$deleted_count = 0;
-		if ( is_array( $posts ) ) {
-			foreach ( $posts as $i => $pid ) {
-				if ( wp_delete_post( (int) $pid, true ) ) {
-					$deleted_count++;
-				}
-				if ( 0 === ( $i % 50 ) && function_exists( 'gc_collect_cycles' ) ) {
-					gc_collect_cycles();
+		$done          = true;
+
+		try {
+			Gear_Engine_Sync_Engine::set_bulk_syncing( true );
+
+			// Defer term and comment counting to prevent quadratic slowdown on bulk deletes.
+			if ( function_exists( 'wp_defer_term_counting' ) ) {
+				wp_defer_term_counting( true );
+			}
+			if ( function_exists( 'wp_defer_comment_counting' ) ) {
+				wp_defer_comment_counting( true );
+			}
+
+			$posts = get_posts(
+				array(
+					'post_type'              => Gear_Engine_CPT::POST_TYPE,
+					'post_status'            => 'any',
+					'posts_per_page'         => $batch_size,
+					'fields'                 => 'ids',
+					'no_found_rows'          => true,
+					'update_post_meta_cache' => false,
+					'update_post_term_cache' => false,
+				)
+			);
+
+			if ( is_array( $posts ) ) {
+				foreach ( $posts as $i => $pid ) {
+					if ( wp_delete_post( (int) $pid, true ) ) {
+						$deleted_count++;
+					}
+					if ( 0 === ( $i % 50 ) && function_exists( 'gc_collect_cycles' ) ) {
+						gc_collect_cycles();
+					}
 				}
 			}
+
+			$remaining_ids = get_posts(
+				array(
+					'post_type'              => Gear_Engine_CPT::POST_TYPE,
+					'post_status'            => 'any',
+					'posts_per_page'         => 1,
+					'fields'                 => 'ids',
+					'no_found_rows'          => true,
+					'update_post_meta_cache' => false,
+					'update_post_term_cache' => false,
+				)
+			);
+			$done = empty( $remaining_ids );
+		} finally {
+			if ( function_exists( 'wp_defer_term_counting' ) ) {
+				wp_defer_term_counting( false );
+			}
+			if ( function_exists( 'wp_defer_comment_counting' ) ) {
+				wp_defer_comment_counting( false );
+			}
+			Gear_Engine_Sync_Engine::set_bulk_syncing( false );
 		}
 
-		if ( function_exists( 'wp_defer_term_counting' ) ) {
-			wp_defer_term_counting( false );
-		}
-		if ( function_exists( 'wp_defer_comment_counting' ) ) {
-			wp_defer_comment_counting( false );
+		if ( $done ) {
+			if ( class_exists( 'Gear_Engine_Gear_Picker' ) ) {
+				Gear_Engine_Gear_Picker::flush_cache();
+			}
+			if ( class_exists( 'Gear_Engine_Price_Comparison' ) ) {
+				Gear_Engine_Price_Comparison::flush_cache();
+			}
+			if ( class_exists( 'Gear_Engine_Product_Service' ) ) {
+				Gear_Engine_Product_Service::flush_search_cache();
+			}
 		}
 
 		wp_send_json_success(
 			array(
-				'message' => sprintf(
-					/* translators: %d: count of deleted products */
-					__( 'Catalog cleared! %d products were removed.', 'gear-engine' ),
-					$deleted_count
-				),
+				'done'    => $done,
 				'deleted' => $deleted_count,
+				'message' => $done
+					? sprintf(
+						/* translators: %d: count of deleted products */
+						__( 'Katalog tømt! %d produkter ble fjernet.', 'gear-engine' ),
+						$deleted_count
+					)
+					: sprintf(
+						/* translators: %d: count of deleted products in this batch */
+						__( 'Slettet %d produkter i denne bolken...', 'gear-engine' ),
+						$deleted_count
+					),
 			)
 		);
 	}
@@ -1548,11 +1597,12 @@ class Gear_Engine_Settings {
 	 * Extract runtime filter overrides from POST and optionally persist defaults.
 	 *
 	 * @param Gear_Engine_Sync_Engine $sync_engine Sync engine instance for list parsing.
+	 * @param bool                    $allow_save  Whether POST `save_filters` may persist options (false for dry-run previews).
 	 * @return array<string, mixed>
 	 */
-	protected function extract_override_rules_from_post( Gear_Engine_Sync_Engine $sync_engine ): array {
+	protected function extract_override_rules_from_post( Gear_Engine_Sync_Engine $sync_engine, bool $allow_save = true ): array {
 		$override_rules = array();
-		$save_defaults  = ! empty( $_POST['save_filters'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$save_defaults  = $allow_save && ! empty( $_POST['save_filters'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
 
 		if ( isset( $_POST['max_items'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
 			$override_rules['max_items_per_sync'] = absint( $_POST['max_items'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -1638,7 +1688,7 @@ class Gear_Engine_Settings {
 
 		$options = array(
 			'cancel'       => $cancel,
-			'force_unlock' => ( '' === $session_id ),
+			'force_unlock' => ! empty( $_POST['force_unlock'] ),
 		);
 
 		if ( '' === $session_id && ! $cancel ) {
@@ -1691,7 +1741,7 @@ class Gear_Engine_Settings {
 		}
 
 		$sync_engine    = new Gear_Engine_Sync_Engine();
-		$override_rules = $this->extract_override_rules_from_post( $sync_engine );
+		$override_rules = $this->extract_override_rules_from_post( $sync_engine, false );
 
 		// Allow live unsaved mode / keywords / network from the admin table row.
 		$row_mode     = isset( $_POST['mode'] ) ? strtolower( sanitize_key( wp_unslash( $_POST['mode'] ) ) ) : '';

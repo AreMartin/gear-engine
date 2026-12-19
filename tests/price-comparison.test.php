@@ -8,6 +8,7 @@ define( 'ABSPATH', __DIR__ . '/../' );
 define( 'GEAR_ENGINE_PATH', ABSPATH );
 define( 'GEAR_ENGINE_URL', 'http://example.com/' );
 define( 'GEAR_ENGINE_VERSION', '1.0.0' );
+define( 'HOUR_IN_SECONDS', 3600 );
 
 $registered_assets = array();
 
@@ -58,9 +59,19 @@ function wp_trim_words( $s, $n = 55 ) { return (string) $s; }
 function sanitize_title( $s ) { return strtolower( preg_replace( '/[^a-z0-9]/i', '-', (string) $s ) ); }
 function current_time( $t ) { return '2026-11-04 12:00:00'; }
 
-global $mock_post_meta, $mock_terms;
-$mock_post_meta = array();
-$mock_terms     = array();
+global $mock_post_meta, $mock_terms, $mock_query_posts;
+$mock_post_meta   = array();
+$mock_terms       = array();
+$mock_query_posts = array();
+
+function has_post_thumbnail( $id ) { return false; }
+function get_the_terms( $post_id, $taxonomy ) {
+	global $mock_terms;
+	if ( empty( $mock_terms[ $post_id ][ $taxonomy ] ) ) {
+		return false;
+	}
+	return $mock_terms[ $post_id ][ $taxonomy ];
+}
 
 function update_post_meta( $id, $k, $v ) {
 	global $mock_post_meta;
@@ -94,9 +105,19 @@ function wp_insert_term( $term, $tax = '' ) {
 }
 
 class WP_Error {}
+class WP_Post {
+	public $ID = 0;
+	public $post_type = 'exercise_gear';
+	public $post_title = '';
+	public $post_content = '';
+}
 class WP_Query {
 	public $posts = array();
-	public function have_posts() { return false; }
+	public function __construct( $args = array() ) {
+		global $mock_query_posts;
+		$this->posts = is_array( $mock_query_posts ) ? $mock_query_posts : array();
+	}
+	public function have_posts() { return ! empty( $this->posts ); }
 }
 
 require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-autoloader.php';
@@ -370,6 +391,42 @@ assert_test( strpos( $css_content, '#ge-product-modal-content' ) !== false && st
 assert_test( strpos( $css_content, '.ge-prod-modal-score-card' ) !== false && strpos( $css_content, '.ge-prod-modal-articles-card' ) !== false && strpos( $css_content, '.ge-prod-modal-picker-link' ) !== false, 'CSS defines styling for score breakdown, article links, and picker link' );
 assert_test( strpos( $js_content, 'findFysioScoreRecord' ) !== false && strpos( $js_content, 'data-fps-enhanced' ) !== false && strpos( $js_content, 'matchGearPickerForProduct' ) !== false && strpos( $js_content, 'ge-standalone-modal-host' ) !== false, 'JS integrates FysioProductScores, picker matching, and standalone modal host' );
 assert_test( strpos( $js_content, 'Alternativer i samme kategori' ) === false && strpos( $js_content, 'Ingen spesielle forbehold registrert for standard bruk.' ) === false, 'JS removes generic alternatives section and empty boilerplate caution message' );
+
+// Test 19: Display-layer EAN deduplication in get_feed() (one card per EAN, cheapest in-stock wins, stores[] keeps all merchants)
+global $mock_query_posts;
+$p_expensive               = new WP_Post();
+$p_expensive->ID           = 901;
+$p_expensive->post_title   = 'Sole F85 Tredemølle';
+$p_expensive->post_content = '';
+$p_cheap                   = new WP_Post();
+$p_cheap->ID               = 902;
+$p_cheap->post_title       = 'Sole F85 Tredemølle';
+$p_cheap->post_content     = '';
+
+$mock_post_meta[901] = array(
+	Gear_Engine_CPT::META_EAN           => '7099999000111',
+	Gear_Engine_CPT::META_PRICE         => 11990,
+	Gear_Engine_CPT::META_REGULAR_PRICE => 13990,
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://shop-a.example/f85',
+	Gear_Engine_CPT::META_MERCHANT      => 'Sole (Shop A)',
+);
+$mock_post_meta[902] = array(
+	Gear_Engine_CPT::META_EAN           => '7099999000111',
+	Gear_Engine_CPT::META_PRICE         => 10990,
+	Gear_Engine_CPT::META_REGULAR_PRICE => 13990,
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://shop-b.example/f85',
+	Gear_Engine_CPT::META_MERCHANT      => 'Sole (Shop B)',
+);
+$mock_query_posts = array( $p_expensive, $p_cheap );
+$deduped_feed     = Gear_Engine_Price_Comparison::get_feed();
+$mock_query_posts = array();
+
+assert_test( count( $deduped_feed ) === 1, 'get_feed collapses duplicate EAN posts into 1 card' );
+assert_test( (float) ( $deduped_feed[0]['currentPrice'] ?? 0 ) === 10990.0 && ( $deduped_feed[0]['shop'] ?? '' ) === 'Shop B', 'get_feed picks cheapest in-stock offer as card headline' );
+assert_test( (int) ( $deduped_feed[0]['otherShops'] ?? 0 ) === 1 && count( $deduped_feed[0]['stores'] ?? array() ) === 2, 'get_feed preserves all merchant offers in stores[] and otherShops' );
+assert_test( ! empty( $deduped_feed[0]['stores'][0]['isBest'] ) && ( $deduped_feed[0]['stores'][0]['shop'] ?? '' ) === 'Shop B' && (float) ( $deduped_feed[0]['stores'][0]['price'] ?? 0 ) === 10990.0, 'get_feed sorts stores[] cheapest first with isBest=true on index 0' );
 
 echo "========================================================\n";
 if ( $failed === 0 ) {

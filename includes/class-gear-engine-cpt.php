@@ -54,7 +54,7 @@ class Gear_Engine_CPT {
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_boxes' ) );
 		add_action( 'save_post_' . self::POST_TYPE, array( $this, 'save_meta_boxes' ), 10, 2 );
 		add_action( 'save_post_' . self::POST_TYPE, array( 'Gear_Engine_Product_Service', 'flush_search_cache' ) );
-		add_action( 'deleted_post', array( 'Gear_Engine_Product_Service', 'flush_search_cache' ) );
+		add_action( 'deleted_post', array( 'Gear_Engine_Product_Service', 'maybe_flush_search_cache_on_delete' ), 10, 2 );
 		// Sample seeding is manual/test-only on live installs.
 
 		// Admin columns.

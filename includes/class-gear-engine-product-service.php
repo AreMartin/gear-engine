@@ -34,6 +34,26 @@ class Gear_Engine_Product_Service {
 	}
 
 	/**
+	 * Flush product search cache only when an `exercise_gear` post is deleted.
+	 *
+	 * @param int          $post_id Deleted post ID.
+	 * @param WP_Post|null $post    Deleted post object when passed by core.
+	 * @return void
+	 */
+	public static function maybe_flush_search_cache_on_delete( int $post_id, $post = null ): void {
+		$post_type = '';
+		if ( $post instanceof WP_Post ) {
+			$post_type = (string) $post->post_type;
+		} elseif ( function_exists( 'get_post_type' ) ) {
+			$post_type = (string) get_post_type( $post_id );
+		}
+		if ( Gear_Engine_CPT::POST_TYPE !== $post_type ) {
+			return;
+		}
+		self::flush_search_cache();
+	}
+
+	/**
 	 * Shared read path for raw gear posts.
 	 *
 	 * Feature modules that need full post objects (title, content, meta) must

@@ -567,6 +567,8 @@
 			activeSessionId = '';
 			var retryCount = 0;
 			var maxRetries = 3;
+			var busyWaitCount = 0;
+			var maxBusyWaits = 8;
 			setSyncControlsDisabled(true);
 			$syncSpinner.addClass('is-active');
 			$progressBox.slideDown(150);
@@ -613,6 +615,23 @@
 					if (d.session_id) {
 						activeSessionId = d.session_id;
 					}
+
+					if (d.status === 'busy') {
+						if (busyWaitCount < maxBusyWaits) {
+							busyWaitCount++;
+							$progressLabel.text(d.message || 'Forrige deljobb pågår fortsatt — venter...');
+							setTimeout(stepChunk, Math.max(1000, (parseInt(d.retry_after || 3, 10) * 1000)));
+							return;
+						}
+						$syncStatus.css('color', '#ef4444').text('Forrige deljobb tok for lang tid. Prøv igjen om et øyeblikk.');
+						$progressLabel.text('Synkronisering stoppet (tidsavbrudd i kø).');
+						activeSessionId = '';
+						isSyncRunning = false;
+						setSyncControlsDisabled(false);
+						$syncSpinner.removeClass('is-active');
+						return;
+					}
+					busyWaitCount = 0;
 
 					var totalFeeds = Math.max(1, parseInt(d.total_feeds || 1, 10));
 					var feedIdx = Math.max(1, parseInt(d.feed_index || 1, 10));
@@ -674,8 +693,9 @@
 					var isTransient = !xhr || !xhr.status || xhr.status === 0 || xhr.status >= 500 || status === 'timeout';
 					if (retryCount < maxRetries && isTransient) {
 						retryCount++;
+						var backoffMs = ((status === 'timeout' && activeSessionId) ? 3000 : 1500) * retryCount;
 						$progressLabel.text('Midlertidig feil' + (detail ? (' (' + detail + ')') : '') + ' – prøver på nytt (' + retryCount + '/' + maxRetries + ')...');
-						setTimeout(stepChunk, 1500 * retryCount);
+						setTimeout(stepChunk, backoffMs);
 						return;
 					}
 
@@ -687,6 +707,7 @@
 					}
 					$syncStatus.css('color', '#ef4444').text(errText);
 					$progressLabel.text('Nettverks- eller serverfeil under synkronisering' + (detail ? (' (' + detail + ')') : '') + '.');
+					activeSessionId = '';
 					isSyncRunning = false;
 					setSyncControlsDisabled(false);
 					$syncSpinner.removeClass('is-active');
@@ -706,7 +727,10 @@
 		$(document).on('click', '.gae-sync-single-feed-btn', function(e) {
 			e.preventDefault();
 			var $row = $(this).closest('.gae-feed-row');
-			var targetName = $.trim($row.find('.gae-feed-name-input').val()) || $.trim($row.find('.gae-network-select').val());
+			var slotIdx = parseInt($row.data('slot'), 10);
+			var rawName = $.trim($row.find('.gae-feed-name-input').val());
+			var networkName = $.trim($row.find('.gae-network-select').val()) || 'Adtraction';
+			var targetName = rawName || (networkName + ' #' + (isNaN(slotIdx) ? 1 : (slotIdx + 1)));
 			if (!$.trim($row.find('.gae-feed-url-input').val())) {
 				$syncStatus.css('color', '#ef4444').text('Skriv inn en feed-URL før du synkroniserer.');
 				return;
@@ -857,6 +881,7 @@
 
 			var postData = collectFilterPostData(name);
 			postData.action = 'gae_preview_feed';
+			postData.save_filters = 0;
 			postData.url = url;
 			postData.name = name;
 			postData.network = $row.find('.gae-network-select').val();
@@ -902,32 +927,49 @@
 				$syncSpinner.addClass('is-active');
 				$syncStatus.css('color', '#ef4444').text(gaeAdminData.strings.clearing);
 
-				$.ajax({
-					url: gaeAdminData.ajaxUrl,
-					type: 'POST',
-					dataType: 'json',
-					data: {
-						action: 'gae_clear_all_products',
-						nonce: gaeAdminData.syncNonce
-					}
-				})
-				.done(function(response) {
-					if (response.success) {
-						$syncStatus.css('color', '#16a34a').text(response.data.message || gaeAdminData.strings.clearSuccess);
+				var totalDeleted = 0;
+
+				function clearNextBatch() {
+					$.ajax({
+						url: gaeAdminData.ajaxUrl,
+						type: 'POST',
+						dataType: 'json',
+						data: {
+							action: 'gae_clear_all_products',
+							nonce: gaeAdminData.syncNonce,
+							batch_size: 150
+						}
+					})
+					.done(function(response) {
+						if (!response.success) {
+							$syncStatus.css('color', '#ef4444').text((response.data && response.data.message) ? response.data.message : gaeAdminData.strings.clearFailed);
+							$clearBtn.prop('disabled', false);
+							$syncSpinner.removeClass('is-active');
+							return;
+						}
+						var d = response.data || {};
+						var batchDeleted = parseInt(d.deleted || 0, 10);
+						totalDeleted += batchDeleted;
+						if (!d.done && batchDeleted > 0) {
+							$syncStatus.css('color', '#b45309').text('Sletter katalog... (' + totalDeleted + ' produkter fjernet)');
+							clearNextBatch();
+							return;
+						}
+						$syncStatus.css('color', '#16a34a').text('Katalog tømt! ' + totalDeleted + ' produkter ble fjernet.');
+						$clearBtn.prop('disabled', false);
+						$syncSpinner.removeClass('is-active');
 						setTimeout(function() {
 							window.location.reload();
 						}, 1500);
-					} else {
-						$syncStatus.css('color', '#ef4444').text(response.data.message || gaeAdminData.strings.clearFailed);
-					}
-				})
-				.fail(function(xhr, status, error) {
-					$syncStatus.css('color', '#ef4444').text('Error: ' + error);
-				})
-				.always(function() {
-					$clearBtn.prop('disabled', false);
-					$syncSpinner.removeClass('is-active');
-				});
+					})
+					.fail(function(xhr, status, error) {
+						$syncStatus.css('color', '#ef4444').text('Error: ' + error);
+						$clearBtn.prop('disabled', false);
+						$syncSpinner.removeClass('is-active');
+					});
+				}
+
+				clearNextBatch();
 			});
 		}
 

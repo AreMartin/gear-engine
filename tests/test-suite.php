@@ -1102,18 +1102,21 @@ $multi_item_xml = <<<XML
         <name>Tredemølle 1</name>
         <price>10000</price>
         <category>Tredemølle</category>
+        <URL>https://example.com/tredemolle-1</URL>
     </product>
     <product>
         <EAN>8880000000002</EAN>
         <name>Tredemølle 2</name>
         <price>12000</price>
         <category>Tredemølle</category>
+        <URL>https://example.com/tredemolle-2</URL>
     </product>
     <product>
         <EAN>8880000000003</EAN>
         <name>Tredemølle 3</name>
         <price>14000</price>
         <category>Tredemølle</category>
+        <URL>https://example.com/tredemolle-3</URL>
     </product>
 </products>
 XML;
@@ -2099,6 +2102,531 @@ foreach ( $GLOBALS['wp_posts'] as $wp_p ) {
 }
 assert_test( $found_custom_title, 'scanner_import: Inline preview title override is saved on import' );
 
+// Suite 21: Arbeidspakke 1 — Multi-source EAN (Alternativ A), hygiene, categories, catalog cap & JSON brand detection.
+echo "\nRunning Suite 21: AP1 multi-source EAN, categories, hygiene & catalog cap...\n";
+
+// 21.1 Multi-source EAN (Alternativ A): same EAN from two feeds creates 2 separate posts.
+$ap1_upscaler = new Gear_Engine_Product_Upscaler();
+$ap1_upscaler->preload_ean_index();
+$ap1_ean = '7090000111222';
+$ap1_item_a = array(
+	'ean'           => $ap1_ean,
+	'title'         => 'Concept2 RowErg PM5',
+	'description'   => 'Initial description A',
+	'price'         => 12990.0,
+	'regular_price' => 14990.0,
+	'affiliate_url' => 'https://alpha.example/rowerg',
+	'image_url'     => 'https://alpha.example/rowerg.jpg',
+	'merchant'      => 'AlphaSport',
+	'in_stock'      => true,
+	'category'      => 'Romaskiner',
+	'currency'      => 'kr',
+	'source'        => 'FeedAlpha',
+);
+$ap1_item_b = array_merge(
+	$ap1_item_a,
+	array(
+		'price'         => 11990.0,
+		'affiliate_url' => 'https://beta.example/rowerg',
+		'merchant'      => 'BetaSport',
+		'source'        => 'FeedBeta',
+	)
+);
+$res_a1 = $ap1_upscaler->upsert( $ap1_item_a );
+$res_b1 = $ap1_upscaler->upsert( $ap1_item_b );
+$ap1_posts = array();
+foreach ( $GLOBALS['wp_postmeta'] as $pid => $meta ) {
+	if ( ( $meta[ Gear_Engine_CPT::META_EAN ] ?? '' ) === $ap1_ean ) {
+		$ap1_posts[ (string) ( $meta[ Gear_Engine_CPT::META_FEED_SOURCE ] ?? '' ) ] = $pid;
+	}
+}
+assert_test( 'inserted' === $res_a1 && 'inserted' === $res_b1 && count( $ap1_posts ) === 2, 'ap1_ean: Same EAN from FeedAlpha and FeedBeta creates 2 separate posts' );
+
+// Re-upsert FeedAlpha updates only FeedAlpha's post and updates post_excerpt on description change.
+$ap1_item_a_upd = array_merge(
+	$ap1_item_a,
+	array(
+		'price'       => 12490.0,
+		'description' => 'Updated description for RowErg alpha',
+	)
+);
+$res_a2 = $ap1_upscaler->upsert( $ap1_item_a_upd );
+$pid_a  = $ap1_posts['FeedAlpha'] ?? 0;
+$pid_b  = $ap1_posts['FeedBeta'] ?? 0;
+assert_test(
+	'updated' === $res_a2
+	&& 12490.0 === (float) ( $GLOBALS['wp_postmeta'][ $pid_a ][ Gear_Engine_CPT::META_PRICE ] ?? 0 )
+	&& 11990.0 === (float) ( $GLOBALS['wp_postmeta'][ $pid_b ][ Gear_Engine_CPT::META_PRICE ] ?? 0 ),
+	'ap1_ean: Updating FeedAlpha never overwrites FeedBeta post'
+);
+assert_test(
+	false !== strpos( (string) ( $GLOBALS['wp_posts'][ $pid_a ]->post_excerpt ?? '' ), 'Updated description for RowErg alpha' ),
+	'ap1_excerpt: Updating description also refreshes post_excerpt'
+);
+
+// Legacy sourceless post is claimed by the first feed that upserts its EAN (no duplicate created).
+$legacy_ean = '7090000333444';
+$legacy_pid = wp_insert_post( array(
+	'post_type'    => Gear_Engine_CPT::POST_TYPE,
+	'post_status'  => 'publish',
+	'post_title'   => 'Legacy Product',
+	'post_content' => 'Legacy desc',
+	'post_excerpt' => 'Legacy desc',
+) );
+update_post_meta( $legacy_pid, Gear_Engine_CPT::META_EAN, $legacy_ean );
+$ap1_upscaler->preload_ean_index();
+$legacy_claim_item = array_merge( $ap1_item_a, array( 'ean' => $legacy_ean, 'title' => 'Legacy Product Claimed', 'source' => 'ClaimFeed' ) );
+$legacy_claim_res  = $ap1_upscaler->upsert( $legacy_claim_item );
+assert_test(
+	'updated' === $legacy_claim_res && 'ClaimFeed' === (string) ( $GLOBALS['wp_postmeta'][ $legacy_pid ][ Gear_Engine_CPT::META_FEED_SOURCE ] ?? '' ),
+	'ap1_ean: Legacy sourceless post is claimed cleanly by first feed without duplicate'
+);
+
+// 21.2 Trashed posts are excluded from preload_ean_index() and find_post_id_by_ean() / product_exists().
+$trash_ean = '7090000555666';
+$trash_pid = wp_insert_post( array(
+	'post_type'    => Gear_Engine_CPT::POST_TYPE,
+	'post_status'  => 'trash',
+	'post_title'   => 'Trashed Gear',
+	'post_content' => 'Old',
+	'post_excerpt' => 'Old',
+) );
+update_post_meta( $trash_pid, Gear_Engine_CPT::META_EAN, $trash_ean );
+update_post_meta( $trash_pid, Gear_Engine_CPT::META_FEED_SOURCE, 'FeedAlpha' );
+$ap1_upscaler->preload_ean_index();
+$trash_in_index = $ap1_upscaler->product_exists( $trash_ean, 'FeedAlpha' );
+$ap1_upscaler->reset_ean_index();
+$trash_in_direct = $ap1_upscaler->product_exists( $trash_ean, 'FeedAlpha' );
+assert_test( false === $trash_in_index && false === $trash_in_direct, 'ap1_trash: Trashed exercise_gear post is excluded from index and direct lookup' );
+
+// 21.3 infer_categories() false positives & ellipsetrener.
+$cat_treadmill = Gear_Engine_Product_Upscaler::infer_categories( 'Kondisjon', 'Intensiv tredemølle med brukermanual' );
+assert_test(
+	in_array( 'Tredemøller', $cat_treadmill, true )
+	&& ! in_array( 'TENS-apparater', $cat_treadmill, true )
+	&& ! in_array( 'Manualer', $cat_treadmill, true ),
+	'ap1_categories: "Intensiv tredemølle med brukermanual" maps to Tredemøller only (not TENS/Manualer)'
+);
+$cat_brace = Gear_Engine_Product_Upscaler::infer_categories( 'Støtte', 'Bauerfeind GenuTrain rundstrikket knestøtte med ekstensjonsstopp' );
+assert_test(
+	in_array( 'Knestøtter', $cat_brace, true )
+	&& ! in_array( 'Treningsstrikker', $cat_brace, true )
+	&& ! in_array( 'TENS-apparater', $cat_brace, true ),
+	'ap1_categories: Knitted knee brace with ekstensjonsstopp does not trigger Treningsstrikker or TENS-apparater'
+);
+assert_test( in_array( 'Ellipsemaskiner', Gear_Engine_Product_Upscaler::infer_categories( '', 'Abilica Ellipsetrener Pro' ), true ), 'ap1_categories: "Ellipsetrener" maps to Ellipsemaskiner' );
+assert_test( in_array( 'TENS-apparater', Gear_Engine_Product_Upscaler::infer_categories( '', 'Beurer EM49 TENS-apparat' ), true ), 'ap1_categories: Real TENS device maps to TENS-apparater' );
+assert_test( in_array( 'Manualer', Gear_Engine_Product_Upscaler::infer_categories( '', 'Abilica Manualer 10kg' ), true ), 'ap1_categories: "Manualer 10kg" maps to Manualer' );
+
+// 21.4 max_total_products cap does NOT double-count inserts.
+$ap1_cap_xml = tempnam( sys_get_temp_dir(), 'gae_ap1_cap_' );
+$ap1_xml_str = '<?xml version="1.0" encoding="UTF-8"?><products>';
+for ( $ci = 1; $ci <= 5; $ci++ ) {
+	$ap1_xml_str .= '<product><EAN>709000099900' . $ci . '</EAN><name>CapTest Tredemølle ' . $ci . '</name><price>9990</price><category>Tredemølle</category><URL>https://example.com/cap-' . $ci . '</URL></product>';
+}
+$ap1_xml_str .= '</products>';
+file_put_contents( $ap1_cap_xml, $ap1_xml_str );
+$base_count = $sync_engine->get_catalog_product_count();
+$GLOBALS['wp_options']['gae_feeds']              = array( array( 'name' => 'CapTestFeed', 'network' => 'Adtraction', 'url' => $ap1_cap_xml, 'mode' => 'all', 'enabled' => 1 ) );
+$GLOBALS['wp_options']['gae_max_items_per_sync'] = 10;
+$GLOBALS['wp_options']['gae_max_total_products'] = $base_count + 3;
+$GLOBALS['wp_options']['gae_max_scan_items']     = 100;
+$cap_exact_report = $sync_engine->run_sync( array(), true );
+@unlink( $ap1_cap_xml );
+assert_test( 3 === (int) ( $cap_exact_report['inserted'] ?? 0 ) && ! empty( $cap_exact_report['total_capped'] ), 'ap1_cap: Inserts exactly 3 items when max_total_products = current + 3 (no double-counting)' );
+unset( $GLOBALS['wp_options']['gae_feeds'], $GLOBALS['wp_options']['gae_max_items_per_sync'], $GLOBALS['wp_options']['gae_max_total_products'], $GLOBALS['wp_options']['gae_max_scan_items'] );
+
+// 21.5 passes_pre_filters() rejects price <= 0 and empty/invalid affiliate_url.
+$hyg_base = array( 'ean' => '7090000777001', 'title' => 'Valid Tredemølle', 'price' => 5000.0, 'affiliate_url' => 'https://example.com/ok', 'category' => 'Tredemølle' );
+$hyg_rules = array( 'allowed_categories' => array() );
+assert_test( false === $sync_engine->passes_pre_filters( array_merge( $hyg_base, array( 'price' => 0.0 ) ), $hyg_rules ), 'ap1_hygiene: Rejects price = 0' );
+assert_test( false === $sync_engine->passes_pre_filters( array_merge( $hyg_base, array( 'price' => -50.0 ) ), $hyg_rules ), 'ap1_hygiene: Rejects negative price' );
+assert_test( false === $sync_engine->passes_pre_filters( array_merge( $hyg_base, array( 'affiliate_url' => '' ) ), $hyg_rules ), 'ap1_hygiene: Rejects empty affiliate_url' );
+assert_test( false === $sync_engine->passes_pre_filters( array_merge( $hyg_base, array( 'affiliate_url' => 'javascript:alert(1)' ) ), $hyg_rules ), 'ap1_hygiene: Rejects non-HTTP affiliate_url' );
+
+// 21.6 JSON extraction runs detect_known_brand() when brand is empty (matching XML behavior).
+$json_brand_item = $sync_engine->extract_json_item_data(
+	array(
+		'mpn'         => '1170',
+		'title'       => 'Knestøtte med hengsler | 50K90',
+		'description' => 'Ottobock Agilium Softfit 50K90 er en stabil knestøtte.',
+		'price'       => '3279 NOK',
+		'link'        => 'https://addrevenue.io/t?u=https%3A%2F%2Fbandasjeshop.no%2Fshop%2Fknestotte-50k90',
+	),
+	'Addrevenue #1',
+	'Addrevenue'
+);
+assert_test( 'Ottobock (Bandasjeshop)' === $json_brand_item['merchant'], 'ap1_json_brand: extract_json_item_data detects Ottobock from description when brand is empty' );
+
+// Suite 22: Arbeidspakke 2 — Multi-feed cron continuation (no starvation + OOS on capped feeds), locking, file-based seen_eans, temp cleanup & schedule helper.
+echo "\nRunning Suite 22: AP2 continuation OOS, locking, seen_eans file & temp cleanup...\n";
+
+// 22.1 Multi-feed cron continuation: no feed starvation + OOS runs across continuation chunks.
+$ap2_feed1 = tempnam( sys_get_temp_dir(), 'gae_ap2_f1_' );
+$ap2_feed2 = tempnam( sys_get_temp_dir(), 'gae_ap2_f2_' );
+file_put_contents(
+	$ap2_feed1,
+	'<?xml version="1.0" encoding="UTF-8"?><products>' .
+	'<product><EAN>7090002000001</EAN><name>AP2 F1 Item 1</name><price>2000</price><category>Tredemølle</category><URL>https://example.com/ap2-1</URL><inStock>1</inStock></product>' .
+	'<product><EAN>7090002000002</EAN><name>AP2 F1 Item 2</name><price>2100</price><category>Tredemølle</category><URL>https://example.com/ap2-2</URL><inStock>1</inStock></product>' .
+	'</products>'
+);
+file_put_contents(
+	$ap2_feed2,
+	'<?xml version="1.0" encoding="UTF-8"?><products>' .
+	'<product><EAN>7090002000011</EAN><name>AP2 F2 Item 1</name><price>3000</price><category>Tredemølle</category><URL>https://example.com/ap2-11</URL><inStock>1</inStock></product>' .
+	'<product><EAN>7090002000012</EAN><name>AP2 F2 Item 2</name><price>3100</price><category>Tredemølle</category><URL>https://example.com/ap2-12</URL><inStock>1</inStock></product>' .
+	'</products>'
+);
+
+// Pre-existing in-stock product belonging to AP2Feed2 that was dropped from the feed.
+$ap2_dropped_ean = '7090002999999';
+$ap2_dropped_pid = wp_insert_post( array(
+	'post_type'    => Gear_Engine_CPT::POST_TYPE,
+	'post_status'  => 'publish',
+	'post_title'   => 'AP2 Dropped Product',
+	'post_content' => 'Old',
+	'post_excerpt' => 'Old',
+) );
+update_post_meta( $ap2_dropped_pid, Gear_Engine_CPT::META_EAN, $ap2_dropped_ean );
+update_post_meta( $ap2_dropped_pid, Gear_Engine_CPT::META_FEED_SOURCE, 'AP2Feed2' );
+update_post_meta( $ap2_dropped_pid, Gear_Engine_CPT::META_IN_STOCK, 1 );
+
+$GLOBALS['wp_options']['gae_feeds'] = array(
+	array( 'name' => 'AP2Feed1', 'network' => 'Adtraction', 'url' => $ap2_feed1, 'mode' => 'all', 'enabled' => 1 ),
+	array( 'name' => 'AP2Feed2', 'network' => 'Adtraction', 'url' => $ap2_feed2, 'mode' => 'all', 'enabled' => 1 ),
+);
+$GLOBALS['wp_options']['gae_max_items_per_sync'] = 1;
+$GLOBALS['wp_options']['gae_max_total_products'] = 0;
+$GLOBALS['wp_options']['gae_max_scan_items']     = 100;
+delete_option( Gear_Engine_Sync_Engine::CURSOR_OPTION );
+
+$sync_engine->run_background_sync();
+$ap2_seen_f1_completed = false;
+$ap2_loops             = 1;
+$ap2_f2_seen_file      = '';
+while ( ! empty( get_option( Gear_Engine_Sync_Engine::CURSOR_OPTION, array() ) ) && $ap2_loops < 10 ) {
+	$cur_snap = get_option( Gear_Engine_Sync_Engine::CURSOR_OPTION, array() );
+	if ( ! empty( $cur_snap['__completed']['AP2Feed1'] ) ) {
+		$ap2_seen_f1_completed = true;
+	}
+	if ( ! empty( $cur_snap['AP2Feed2']['seen_eans_file'] ) ) {
+		$ap2_f2_seen_file = (string) $cur_snap['AP2Feed2']['seen_eans_file'];
+	}
+	$ap2_loops++;
+	$sync_engine->run_continue_sync();
+}
+$ap2_inserted_eans = array();
+foreach ( $GLOBALS['wp_postmeta'] as $meta ) {
+	$e = (string) ( $meta[ Gear_Engine_CPT::META_EAN ] ?? '' );
+	if ( 0 === strpos( $e, '70900020000' ) ) {
+		$ap2_inserted_eans[] = $e;
+	}
+}
+assert_test( $ap2_seen_f1_completed, 'ap2_continue: AP2Feed1 is marked completed so continuation skips it (no starvation)' );
+assert_test( count( array_unique( $ap2_inserted_eans ) ) === 4, 'ap2_continue: All 4 products across both feeds are inserted' );
+assert_test( 0 === (int) ( $GLOBALS['wp_postmeta'][ $ap2_dropped_pid ][ Gear_Engine_CPT::META_IN_STOCK ] ?? 1 ), 'ap2_oos: Dropped product from multi-chunk AP2Feed2 is marked out of stock' );
+assert_test( empty( get_option( Gear_Engine_Sync_Engine::CURSOR_OPTION, array() ) ), 'ap2_continue: Cursor option is deleted after all feeds finish' );
+assert_test( '' === $ap2_f2_seen_file || ! file_exists( $ap2_f2_seen_file ), 'ap2_cleanup: seen_eans_file for AP2Feed2 is deleted after completion' );
+
+// 22.2 Locking: active lock blocks concurrent runs; expired lock is reclaimed and released cleanly.
+set_transient( Gear_Engine_Sync_Engine::LOCK_KEY, time(), Gear_Engine_Sync_Engine::LOCK_TTL );
+$locked_res = $sync_engine->run_sync( array(), false );
+$locked_chunk = $sync_engine->run_sync_chunk( '', array() );
+assert_test( 'locked' === ( $locked_res['status'] ?? '' ) && 'locked' === ( $locked_chunk['status'] ?? '' ), 'ap2_lock: Active lock blocks concurrent run_sync and run_sync_chunk without force_unlock' );
+
+set_transient( Gear_Engine_Sync_Engine::LOCK_KEY, time() - ( Gear_Engine_Sync_Engine::LOCK_TTL + 100 ), Gear_Engine_Sync_Engine::LOCK_TTL );
+$stale_reclaim_res = $sync_engine->run_sync( array(), false, array( 'target_feed' => 'AP2Feed1' ) );
+assert_test( 'locked' !== ( $stale_reclaim_res['status'] ?? '' ) && false === $sync_engine->is_locked(), 'ap2_lock: Expired lock is reclaimed and released in finally' );
+
+// Empty feed run still releases lock cleanly via finally.
+$GLOBALS['wp_options']['gae_feeds'] = array();
+$sync_engine->run_sync( array(), false );
+assert_test( false === $sync_engine->is_locked(), 'ap2_lock: Empty feed early return releases lock in finally' );
+
+// 22.3 Chunked sync stores seen_eans in file (not transient) and deletes on cancel.
+$GLOBALS['wp_options']['gae_max_items_per_sync'] = 10;
+$GLOBALS['wp_options']['gae_feeds'] = array(
+	array( 'name' => 'AP2ChunkFeed', 'network' => 'Adtraction', 'url' => $ap2_feed1, 'mode' => 'all', 'enabled' => 1 ),
+);
+$ap2_chunk_res  = $sync_engine->run_sync_chunk( '', array( 'chunk_writes' => 1, 'chunk_scan' => 1, 'force_unlock' => true ) );
+$ap2_session_id = (string) ( $ap2_chunk_res['session_id'] ?? '' );
+$ap2_session    = get_transient( Gear_Engine_Sync_Engine::CHUNK_SESSION_PREFIX . $ap2_session_id );
+$ap2_chunk_file = is_array( $ap2_session ) ? (string) ( $ap2_session['seen_eans_file'] ?? '' ) : '';
+assert_test(
+	is_array( $ap2_session ) && ! isset( $ap2_session['seen_eans'] ) && '' !== $ap2_chunk_file && file_exists( $ap2_chunk_file ),
+	'ap2_chunk: seen_eans persisted to temp file instead of wp_options transient'
+);
+$sync_engine->run_sync_chunk( $ap2_session_id, array( 'cancel' => true ) );
+assert_test( ! file_exists( $ap2_chunk_file ) && false === $sync_engine->is_locked(), 'ap2_chunk: Cancel deletes seen_eans_file and releases lock' );
+
+// 22.4 Stale temp file cleanup deletes only old gae_* files inside managed sync temp dir.
+$ap2_stale_file = $sync_engine->get_sync_temp_dir() . DIRECTORY_SEPARATOR . 'gae_test_old_' . uniqid() . '.tmp';
+file_put_contents( $ap2_stale_file, 'stale' );
+touch( $ap2_stale_file, time() - 30000 );
+$ap2_deleted_cnt = $sync_engine->cleanup_stale_temp_files( 21600 );
+assert_test( $ap2_deleted_cnt >= 1 && ! file_exists( $ap2_stale_file ), 'ap2_cleanup: cleanup_stale_temp_files removes old orphaned gae_* temp files' );
+
+// 22.5 get_next_scheduled_sync() returns int cleanly.
+assert_test( is_int( Gear_Engine_Sync_Engine::get_next_scheduled_sync() ) && 0 === Gear_Engine_Sync_Engine::get_next_scheduled_sync(), 'ap2_schedule: get_next_scheduled_sync returns 0 when unscheduled' );
+
+@unlink( $ap2_feed1 );
+@unlink( $ap2_feed2 );
+unset( $GLOBALS['wp_options']['gae_feeds'], $GLOBALS['wp_options']['gae_max_items_per_sync'], $GLOBALS['wp_options']['gae_max_total_products'], $GLOBALS['wp_options']['gae_max_scan_items'] );
+delete_option( Gear_Engine_Sync_Engine::CURSOR_OPTION );
+
+// Suite 23: Arbeidspakke 3 — Byte-offset JSON/NDJSON resume, _last_synced throttling, scoped deleted_post flushes, single-request HTTP & 429 cooldown.
+echo "\nRunning Suite 23: AP3 JSON byte-offset, _last_synced throttle, scoped cache flush & HTTP safety...\n";
+
+// 23.1 Standard JSON array chunked byte-offset resume (zero skips/duplicates).
+$ap3_json_file  = sys_get_temp_dir() . '/gear_engine_ap3_arr_' . uniqid() . '.json';
+$ap3_json_items = array();
+for ( $ji = 1; $ji <= 5; $ji++ ) {
+	$ap3_json_items[] = array(
+		'ean'      => '709000310000' . $ji,
+		'name'     => 'AP3 JSON Item ' . $ji,
+		'price'    => 1000 + ( $ji * 100 ),
+		'URL'      => 'https://example.com/ap3-j-' . $ji,
+		'category' => 'Tredemølle',
+		'inStock'  => '1',
+	);
+}
+file_put_contents( $ap3_json_file, json_encode( array( 'products' => $ap3_json_items ) ) );
+$GLOBALS['wp_options']['gae_max_items_per_sync'] = 10;
+$GLOBALS['wp_options']['gae_max_total_products'] = 0;
+$GLOBALS['wp_options']['gae_feeds']              = array(
+	array( 'name' => 'AP3JsonArr', 'network' => 'Adtraction', 'url' => $ap3_json_file, 'mode' => 'all', 'enabled' => 1 ),
+);
+$ap3_j1 = $sync_engine->run_sync_chunk( '', array( 'chunk_writes' => 2, 'chunk_scan' => 10, 'force_unlock' => true ) );
+$ap3_j_session = get_transient( Gear_Engine_Sync_Engine::CHUNK_SESSION_PREFIX . (string) ( $ap3_j1['session_id'] ?? '' ) );
+assert_test(
+	empty( $ap3_j1['done'] ) && is_array( $ap3_j_session ) && (int) ( $ap3_j_session['byte_offset'] ?? 0 ) > 0 && 2 === (int) ( $ap3_j_session['offset'] ?? 0 ),
+	'ap3_json_offset: Standard JSON array saves positive byte_offset and offset=2 after chunk 1'
+);
+$ap3_j_res   = $ap3_j1;
+$ap3_j_loops = 1;
+while ( empty( $ap3_j_res['done'] ) && $ap3_j_loops < 10 ) {
+	$ap3_j_loops++;
+	$ap3_j_res = $sync_engine->run_sync_chunk( (string) $ap3_j_res['session_id'], array( 'chunk_writes' => 2, 'chunk_scan' => 10 ) );
+}
+assert_test(
+	! empty( $ap3_j_res['done'] ) && 5 === (int) ( $ap3_j_res['inserted'] ?? 0 ) && 0 === (int) ( $ap3_j_res['skipped'] ?? 0 ),
+	'ap3_json_offset: Standard JSON array completes all 5 items via byte-offset seek with zero skips/duplicates'
+);
+@unlink( $ap3_json_file );
+
+// 23.2 NDJSON byte-offset resume.
+$ap3_ndjson_file = sys_get_temp_dir() . '/gear_engine_ap3_nd_' . uniqid() . '.ndjson';
+$ap3_nd_lines    = array();
+for ( $ni = 1; $ni <= 4; $ni++ ) {
+	$ap3_nd_lines[] = json_encode(
+		array(
+			'ean'      => '709000320000' . $ni,
+			'name'     => 'AP3 NDJSON Item ' . $ni,
+			'price'    => 2000 + ( $ni * 50 ),
+			'URL'      => 'https://example.com/ap3-n-' . $ni,
+			'category' => 'Tredemølle',
+			'inStock'  => '1',
+		)
+	);
+}
+file_put_contents( $ap3_ndjson_file, implode( "\n", $ap3_nd_lines ) . "\n" );
+$nd_rep1 = array( 'processed' => 0, 'inserted' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'skip_reasons' => array(), 'errors' => array() );
+$sync_engine->stream_parse_json( $ap3_ndjson_file, 'AP3Ndjson', array( 'allowed_categories' => array(), 'max_items_per_sync' => 2, 'max_scan_items' => 50 ), $nd_rep1 );
+assert_test(
+	! empty( $nd_rep1['batch_capped'] ) && 2 === (int) $nd_rep1['inserted'] && 2 === (int) $nd_rep1['feed_scanned'] && (int) ( $nd_rep1['byte_offset'] ?? 0 ) > 0,
+	'ap3_ndjson_offset: NDJSON stops cleanly at cap with feed_scanned=2 and byte_offset > 0'
+);
+$nd_rep2 = array( 'processed' => 0, 'inserted' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'skip_reasons' => array(), 'errors' => array() );
+$sync_engine->stream_parse_json( $ap3_ndjson_file, 'AP3Ndjson', array( 'allowed_categories' => array(), 'max_items_per_sync' => 10, 'max_scan_items' => 50, 'start_offset' => 2, 'byte_offset' => (int) $nd_rep1['byte_offset'] ), $nd_rep2 );
+assert_test(
+	empty( $nd_rep2['batch_capped'] ) && 2 === (int) $nd_rep2['inserted'] && 4 === (int) $nd_rep2['feed_scanned'],
+	'ap3_ndjson_offset: NDJSON resumes from byte_offset and inserts remaining 2 items cleanly'
+);
+@unlink( $ap3_ndjson_file );
+
+// 23.3 _last_synced write throttling on unchanged products.
+$ap3_upscaler = new Gear_Engine_Product_Upscaler();
+$ap3_upscaler->preload_ean_index();
+$ap3_throttle_item = array(
+	'ean'           => '7090003300001',
+	'title'         => 'AP3 Throttle Gear',
+	'description'   => 'Unchanged description',
+	'price'         => 1500.0,
+	'regular_price' => 1500.0,
+	'affiliate_url' => 'https://example.com/ap3-throttle',
+	'image_url'     => 'https://example.com/ap3-throttle.jpg',
+	'merchant'      => 'AP3Shop',
+	'in_stock'      => true,
+	'category'      => 'Tredemølle',
+	'currency'      => 'kr',
+	'source'        => 'AP3ThrottleFeed',
+);
+$ap3_upscaler->upsert( $ap3_throttle_item );
+$ap3_th_pid = 0;
+foreach ( $GLOBALS['wp_postmeta'] as $pid => $meta ) {
+	if ( ( $meta[ Gear_Engine_CPT::META_EAN ] ?? '' ) === '7090003300001' ) {
+		$ap3_th_pid = $pid;
+		break;
+	}
+}
+$recent_ts = date( 'Y-m-d H:i:s', time() - 60 );
+$GLOBALS['wp_postmeta'][ $ap3_th_pid ][ Gear_Engine_CPT::META_LAST_SYNCED ] = $recent_ts;
+$th_res_recent = $ap3_upscaler->upsert( $ap3_throttle_item );
+assert_test(
+	'unchanged' === $th_res_recent && $recent_ts === (string) ( $GLOBALS['wp_postmeta'][ $ap3_th_pid ][ Gear_Engine_CPT::META_LAST_SYNCED ] ?? '' ),
+	'ap3_throttle: Unchanged product synced < 24h ago skips redundant _last_synced write'
+);
+$old_ts = date( 'Y-m-d H:i:s', time() - 90000 );
+$GLOBALS['wp_postmeta'][ $ap3_th_pid ][ Gear_Engine_CPT::META_LAST_SYNCED ] = $old_ts;
+$th_res_old = $ap3_upscaler->upsert( $ap3_throttle_item );
+assert_test(
+	'unchanged' === $th_res_old && $old_ts !== (string) ( $GLOBALS['wp_postmeta'][ $ap3_th_pid ][ Gear_Engine_CPT::META_LAST_SYNCED ] ?? '' ),
+	'ap3_throttle: Unchanged product synced >= 24h ago refreshes _last_synced'
+);
+
+// 23.4 Scoped deleted_post cache invalidation.
+$GLOBALS['wp_options'][ Gear_Engine_Product_Service::OPTION_SEARCH_CACHE_VERSION ] = '100';
+$non_gear_post = new WP_Post();
+$non_gear_post->ID = 9991;
+$non_gear_post->post_type = 'post';
+Gear_Engine_Product_Service::maybe_flush_search_cache_on_delete( 9991, $non_gear_post );
+$after_non_gear_search = (string) ( $GLOBALS['wp_options'][ Gear_Engine_Product_Service::OPTION_SEARCH_CACHE_VERSION ] ?? '' );
+$gear_del_post = new WP_Post();
+$gear_del_post->ID = 9992;
+$gear_del_post->post_type = Gear_Engine_CPT::POST_TYPE;
+Gear_Engine_Product_Service::maybe_flush_search_cache_on_delete( 9992, $gear_del_post );
+$after_gear_search = (string) ( $GLOBALS['wp_options'][ Gear_Engine_Product_Service::OPTION_SEARCH_CACHE_VERSION ] ?? '' );
+assert_test( '100' === $after_non_gear_search && '100' !== $after_gear_search, 'ap3_cache_scope: Product_Service deleted_post only flushes for exercise_gear' );
+
+if ( ! class_exists( 'Gear_Engine_Price_Comparison', false ) ) {
+	require_once ABSPATH . 'modules/price-comparison/class-gear-engine-price-comparison.php';
+}
+$GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_CACHE_VERSION ] = '200';
+$non_gear_page = new WP_Post();
+$non_gear_page->ID = 9993;
+$non_gear_page->post_type = 'page';
+Gear_Engine_Price_Comparison::maybe_flush_cache_on_delete( 9993, $non_gear_page );
+$after_non_gear_pc = (string) ( $GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_CACHE_VERSION ] ?? '' );
+Gear_Engine_Price_Comparison::maybe_flush_cache_on_delete( 9992, $gear_del_post );
+$after_gear_pc = (string) ( $GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_CACHE_VERSION ] ?? '' );
+assert_test( '200' === $after_non_gear_pc && '200' !== $after_gear_pc, 'ap3_cache_scope: Price_Comparison deleted_post only flushes for exercise_gear' );
+
+// 23.5 Single-request HTTP safety & 429 cooldown enforcement.
+$ap3_dl_engine = new class extends Gear_Engine_Sync_Engine {
+	public function test_download( string $url ) {
+		return $this->stream_remote_feed_to_file( $url );
+	}
+};
+$ap3_429_url = 'https://partner.example/rate-limited.xml';
+set_transient( 'gear_engine_feed_429_' . md5( $ap3_429_url ), time() + 300, 300 );
+$ap3_429_err = $ap3_dl_engine->test_download( $ap3_429_url );
+delete_transient( 'gear_engine_feed_429_' . md5( $ap3_429_url ) );
+assert_test( is_wp_error( $ap3_429_err ) && 'gae_http_429_cooldown' === $ap3_429_err->code, 'ap3_http: 429 cooldown short-circuits before making a remote request' );
+
+$sync_src     = (string) file_get_contents( ABSPATH . 'includes/class-gear-engine-sync-engine.php' );
+$settings_src = (string) file_get_contents( ABSPATH . 'includes/class-gear-engine-settings.php' );
+assert_test( false === strpos( $sync_src, 'download_url(' ) && false !== strpos( $sync_src, 'wp_safe_remote_get' ), 'ap3_http: Sync engine uses single wp_safe_remote_get without download_url double-hit' );
+assert_test( false !== strpos( $settings_src, 'limit_response_size' ) && false !== strpos( $settings_src, 'wp_safe_remote_get' ), 'ap3_http: Feed URL probe uses wp_safe_remote_get with limit_response_size cap' );
+
+unset( $GLOBALS['wp_options']['gae_feeds'], $GLOBALS['wp_options']['gae_max_items_per_sync'], $GLOBALS['wp_options']['gae_max_total_products'] );
+
+// Suite 24: Arbeidspakke 4 — Exact target_feed matching, per-session busy guard, dry-run preview filter safety & bulk syncing toggle.
+echo "\nRunning Suite 24: AP4 exact target_feed, busy guard, dry-run preview & clear batching...\n";
+
+// 24.1 Exact target_feed matching prevents substring collisions & unknown target never syncs all feeds.
+$ap4_f_sport = tempnam( sys_get_temp_dir(), 'gae_ap4_sport_' );
+$ap4_f_fjell = tempnam( sys_get_temp_dir(), 'gae_ap4_fjell_' );
+file_put_contents( $ap4_f_sport, '<?xml version="1.0" encoding="UTF-8"?><products><product><EAN>7090004100001</EAN><name>AP4 Sport Item</name><price>1500</price><category>Tredemølle</category><URL>https://sport.example/1</URL><inStock>1</inStock></product></products>' );
+file_put_contents( $ap4_f_fjell, '<?xml version="1.0" encoding="UTF-8"?><products><product><EAN>7090004200001</EAN><name>AP4 Fjellsport Item</name><price>2500</price><category>Tredemølle</category><URL>https://fjell.example/1</URL><inStock>1</inStock></product></products>' );
+$GLOBALS['wp_options']['gae_feeds'] = array(
+	array( 'name' => 'Sport', 'network' => 'Adtraction', 'url' => $ap4_f_sport, 'mode' => 'all', 'enabled' => 1 ),
+	array( 'name' => 'Fjellsport', 'network' => 'Adtraction', 'url' => $ap4_f_fjell, 'mode' => 'all', 'enabled' => 1 ),
+);
+$GLOBALS['wp_options']['gae_max_items_per_sync'] = 10;
+$GLOBALS['wp_options']['gae_max_total_products'] = 0;
+
+$ap4_exact_rep = $sync_engine->run_sync( array(), true, array( 'target_feed' => 'Sport' ) );
+$ap4_has_sport = false;
+$ap4_has_fjell = false;
+foreach ( $GLOBALS['wp_postmeta'] as $meta ) {
+	if ( ( $meta[ Gear_Engine_CPT::META_EAN ] ?? '' ) === '7090004100001' ) {
+		$ap4_has_sport = true;
+	}
+	if ( ( $meta[ Gear_Engine_CPT::META_EAN ] ?? '' ) === '7090004200001' ) {
+		$ap4_has_fjell = true;
+	}
+}
+assert_test( 1 === (int) ( $ap4_exact_rep['inserted'] ?? 0 ) && $ap4_has_sport && ! $ap4_has_fjell, 'ap4_target: Exact match "Sport" syncs only Sport and skips Fjellsport' );
+
+$ap4_unknown_rep = $sync_engine->run_sync_chunk( '', array( 'target_feed' => 'NonExistentFeed', 'force_unlock' => true ) );
+assert_test( ! empty( $ap4_unknown_rep['done'] ) && ! empty( $ap4_unknown_rep['errors'] ) && 0 === (int) ( $ap4_unknown_rep['inserted'] ?? 0 ), 'ap4_target: Unknown target_feed reports error instead of syncing all feeds' );
+
+// 24.2 Per-session busy guard blocks overlapping chunk retries cleanly.
+$ap4_multi_xml = tempnam( sys_get_temp_dir(), 'gae_ap4_busy_' );
+file_put_contents(
+	$ap4_multi_xml,
+	'<?xml version="1.0" encoding="UTF-8"?><products>' .
+	'<product><EAN>7090004300001</EAN><name>AP4 Busy 1</name><price>1100</price><category>Tredemølle</category><URL>https://busy.example/1</URL><inStock>1</inStock></product>' .
+	'<product><EAN>7090004300002</EAN><name>AP4 Busy 2</name><price>1200</price><category>Tredemølle</category><URL>https://busy.example/2</URL><inStock>1</inStock></product>' .
+	'</products>'
+);
+$GLOBALS['wp_options']['gae_feeds'] = array(
+	array( 'name' => 'AP4BusyFeed', 'network' => 'Adtraction', 'url' => $ap4_multi_xml, 'mode' => 'all', 'enabled' => 1 ),
+);
+$ap4_busy_start = $sync_engine->run_sync_chunk( '', array( 'chunk_writes' => 1, 'chunk_scan' => 1, 'force_unlock' => true ) );
+$ap4_busy_sid   = (string) ( $ap4_busy_start['session_id'] ?? '' );
+$ap4_busy_key   = Gear_Engine_Sync_Engine::CHUNK_SESSION_PREFIX . 'busy_' . sanitize_key( $ap4_busy_sid );
+set_transient( $ap4_busy_key, time(), 90 );
+$ap4_busy_res = $sync_engine->run_sync_chunk( $ap4_busy_sid );
+assert_test( 'busy' === ( $ap4_busy_res['status'] ?? '' ) && false === ( $ap4_busy_res['done'] ?? true ), 'ap4_busy: Active session busy guard returns status=busy without advancing chunk' );
+delete_transient( $ap4_busy_key );
+$sync_engine->run_sync_chunk( $ap4_busy_sid, array( 'cancel' => true ) );
+
+// 24.3 Dry-run preview never persists filters even when POST save_filters=1.
+$ap4_prev_post = $_POST;
+$ap4_prev_min  = $GLOBALS['wp_options']['gae_min_price'] ?? null;
+$GLOBALS['wp_options']['gae_min_price'] = 250.0;
+$_POST['save_filters'] = '1';
+$_POST['min_price']    = '9999';
+$ap4_settings_helper = new class extends Gear_Engine_Settings {
+	public function test_extract( Gear_Engine_Sync_Engine $engine, bool $allow_save ): array {
+		return $this->extract_override_rules_from_post( $engine, $allow_save );
+	}
+};
+$ap4_preview_rules = $ap4_settings_helper->test_extract( $sync_engine, false );
+assert_test(
+	9999.0 === (float) ( $ap4_preview_rules['min_price'] ?? 0 ) && 250.0 === (float) ( $GLOBALS['wp_options']['gae_min_price'] ?? 0 ),
+	'ap4_preview: extract_override_rules_from_post(allow_save=false) never writes filters to wp_options'
+);
+$_POST = $ap4_prev_post;
+if ( null === $ap4_prev_min ) {
+	unset( $GLOBALS['wp_options']['gae_min_price'] );
+} else {
+	$GLOBALS['wp_options']['gae_min_price'] = $ap4_prev_min;
+}
+
+// 24.4 admin.js contract checks: dry-run save_filters=0, batched clear catalog, busy handling.
+$ap4_admin_js = (string) file_get_contents( ABSPATH . 'assets/js/admin.js' );
+assert_test(
+	false !== strpos( $ap4_admin_js, 'postData.save_filters = 0;' )
+	&& false !== strpos( $ap4_admin_js, 'batch_size: 150' )
+	&& false !== strpos( $ap4_admin_js, "d.status === 'busy'" ),
+	'ap4_admin_js: Enforces save_filters=0 on preview, batched clear catalog, and busy retry wait'
+);
+
+// 24.5 set_bulk_syncing() toggles static bulk flag cleanly.
+Gear_Engine_Sync_Engine::set_bulk_syncing( true );
+$ap4_bulk_on = Gear_Engine_Sync_Engine::is_bulk_syncing();
+Gear_Engine_Sync_Engine::set_bulk_syncing( false );
+$ap4_bulk_off = Gear_Engine_Sync_Engine::is_bulk_syncing();
+assert_test( true === $ap4_bulk_on && false === $ap4_bulk_off, 'ap4_bulk: set_bulk_syncing toggles bulk flag cleanly' );
+
+@unlink( $ap4_f_sport );
+@unlink( $ap4_f_fjell );
+@unlink( $ap4_multi_xml );
+unset( $GLOBALS['wp_options']['gae_feeds'], $GLOBALS['wp_options']['gae_max_items_per_sync'], $GLOBALS['wp_options']['gae_max_total_products'] );
+
 echo "========================================================\n";
-echo "ALL TESTS PASSED SUCCESSFULLY! (20/20 suites passed)\n";
+echo "ALL TESTS PASSED SUCCESSFULLY! (24/24 suites passed)\n";
 echo "========================================================\n";

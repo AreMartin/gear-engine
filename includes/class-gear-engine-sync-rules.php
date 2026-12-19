@@ -39,6 +39,22 @@ class Gear_Engine_Sync_Rules {
 			return false;
 		}
 
+		// Require a positive price so unusable 0 kr / negative entries never enter the catalog.
+		$price = (float) ( $item['price'] ?? 0 );
+		if ( $price <= 0.0 ) {
+			$reason = 'Missing or zero price';
+			return false;
+		}
+
+		// Require a valid HTTP/HTTPS affiliate URL when present in the item payload.
+		if ( array_key_exists( 'affiliate_url', $item ) ) {
+			$affiliate_url = trim( (string) $item['affiliate_url'] );
+			if ( '' === $affiliate_url || ! preg_match( '#^https?://#i', $affiliate_url ) ) {
+				$reason = 'Missing or invalid affiliate URL';
+				return false;
+			}
+		}
+
 		// 2. Minimum price filter.
 		$min_price = $filter_rules['min_price'] ?? 0;
 		if ( $min_price > 0 && $item['price'] < $min_price ) {

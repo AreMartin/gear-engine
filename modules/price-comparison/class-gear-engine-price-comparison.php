@@ -50,7 +50,7 @@ class Gear_Engine_Price_Comparison {
 		add_action( 'init', array( $this, 'register_shortcode' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_action( 'save_post_' . Gear_Engine_CPT::POST_TYPE, array( __CLASS__, 'flush_cache' ) );
-		add_action( 'deleted_post', array( __CLASS__, 'flush_cache' ) );
+		add_action( 'deleted_post', array( __CLASS__, 'maybe_flush_cache_on_delete' ), 10, 2 );
 	}
 
 	/**
@@ -109,6 +109,26 @@ class Gear_Engine_Price_Comparison {
 			return;
 		}
 		update_option( self::OPTION_CACHE_VERSION, time(), false );
+	}
+
+	/**
+	 * Flush price comparison cache only when an `exercise_gear` post is deleted.
+	 *
+	 * @param int          $post_id Deleted post ID.
+	 * @param WP_Post|null $post    Deleted post object when passed by core.
+	 * @return void
+	 */
+	public static function maybe_flush_cache_on_delete( int $post_id, $post = null ): void {
+		$post_type = '';
+		if ( $post instanceof WP_Post ) {
+			$post_type = (string) $post->post_type;
+		} elseif ( function_exists( 'get_post_type' ) ) {
+			$post_type = (string) get_post_type( $post_id );
+		}
+		if ( Gear_Engine_CPT::POST_TYPE !== $post_type ) {
+			return;
+		}
+		self::flush_cache();
 	}
 
 	/**
@@ -394,7 +414,7 @@ class Gear_Engine_Price_Comparison {
 
 		$posts = Gear_Engine_Product_Service::get_raw_posts(
 			array(
-				'posts_per_page' => 1000,
+				'posts_per_page' => (int) apply_filters( 'gear_engine_price_comparison_max_products', 2500 ),
 			)
 		);
 
@@ -402,9 +422,12 @@ class Gear_Engine_Price_Comparison {
 			return self::get_fallback_products();
 		}
 
-		// First pass: collect merchant offers per EAN/clean name to build stores array and compute otherShops accurately.
-		$item_counts  = array();
-		$store_groups = array();
+		// First pass: collect merchant offers per EAN/clean name to build stores array, compute otherShops,
+		// and select the single best representative post (cheapest in-stock offer) per group.
+		$item_counts      = array();
+		$store_groups     = array();
+		$best_post_by_key = array();
+		$best_meta_by_key = array();
 		foreach ( $posts as $p ) {
 			$ean = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_EAN, true );
 			$key = ! empty( $ean ) ? 'ean_' . $ean : 'name_' . sanitize_title( $p->post_title );
@@ -428,18 +451,48 @@ class Gear_Engine_Price_Comparison {
 				'inStock' => $p_stock,
 				'url'     => esc_url_raw( $p_url ?: '#' ),
 			);
+
+			$cand = array(
+				'inStock' => $p_stock,
+				'price'   => $p_price > 0 ? $p_price : 0.0,
+				'id'      => (int) $p->ID,
+			);
+			if ( ! isset( $best_meta_by_key[ $key ] ) ) {
+				$best_meta_by_key[ $key ] = $cand;
+				$best_post_by_key[ $key ] = $cand['id'];
+			} else {
+				$curr         = $best_meta_by_key[ $key ];
+				$cand_is_best = false;
+				if ( $cand['inStock'] !== $curr['inStock'] ) {
+					$cand_is_best = $cand['inStock'];
+				} elseif ( ( $cand['price'] > 0 ) !== ( $curr['price'] > 0 ) ) {
+					$cand_is_best = ( $cand['price'] > 0 );
+				} elseif ( $cand['price'] !== $curr['price'] ) {
+					$cand_is_best = ( $cand['price'] < $curr['price'] );
+				} else {
+					$cand_is_best = ( $cand['id'] < $curr['id'] );
+				}
+				if ( $cand_is_best ) {
+					$best_meta_by_key[ $key ] = $cand;
+					$best_post_by_key[ $key ] = $cand['id'];
+				}
+			}
 		}
 
 		$feed = array();
 
 		foreach ( $posts as $post ) {
 			$post_id       = $post->ID;
+			$ean           = (string) get_post_meta( $post_id, Gear_Engine_CPT::META_EAN, true );
+			$group_key     = ! empty( $ean ) ? 'ean_' . $ean : 'name_' . sanitize_title( $post->post_title );
+			if ( isset( $best_post_by_key[ $group_key ] ) && (int) $best_post_by_key[ $group_key ] !== (int) $post_id ) {
+				continue;
+			}
 			$price         = (float) get_post_meta( $post_id, Gear_Engine_CPT::META_PRICE, true );
 			$regular_price = (float) get_post_meta( $post_id, Gear_Engine_CPT::META_REGULAR_PRICE, true );
 			$affiliate_url = (string) get_post_meta( $post_id, Gear_Engine_CPT::META_AFFILIATE_URL, true );
 			$raw_merchant  = (string) get_post_meta( $post_id, Gear_Engine_CPT::META_MERCHANT, true );
 			$in_stock      = (bool) get_post_meta( $post_id, Gear_Engine_CPT::META_IN_STOCK, true );
-			$ean           = (string) get_post_meta( $post_id, Gear_Engine_CPT::META_EAN, true );
 
 			// Resolve image.
 			$image_url = '';
@@ -482,8 +535,8 @@ class Gear_Engine_Price_Comparison {
 			}
 
 			// Calculate count of other shops selling this product.
-			$group_key   = ! empty( $ean ) ? 'ean_' . $ean : 'name_' . sanitize_title( $post->post_title );
-			$total_shops = $item_counts[ $group_key ] ?? 1;
+			$stores      = $store_groups[ $group_key ] ?? array();
+			$total_shops = ! empty( $stores ) ? count( $stores ) : ( $item_counts[ $group_key ] ?? 1 );
 			$other_shops = max( 0, $total_shops - 1 );
 
 			// Resolve specs if set in meta (array or JSON-encoded).
@@ -539,13 +592,24 @@ class Gear_Engine_Price_Comparison {
 				$department = self::infer_department( $category, $post->post_title );
 			}
 
-			// Sort store offers by price ascending.
-			$stores = $store_groups[ $group_key ] ?? array();
+			// Sort store offers by in-stock first, then lowest positive price ascending.
 			if ( ! empty( $stores ) ) {
-				usort( $stores, function( $a, $b ) {
-					if ( $a['price'] === $b['price'] ) return 0;
-					return ( $a['price'] < $b['price'] ) ? -1 : 1;
-				} );
+				usort(
+					$stores,
+					static function ( array $a, array $b ): int {
+						$stock_a = ! empty( $a['inStock'] );
+						$stock_b = ! empty( $b['inStock'] );
+						if ( $stock_a !== $stock_b ) {
+							return $stock_a ? -1 : 1;
+						}
+						$price_a = (float) ( $a['price'] ?? 0 );
+						$price_b = (float) ( $b['price'] ?? 0 );
+						if ( ( $price_a > 0 ) !== ( $price_b > 0 ) ) {
+							return ( $price_a > 0 ) ? -1 : 1;
+						}
+						return $price_a <=> $price_b;
+					}
+				);
 				foreach ( $stores as $idx => &$st ) {
 					$st['isBest'] = ( 0 === $idx );
 				}
