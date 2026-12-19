@@ -49,8 +49,48 @@ class Gear_Engine_Price_Comparison {
 	public function __construct() {
 		add_action( 'init', array( $this, 'register_shortcode' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
+		add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
 		add_action( 'save_post_' . Gear_Engine_CPT::POST_TYPE, array( __CLASS__, 'flush_cache' ) );
 		add_action( 'deleted_post', array( __CLASS__, 'maybe_flush_cache_on_delete' ), 10, 2 );
+	}
+
+	/**
+	 * Register public read-only REST endpoint for lazy-loading Omnisearch feed data.
+	 *
+	 * @return void
+	 */
+	public function register_rest_routes(): void {
+		if ( ! function_exists( 'register_rest_route' ) ) {
+			return;
+		}
+		register_rest_route(
+			'gear-engine/v1',
+			'/search-feed',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( __CLASS__, 'rest_get_search_feed' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
+
+	/**
+	 * REST handler returning versioned feed products and global search index for Omnisearch.
+	 *
+	 * @return WP_REST_Response|array<string, mixed>
+	 */
+	public static function rest_get_search_feed() {
+		$payload = array(
+			'version'     => (string) get_option( self::OPTION_CACHE_VERSION, 0 ),
+			'products'    => self::get_feed(),
+			'searchIndex' => self::get_global_search_index(),
+		);
+		if ( class_exists( 'WP_REST_Response' ) ) {
+			$response = new WP_REST_Response( $payload, 200 );
+			$response->header( 'Cache-Control', 'public, max-age=300, stale-while-revalidate=600' );
+			return $response;
+		}
+		return $payload;
 	}
 
 	/**
@@ -423,19 +463,22 @@ class Gear_Engine_Price_Comparison {
 		}
 
 		// First pass: collect merchant offers per EAN/clean name to build stores array, compute otherShops,
-		// and select the single best representative post (cheapest in-stock offer) per group.
+		// track merged post IDs (altIds), and select the single best representative post (cheapest in-stock offer) per group.
 		$item_counts      = array();
 		$store_groups     = array();
+		$group_post_ids   = array();
 		$best_post_by_key = array();
 		$best_meta_by_key = array();
 		foreach ( $posts as $p ) {
 			$ean = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_EAN, true );
 			$key = ! empty( $ean ) ? 'ean_' . $ean : 'name_' . sanitize_title( $p->post_title );
 			if ( ! isset( $item_counts[ $key ] ) ) {
-				$item_counts[ $key ]  = 0;
-				$store_groups[ $key ] = array();
+				$item_counts[ $key ]    = 0;
+				$store_groups[ $key ]   = array();
+				$group_post_ids[ $key ] = array();
 			}
 			$item_counts[ $key ]++;
+			$group_post_ids[ $key ][] = (int) $p->ID;
 
 			$p_price     = (float) get_post_meta( $p->ID, Gear_Engine_CPT::META_PRICE, true );
 			$p_url       = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_AFFILIATE_URL, true );
@@ -616,7 +659,9 @@ class Gear_Engine_Price_Comparison {
 				unset( $st );
 			}
 
-			$feed[] = array(
+			$alt_ids = array_values( array_diff( $group_post_ids[ $group_key ] ?? array(), array( (int) $post_id ) ) );
+
+			$feed_item = array(
 				'id'            => $post_id,
 				'ean'           => $ean,
 				'department'    => $department,
@@ -634,6 +679,10 @@ class Gear_Engine_Price_Comparison {
 				'url'           => esc_url_raw( $affiliate_url ?: '#' ),
 				'specs'         => $specs,
 			);
+			if ( ! empty( $alt_ids ) ) {
+				$feed_item['altIds'] = $alt_ids;
+			}
+			$feed[] = $feed_item;
 		}
 
 		if ( empty( $feed ) ) {
@@ -933,6 +982,14 @@ class Gear_Engine_Price_Comparison {
 	 * @return array<string, mixed>
 	 */
 	public static function get_global_search_index(): array {
+		$cache_key = 'gear_engine_global_search_index_v2_' . (int) get_option( self::OPTION_CACHE_VERSION, 0 );
+		if ( function_exists( 'get_transient' ) ) {
+			$cached = get_transient( $cache_key );
+			if ( is_array( $cached ) && isset( $cached['tools'], $cached['programs'] ) ) {
+				return $cached;
+			}
+		}
+
 		$triage_base  = class_exists( 'Gear_Engine_Triage' ) ? Gear_Engine_Triage::get_base_path() : 'symptomsjekk';
 		$program_base = class_exists( 'Gear_Engine_Protocol_Viewer' ) ? Gear_Engine_Protocol_Viewer::get_page_path() : 'treningsprogram';
 
@@ -993,39 +1050,101 @@ class Gear_Engine_Price_Comparison {
 				'icon'     => 'explore',
 				'url'      => $hub_url,
 			),
-			array(
-				'type'     => 'tool',
-				'title'    => __( 'Utstyrsvelger: Tredemølle', 'gear-engine' ),
-				'subtitle' => __( 'Finn riktig demping, motorstyrke og løpeflate', 'gear-engine' ),
-				'keywords' => 'tredemølle utstyrsvelger kjøpsveileder løpebånd kondisjon',
-				'icon'     => 'directions_run',
-				'url'      => add_query_arg( 'type', 'treadmill', $hub_url ),
-			),
-			array(
-				'type'     => 'tool',
-				'title'    => __( 'Utstyrsvelger: Romaskin', 'gear-engine' ),
-				'subtitle' => __( 'Sammenlign luft-, vann- og magnetmotstand', 'gear-engine' ),
-				'keywords' => 'romaskin utstyrsvelger kjøpsveileder roing kondisjon',
-				'icon'     => 'rowing',
-				'url'      => add_query_arg( 'type', 'romaskin', $hub_url ),
-			),
-			array(
-				'type'     => 'tool',
-				'title'    => __( 'Utstyrsvelger: Ergometersykkel', 'gear-engine' ),
-				'subtitle' => __( 'Skånsom trening for kne og hofte med lavt innsteg', 'gear-engine' ),
-				'keywords' => 'ergometersykkel treningssykkel sykkel utstyrsvelger kjøpsveileder kne',
-				'icon'     => 'pedal_bike',
-				'url'      => add_query_arg( 'type', 'ergometersykkel', $hub_url ),
-			),
-			array(
-				'type'     => 'tool',
-				'title'    => __( 'Utstyrsvelger: Rehab & Hjelpemidler', 'gear-engine' ),
-				'subtitle' => __( 'Støtter, strikker og hjelpemidler ved skade og opptrening', 'gear-engine' ),
-				'keywords' => 'rehab rehabilitering hjelpemidler støtte utstyrsvelger kjøpsveileder',
-				'icon'     => 'healing',
-				'url'      => add_query_arg( 'type', 'rehab-guide', $hub_url ),
-			),
 		);
+
+		$picker_tools = array();
+		if ( class_exists( 'Gear_Engine_Gear_Picker' ) && method_exists( 'Gear_Engine_Gear_Picker', 'get_types' ) && method_exists( 'Gear_Engine_Gear_Picker', 'get_config' ) ) {
+			$picker_icon_map = array(
+				'treadmill'          => 'directions_run',
+				'romaskin'           => 'rowing',
+				'ergometersykkel'    => 'pedal_bike',
+				'ellipsetrener'      => 'directions_walk',
+				'pedaltrener'        => 'pedal_bike',
+				'skaansom-kondisjon' => 'favorite',
+				'knestotte'          => 'healing',
+				'ankelstotte'        => 'healing',
+				'balanse'            => 'accessibility_new',
+				'rehab-guide'        => 'healing',
+				'manualer'           => 'fitness_center',
+				'kneboystativ'       => 'fitness_center',
+				'treningsbenk'       => 'fitness_center',
+				'multigym'           => 'fitness_center',
+			);
+			foreach ( Gear_Engine_Gear_Picker::get_types() as $picker_type ) {
+				$cfg = Gear_Engine_Gear_Picker::get_config( (string) $picker_type );
+				if ( is_wp_error( $cfg ) || ! is_array( $cfg ) ) {
+					continue;
+				}
+				$label = isset( $cfg['label'] ) && is_string( $cfg['label'] ) && '' !== trim( $cfg['label'] )
+					? trim( $cfg['label'] )
+					: ucfirst( str_replace( '-', ' ', (string) $picker_type ) );
+				$subtitle = '';
+				if ( ! empty( $cfg['ui']['title'] ) && is_string( $cfg['ui']['title'] ) ) {
+					$subtitle = trim( $cfg['ui']['title'] );
+				} elseif ( ! empty( $cfg['ui']['subtitle'] ) && is_string( $cfg['ui']['subtitle'] ) ) {
+					$subtitle = trim( $cfg['ui']['subtitle'] );
+				} else {
+					$subtitle = __( 'Interaktiv utstyrsvelger tilpasset behov, belastning og budsjett', 'gear-engine' );
+				}
+				$kw_parts = array( 'utstyrsvelger kjøpsveileder velger guide', $label, (string) $picker_type );
+				if ( ! empty( $cfg['match']['include'] ) && is_array( $cfg['match']['include'] ) ) {
+					foreach ( $cfg['match']['include'] as $inc ) {
+						if ( is_string( $inc ) && '' !== trim( $inc ) ) {
+							$kw_parts[] = trim( $inc );
+						}
+					}
+				}
+				$keywords = mb_strtolower( implode( ' ', $kw_parts ), 'UTF-8' );
+				$icon     = $picker_icon_map[ $picker_type ] ?? 'explore';
+				$picker_tools[] = array(
+					'type'     => 'tool',
+					/* translators: %s: Gear picker label */
+					'title'    => sprintf( __( 'Utstyrsvelger: %s', 'gear-engine' ), $label ),
+					'subtitle' => $subtitle,
+					'keywords' => $keywords,
+					'icon'     => $icon,
+					'url'      => add_query_arg( array( 'type' => $picker_type ), $hub_url ),
+				);
+			}
+		}
+
+		if ( empty( $picker_tools ) ) {
+			$picker_tools = array(
+				array(
+					'type'     => 'tool',
+					'title'    => __( 'Utstyrsvelger: Tredemølle', 'gear-engine' ),
+					'subtitle' => __( 'Finn riktig demping, motorstyrke og løpeflate', 'gear-engine' ),
+					'keywords' => 'tredemølle utstyrsvelger kjøpsveileder løpebånd kondisjon',
+					'icon'     => 'directions_run',
+					'url'      => add_query_arg( array( 'type' => 'treadmill' ), $hub_url ),
+				),
+				array(
+					'type'     => 'tool',
+					'title'    => __( 'Utstyrsvelger: Romaskin', 'gear-engine' ),
+					'subtitle' => __( 'Sammenlign luft-, vann- og magnetmotstand', 'gear-engine' ),
+					'keywords' => 'romaskin utstyrsvelger kjøpsveileder roing kondisjon',
+					'icon'     => 'rowing',
+					'url'      => add_query_arg( array( 'type' => 'romaskin' ), $hub_url ),
+				),
+				array(
+					'type'     => 'tool',
+					'title'    => __( 'Utstyrsvelger: Ergometersykkel', 'gear-engine' ),
+					'subtitle' => __( 'Skånsom trening for kne og hofte med lavt innsteg', 'gear-engine' ),
+					'keywords' => 'ergometersykkel treningssykkel sykkel utstyrsvelger kjøpsveileder kne',
+					'icon'     => 'pedal_bike',
+					'url'      => add_query_arg( array( 'type' => 'ergometersykkel' ), $hub_url ),
+				),
+				array(
+					'type'     => 'tool',
+					'title'    => __( 'Utstyrsvelger: Rehab & Hjelpemidler', 'gear-engine' ),
+					'subtitle' => __( 'Støtter, strikker og hjelpemidler ved skade og opptrening', 'gear-engine' ),
+					'keywords' => 'rehab rehabilitering hjelpemidler støtte utstyrsvelger kjøpsveileder',
+					'icon'     => 'healing',
+					'url'      => add_query_arg( array( 'type' => 'rehab-guide' ), $hub_url ),
+				),
+			);
+		}
+		$tools = array_merge( $tools, $picker_tools );
 
 		$region_cards = class_exists( 'Gear_Engine_Triage' ) ? Gear_Engine_Triage::get_region_cards() : array(
 			array( 'region' => 'kne', 'label' => 'Kne', 'subtitle' => 'Smerter foran, på siden eller inne i kneet' ),
@@ -1129,13 +1248,17 @@ class Gear_Engine_Price_Comparison {
 			}
 		}
 
-		return array(
+		$index = array(
 			'priserUrl'   => $priser_url,
 			'hubUrl'      => $hub_url,
 			'programsUrl' => $programs_url,
 			'tools'       => $tools,
 			'programs'    => $programs,
 		);
+		if ( function_exists( 'set_transient' ) ) {
+			set_transient( $cache_key, $index, HOUR_IN_SECONDS );
+		}
+		return $index;
 	}
 
 	/**
@@ -1158,33 +1281,37 @@ class Gear_Engine_Price_Comparison {
 		wp_enqueue_style( 'gear-engine-price-comparison' );
 		wp_enqueue_script( 'gear-engine-price-comparison' );
 
-		$feed_data            = self::get_feed();
-		$encoded_feed         = rawurlencode( (string) wp_json_encode( $feed_data ) );
+		$cache_ver            = (int) get_option( self::OPTION_CACHE_VERSION, 0 );
+		$base_rest_url        = function_exists( 'rest_url' ) ? rest_url( 'gear-engine/v1/search-feed' ) : ( function_exists( 'home_url' ) ? home_url( '/wp-json/gear-engine/v1/search-feed' ) : '/wp-json/gear-engine/v1/search-feed' );
+		$feed_rest_url        = add_query_arg( array( 'v' => $cache_ver ), $base_rest_url );
 		$search_index         = self::get_global_search_index();
 		$encoded_search_index = rawurlencode( (string) wp_json_encode( $search_index ) );
 		$placeholder          = sanitize_text_field( (string) $atts['placeholder'] );
 		$max_width            = sanitize_text_field( (string) $atts['max_width'] );
 		$priser_url           = ! empty( $search_index['priserUrl'] ) ? (string) $search_index['priserUrl'] : ( function_exists( 'home_url' ) ? home_url( '/priser/' ) : '/priser/' );
+		static $search_instance = 0;
+		$search_instance++;
+		$listbox_id = 'ge-standalone-suggest-' . $search_instance;
 
 		ob_start();
 		?>
 		<div class="ge-price-comp-wrapper ge-m3-standalone-search-wrapper" style="max-width: <?php echo esc_attr( $max_width ); ?>;">
 			<div
 				class="ge-m3-standalone-search"
-				data-feed="<?php echo esc_attr( $encoded_feed ); ?>"
+				data-feed-url="<?php echo esc_url( $feed_rest_url ); ?>"
 				data-search-index="<?php echo esc_attr( $encoded_search_index ); ?>"
 				data-placeholder="<?php echo esc_attr( $placeholder ); ?>"
 			>
 				<form class="ge-m3-search-box" role="search" method="get" action="<?php echo esc_url( $priser_url ); ?>">
 					<span class="ge-m3-search-icon"><span class="material-symbols-outlined" aria-hidden="true">search</span></span>
-					<input type="search" name="q" class="ge-m3-search-input" autocomplete="off" placeholder="<?php echo esc_attr( $placeholder ); ?>" aria-label="<?php esc_attr_e( 'Søk på hele nettstedet', 'gear-engine' ); ?>">
+					<input type="search" name="q" class="ge-m3-search-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="<?php echo esc_attr( $listbox_id ); ?>" enterkeyhint="search" autocomplete="off" placeholder="<?php echo esc_attr( $placeholder ); ?>" aria-label="<?php esc_attr_e( 'Søk på hele nettstedet', 'gear-engine' ); ?>">
 					<button type="button" class="ge-m3-search-mic ge-m3-icon-btn m3-sl" aria-label="<?php esc_attr_e( 'Søk med stemmen', 'gear-engine' ); ?>" title="<?php esc_attr_e( 'Søk med stemmen', 'gear-engine' ); ?>">
 						<svg class="ge-m3-mic-svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
 					</button>
 					<button type="button" class="ge-m3-search-clear ge-m3-icon-btn m3-sl" aria-label="<?php esc_attr_e( 'Tøm søk', 'gear-engine' ); ?>" hidden>
 						<span class="material-symbols-outlined" aria-hidden="true">close</span>
 					</button>
-					<div class="ge-m3-search-suggest" role="listbox" aria-label="<?php esc_attr_e( 'Søkeforslag', 'gear-engine' ); ?>" hidden></div>
+					<div id="<?php echo esc_attr( $listbox_id ); ?>" class="ge-m3-search-suggest" role="listbox" aria-label="<?php esc_attr_e( 'Søkeforslag', 'gear-engine' ); ?>" hidden></div>
 				</form>
 			</div>
 		</div>

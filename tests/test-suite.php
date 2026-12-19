@@ -2627,6 +2627,49 @@ assert_test( true === $ap4_bulk_on && false === $ap4_bulk_off, 'ap4_bulk: set_bu
 @unlink( $ap4_multi_xml );
 unset( $GLOBALS['wp_options']['gae_feeds'], $GLOBALS['wp_options']['gae_max_items_per_sync'], $GLOBALS['wp_options']['gae_max_total_products'] );
 
+// TEST 25: Omnisearch AP1 — Dynamic gear picker discovery in global search index
+echo "\nRunning Suite 25: Omnisearch AP1 dynamic gear picker discovery...\n";
+if ( ! function_exists( 'get_page_by_path' ) ) {
+	function get_page_by_path( $page_path, $output = 'OBJECT', $post_type = 'page' ) {
+		return null;
+	}
+}
+if ( ! function_exists( 'trailingslashit' ) ) {
+	function trailingslashit( $s ) {
+		return rtrim( (string) $s, '/\\' ) . '/';
+	}
+}
+if ( ! class_exists( 'Gear_Engine_Config_Loader' ) && file_exists( ABSPATH . 'includes/class-gear-engine-config-loader.php' ) ) {
+	require_once ABSPATH . 'includes/class-gear-engine-config-loader.php';
+}
+if ( ! class_exists( 'Gear_Engine_Gear_Picker' ) && file_exists( ABSPATH . 'modules/gear-picker/class-gear-engine-gear-picker.php' ) ) {
+	require_once ABSPATH . 'modules/gear-picker/class-gear-engine-gear-picker.php';
+}
+if ( ! defined( 'GEAR_ENGINE_PATH' ) ) {
+	define( 'GEAR_ENGINE_PATH', ABSPATH );
+}
+$omnisearch_index = Gear_Engine_Price_Comparison::get_global_search_index();
+$omnisearch_urls  = implode(
+	' ',
+	array_map(
+		static function ( $tool ) {
+			return (string) ( $tool['url'] ?? '' );
+		},
+		$omnisearch_index['tools'] ?? array()
+	)
+);
+$expected_pickers = array( 'ankelstotte', 'ellipsetrener', 'knestotte', 'balanse', 'treningsbenk' );
+$missing_pickers  = array();
+foreach ( $expected_pickers as $expected_slug ) {
+	if ( false === strpos( $omnisearch_urls, 'type=' . $expected_slug ) ) {
+		$missing_pickers[] = $expected_slug;
+	}
+}
+assert_test(
+	empty( $missing_pickers ),
+	'omnisearch_ap1: get_global_search_index dynamically includes all expected gear pickers' . ( empty( $missing_pickers ) ? '' : ' (missing: ' . implode( ', ', $missing_pickers ) . ')' )
+);
+
 echo "========================================================\n";
-echo "ALL TESTS PASSED SUCCESSFULLY! (24/24 suites passed)\n";
+echo "ALL TESTS PASSED SUCCESSFULLY! (25/25 suites passed)\n";
 echo "========================================================\n";

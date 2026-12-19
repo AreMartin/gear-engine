@@ -259,17 +259,17 @@
 		{
 			id: "styrke",
 			name: "Styrke",
-			categories: ["Alle", "Manualer", "Vektstenger", "Kettlebells", "Racks og stativer"]
+			categories: ["Alle", "Manualer", "Vektstenger", "Kettlebells", "Racks og stativer", "Treningsbenk", "Multigym"]
 		},
 		{
 			id: "rehabilitering",
 			name: "Rehabilitering",
-			categories: ["Alle", "Knestøtter", "Ankelstøtter", "Ryggbelter", "Treningsstrikker"]
+			categories: ["Alle", "Knestøtter", "Ankelstøtter", "Ryggbelter", "Treningsstrikker", "Balanseutstyr", "Pedaltrener", "Støtte & Bandasje"]
 		},
 		{
 			id: "restitusjon",
 			name: "Restitusjon",
-			categories: ["Alle", "Massasjepistoler", "Foam Rollers", "TENS-apparater"]
+			categories: ["Alle", "Massasjepistoler", "Foam Rollers", "TENS-apparater", "Kulde & Varme"]
 		}
 	];
 
@@ -320,6 +320,118 @@
 		]
 	};
 
+	function normalizeSearchText(str) {
+		return String(str || '')
+			.toLowerCase()
+			.replace(/æ/g, 'ae')
+			.replace(/[øö]/g, 'o')
+			.replace(/[åä]/g, 'a')
+			.replace(/[éèê]/g, 'e')
+			.replace(/ü/g, 'u')
+			.replace(/[-_/–—]+/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
+	}
+
+	function trackSearchEvent(action, payload) {
+		var cleanPayload = {};
+		if (payload && typeof payload === 'object') {
+			Object.keys(payload).forEach(function (k) {
+				var val = payload[k];
+				if (k === 'query' && typeof val === 'string') {
+					cleanPayload[k] = val.trim().slice(0, 100);
+				} else if (val !== undefined && val !== null) {
+					cleanPayload[k] = val;
+				}
+			});
+		}
+		try {
+			if (Array.isArray(window.dataLayer)) {
+				window.dataLayer.push(Object.assign({ event: 'gear_engine_search_event', search_action: action }, cleanPayload));
+			}
+		} catch (e) {}
+		try {
+			if (typeof window.dispatchEvent === 'function' && typeof window.CustomEvent === 'function') {
+				window.dispatchEvent(new window.CustomEvent('gear_engine_search_event', {
+					detail: Object.assign({ action: action }, cleanPayload)
+				}));
+			}
+		} catch (e) {}
+		return cleanPayload;
+	}
+
+	var omniInstanceCounter = 0;
+
+	function matchesNormalizedQuery(haystack, words) {
+		if (!Array.isArray(words) || words.length === 0) return false;
+		var h = normalizeSearchText(haystack);
+		if (!h) return false;
+		var allHit = words.every(function (w) { return h.indexOf(w) !== -1; });
+		if (allHit) return true;
+		if (words.length === 1 && words[0].length >= 4) {
+			return h.replace(/\s+/g, '').indexOf(words[0]) !== -1;
+		}
+		return false;
+	}
+
+	function scoreProductForQuery(p, normQuery, words) {
+		if (!p) return 0;
+		var score = 0;
+		var q = (typeof normQuery === 'string' && normQuery) ? normalizeSearchText(normQuery) : '';
+		var w = Array.isArray(words) ? words : (q ? q.split(/\s+/).filter(Boolean) : []);
+		var normName = normalizeSearchText(p.name);
+		var normBrand = normalizeSearchText(p.brand);
+		var normCat = normalizeSearchText(p.category);
+
+		if (q) {
+			if (normName === q) {
+				score += 200;
+			} else if (normName.indexOf(q) === 0) {
+				score += 120;
+			} else if (w.length > 0 && w.every(function (word) { return normName.indexOf(word) !== -1; })) {
+				score += 70;
+			}
+
+			if (normBrand && (normBrand.indexOf(q) !== -1 || (w.length > 0 && normBrand.indexOf(w[0]) !== -1))) {
+				score += 45;
+			}
+			if (normCat && normCat.indexOf(q) !== -1) {
+				score += 30;
+			}
+		}
+
+		score += (p.inStock !== false) ? 40 : -30;
+
+		var storeCount = (p.stores && p.stores.length > 0) ? p.stores.length : ((p.otherShops || 0) + 1);
+		if (storeCount >= 2) {
+			score += 12;
+		}
+		if (storeCount >= 3) {
+			score += 4;
+		}
+
+		if (Number(p.discount) >= 10) {
+			score += 8;
+		}
+
+		var scoreRec = findFysioScoreRecord(p);
+		if (scoreRec && Number(scoreRec.score || scoreRec.totalScore || 0) > 0) {
+			score += 15;
+		}
+
+		return score;
+	}
+
+	function scoreIndexItemForQuery(item, normQuery, words) {
+		if (!item) return 0;
+		var normTitle = normalizeSearchText(item.title);
+		var normSub = normalizeSearchText(item.subtitle);
+		if (normQuery && normTitle.indexOf(normQuery) === 0) return 80;
+		if (words.length > 0 && words.every(function (w) { return normTitle.indexOf(w) !== -1; })) return 50;
+		if (words.length > 0 && words.every(function (w) { return normSub.indexOf(w) !== -1; })) return 20;
+		return 10;
+	}
+
 	function parseSearchIndexAttr(el) {
 		var raw = el ? (typeof el === 'string' ? el : (typeof el.getAttribute === 'function' ? el.getAttribute('data-search-index') : '')) : '';
 		if (raw) {
@@ -348,6 +460,80 @@
 		return typeof fallbackData !== 'undefined' ? fallbackData : [];
 	}
 
+	var sharedSearchFeed = {
+		products: null,
+		searchIndex: null,
+		loaded: false,
+		loading: false,
+		promise: null
+	};
+
+	function registerSharedFeed(products, searchIndex) {
+		if (Array.isArray(products) && products.length > 0) {
+			sharedSearchFeed.products = products;
+			sharedSearchFeed.loaded = true;
+		}
+		if (searchIndex && typeof searchIndex === 'object') {
+			sharedSearchFeed.searchIndex = searchIndex;
+		}
+		if (standaloneModalCtrl) {
+			if (sharedSearchFeed.products) {
+				standaloneModalCtrl.products = sharedSearchFeed.products;
+			}
+			if (sharedSearchFeed.searchIndex) {
+				standaloneModalCtrl.searchIndex = sharedSearchFeed.searchIndex;
+			}
+		}
+	}
+
+	function fetchSharedSearchFeed(feedUrl) {
+		if (sharedSearchFeed.loaded && Array.isArray(sharedSearchFeed.products)) {
+			return Promise.resolve({
+				products: sharedSearchFeed.products,
+				searchIndex: sharedSearchFeed.searchIndex
+			});
+		}
+		if (sharedSearchFeed.promise) {
+			return sharedSearchFeed.promise;
+		}
+		if (!feedUrl || typeof window.fetch !== 'function') {
+			return Promise.resolve({
+				products: Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : [],
+				searchIndex: sharedSearchFeed.searchIndex
+			});
+		}
+		sharedSearchFeed.loading = true;
+		sharedSearchFeed.promise = window.fetch(feedUrl, {
+			method: 'GET',
+			credentials: 'same-origin',
+			headers: { 'Accept': 'application/json' }
+		}).then(function (res) {
+			if (!res.ok) {
+				throw new Error('HTTP ' + res.status);
+			}
+			return res.json();
+		}).then(function (payload) {
+			var list = (payload && Array.isArray(payload.products)) ? normalizeFeedProducts(payload.products) : [];
+			var idx = (payload && payload.searchIndex && typeof payload.searchIndex === 'object') ? payload.searchIndex : sharedSearchFeed.searchIndex;
+			registerSharedFeed(list, idx);
+			sharedSearchFeed.loaded = true;
+			sharedSearchFeed.loading = false;
+			return {
+				products: Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : list,
+				searchIndex: sharedSearchFeed.searchIndex
+			};
+		}).catch(function (err) {
+			console.error('[Gear Engine] Feil ved henting av søkefeed:', err);
+			sharedSearchFeed.loading = false;
+			sharedSearchFeed.promise = null;
+			return {
+				products: Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : [],
+				searchIndex: sharedSearchFeed.searchIndex
+			};
+		});
+		return sharedSearchFeed.promise;
+	}
+
 	function attachOmniSearch(opts) {
 		opts = opts || {};
 		var searchBox = opts.searchBox;
@@ -355,9 +541,24 @@
 		var searchClear = opts.searchClear || opts.clearBtnEl;
 		var searchMic = opts.searchMic || opts.micBtnEl;
 		var suggestEl = opts.suggestEl;
-		var products = opts.products || (typeof opts.getProducts === 'function' ? opts.getProducts() : null) || (typeof fallbackData !== 'undefined' ? fallbackData : []);
-		var searchIndex = opts.searchIndex || DEFAULT_SEARCH_INDEX;
-		var priserUrl = searchIndex.priserUrl || '/priser/';
+		var staticProducts = opts.products || (typeof fallbackData !== 'undefined' ? fallbackData : []);
+		var staticSearchIndex = opts.searchIndex || DEFAULT_SEARCH_INDEX;
+
+		function getProducts() {
+			if (typeof opts.getProducts === 'function') {
+				var dynamicList = opts.getProducts();
+				if (Array.isArray(dynamicList)) return dynamicList;
+			}
+			return Array.isArray(staticProducts) ? staticProducts : [];
+		}
+
+		function getSearchIndex() {
+			if (typeof opts.getSearchIndex === 'function') {
+				var dynamicIdx = opts.getSearchIndex();
+				if (dynamicIdx && typeof dynamicIdx === 'object') return dynamicIdx;
+			}
+			return staticSearchIndex || DEFAULT_SEARCH_INDEX;
+		}
 
 		if (!searchBox && searchInput) {
 			searchBox = searchInput.closest('.ge-m3-search-box') || searchInput.parentElement;
@@ -373,12 +574,28 @@
 
 		if (!searchBox || !searchInput || !suggestEl) return;
 
+		if (!suggestEl.id) {
+			omniInstanceCounter += 1;
+			suggestEl.id = 'ge-search-suggest-' + omniInstanceCounter;
+		}
+		searchInput.setAttribute('role', 'combobox');
+		searchInput.setAttribute('aria-autocomplete', 'list');
+		searchInput.setAttribute('aria-controls', suggestEl.id);
+		if (!searchInput.hasAttribute('aria-expanded')) {
+			searchInput.setAttribute('aria-expanded', 'false');
+		}
+
 		var activeIdx = -1;
 		var currentActions = [];
+		var suggestTimer = null;
+		var cachedCatProducts = null;
+		var cachedCatCounts = {};
+		var lastZeroQuery = '';
 
 		var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 		var recognition = null;
 		var isListening = false;
+		var speechSupported = false;
 
 		function updateTrailingIcons() {
 			var hasText = (searchInput.value || '').trim().length > 0;
@@ -386,7 +603,7 @@
 				searchClear.hidden = !hasText || isListening;
 			}
 			if (searchMic) {
-				searchMic.hidden = hasText && !isListening;
+				searchMic.hidden = !speechSupported || (hasText && !isListening);
 			}
 		}
 
@@ -429,6 +646,7 @@
 					}
 					if (transcript) {
 						searchInput.value = transcript;
+						trackSearchEvent('voice_result', { query: transcript });
 						var inputEvt = new Event('input', { bubbles: true });
 						searchInput.dispatchEvent(inputEvt);
 						if (typeof searchInput.focus === 'function') {
@@ -456,28 +674,26 @@
 			}
 		}
 
-		if (searchMic) {
-			searchMic.addEventListener('click', function (e) {
-				e.preventDefault();
-				if (!recognition) {
-					var origVal = searchInput.placeholder;
-					searchInput.placeholder = 'Talesøk krever Chrome eller Edge';
-					setTimeout(function () {
-						searchInput.placeholder = origVal;
-					}, 3500);
-					return;
-				}
+		speechSupported = !!recognition;
 
-				if (isListening) {
-					try { recognition.stop(); } catch (err) {}
-				} else {
-					try {
-						recognition.start();
-					} catch (err) {
-						stopListening();
+		if (searchMic) {
+			if (!speechSupported) {
+				searchMic.hidden = true;
+				searchMic.setAttribute('aria-hidden', 'true');
+			} else {
+				searchMic.addEventListener('click', function (e) {
+					e.preventDefault();
+					if (isListening) {
+						try { recognition.stop(); } catch (err) {}
+					} else {
+						try {
+							recognition.start();
+						} catch (err) {
+							stopListening();
+						}
 					}
-				}
-			});
+				});
+			}
 		}
 
 		updateTrailingIcons();
@@ -497,11 +713,50 @@
 		}
 
 		function closeSuggest() {
+			if (suggestTimer) {
+				clearTimeout(suggestTimer);
+				suggestTimer = null;
+			}
 			suggestEl.hidden = true;
 			suggestEl.innerHTML = '';
 			searchInput.setAttribute('aria-expanded', 'false');
+			searchInput.removeAttribute('aria-activedescendant');
 			activeIdx = -1;
 			currentActions = [];
+		}
+
+		function scheduleSuggestions(immediate) {
+			if (suggestTimer) {
+				clearTimeout(suggestTimer);
+				suggestTimer = null;
+			}
+			if (immediate) {
+				renderSuggestions();
+				return;
+			}
+			suggestTimer = setTimeout(function () {
+				suggestTimer = null;
+				renderSuggestions();
+			}, 120);
+		}
+
+		function getCategoryCounts(products) {
+			if (products === cachedCatProducts) {
+				return cachedCatCounts;
+			}
+			var counts = {};
+			if (Array.isArray(products)) {
+				for (var i = 0; i < products.length; i++) {
+					var prod = products[i];
+					if (!prod || !prod.category) continue;
+					var dId = prod.department || inferDepartment(prod);
+					var key = dId + '::' + prod.category;
+					counts[key] = (counts[key] || 0) + 1;
+				}
+			}
+			cachedCatProducts = products;
+			cachedCatCounts = counts;
+			return counts;
 		}
 
 		function buildProductUrl(prod) {
@@ -514,63 +769,83 @@
 					return '?open=' + encodeURIComponent(prod.id);
 				}
 			}
+			var priserUrl = getSearchIndex().priserUrl || '/priser/';
 			var dept = prod.department || inferDepartment(prod);
 			var sep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
 			return priserUrl + sep + 'dept=' + encodeURIComponent(dept) + '&q=' + encodeURIComponent(prod.name) + '&open=' + encodeURIComponent(prod.id);
 		}
 
 		function buildCategoryUrl(deptId, catName) {
+			var priserUrl = getSearchIndex().priserUrl || '/priser/';
 			var sep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
 			return priserUrl + sep + 'dept=' + encodeURIComponent(deptId) + '&cat=' + encodeURIComponent(catName);
 		}
 
 		function renderSuggestions() {
-			var q = (searchInput.value || '').trim().toLowerCase();
-			if (q.length < 1) {
+			var products = getProducts();
+			var searchIndex = getSearchIndex();
+			var rawQuery = (searchInput.value || '').trim();
+			var normQuery = normalizeSearchText(rawQuery);
+			var words = normQuery ? normQuery.split(/\s+/).filter(Boolean) : [];
+			if (words.length === 0) {
 				closeSuggest();
 				return;
 			}
 
-			var words = q.split(/\s+/).filter(Boolean);
-			function matchesText(haystack) {
-				var h = (haystack || '').toLowerCase();
-				return words.every(function (w) { return h.indexOf(w) !== -1; });
-			}
+			var priserUrl = searchIndex.priserUrl || '/priser/';
+			var catCounts = getCategoryCounts(products);
 
-			// 1. Tools & Triage
+			// 1. Tools & Triage (ranked)
 			var matchedTools = (searchIndex.tools || []).filter(function (t) {
-				return matchesText((t.title || '') + ' ' + (t.subtitle || '') + ' ' + (t.keywords || ''));
+				return matchesNormalizedQuery((t.title || '') + ' ' + (t.subtitle || '') + ' ' + (t.keywords || ''), words);
+			}).sort(function (a, b) {
+				return scoreIndexItemForQuery(b, normQuery, words) - scoreIndexItemForQuery(a, normQuery, words);
 			}).slice(0, 3);
 
-			// 2. Training Programs
+			// 2. Training Programs (ranked)
 			var matchedPrograms = (searchIndex.programs || []).filter(function (p) {
-				return matchesText((p.title || '') + ' ' + (p.subtitle || '') + ' ' + (p.keywords || ''));
+				return matchesNormalizedQuery((p.title || '') + ' ' + (p.subtitle || '') + ' ' + (p.keywords || ''), words);
+			}).sort(function (a, b) {
+				return scoreIndexItemForQuery(b, normQuery, words) - scoreIndexItemForQuery(a, normQuery, words);
 			}).slice(0, 3);
 
-			// 3. Product Categories
+			// 3. Product Categories (O(1) precomputed counts)
 			var matchedCategories = [];
 			DEPARTMENTS.forEach(function (dept) {
 				dept.categories.forEach(function (cat) {
 					if (cat === 'Alle') return;
-					if (matchesText(cat + ' ' + dept.name)) {
-						var count = products.filter(function (p) {
-							return (p.department || inferDepartment(p)) === dept.id && p.category === cat;
-						}).length;
+					if (matchesNormalizedQuery(cat + ' ' + dept.name, words)) {
 						matchedCategories.push({
 							deptId: dept.id,
 							deptName: dept.name,
 							category: cat,
-							count: count
+							count: catCounts[dept.id + '::' + cat] || 0
 						});
 					}
 				});
 			});
+			matchedCategories.sort(function (a, b) {
+				if ((b.count > 0) !== (a.count > 0)) return b.count > 0 ? 1 : -1;
+				return b.count - a.count;
+			});
 			matchedCategories = matchedCategories.slice(0, 3);
 
-			// 4. Products
-			var matchedProducts = products.filter(function (p) {
-				return matchesText((p.name || '') + ' ' + (p.brand || '') + ' ' + (p.category || ''));
-			}).slice(0, 4);
+			// 4. Products (relevance ranked)
+			var matchedProductsAll = products.filter(function (p) {
+				return matchesNormalizedQuery((p.name || '') + ' ' + (p.brand || '') + ' ' + (p.category || ''), words);
+			}).map(function (p) {
+				return { item: p, score: scoreProductForQuery(p, normQuery, words) };
+			});
+			matchedProductsAll.sort(function (a, b) {
+				if (b.score !== a.score) return b.score - a.score;
+				var priceA = Number(a.item.currentPrice || 0);
+				var priceB = Number(b.item.currentPrice || 0);
+				if ((priceA > 0) !== (priceB > 0)) return priceA > 0 ? -1 : 1;
+				if (priceA !== priceB) return priceA - priceB;
+				return String(a.item.name || '').localeCompare(String(b.item.name || ''), 'nb');
+			});
+			var totalMatchedProducts = matchedProductsAll.length;
+			var matchedProducts = matchedProductsAll.slice(0, 4).map(function (entry) { return entry.item; });
 
 			currentActions = [];
 			var html = '';
@@ -587,6 +862,7 @@
 				var toolsHtml = matchedTools.map(function (t) {
 					var idx = currentActions.length;
 					currentActions.push(function () {
+						trackSearchEvent('select_tool', { query: rawQuery, title: t.title || '' });
 						closeSuggest();
 						window.location.href = t.url;
 					});
@@ -607,6 +883,7 @@
 				var progHtml = matchedPrograms.map(function (p) {
 					var idx = currentActions.length;
 					currentActions.push(function () {
+						trackSearchEvent('select_program', { query: rawQuery, title: p.title || '' });
 						closeSuggest();
 						window.location.href = p.url;
 					});
@@ -627,6 +904,7 @@
 					var idx = currentActions.length;
 					var catUrl = buildCategoryUrl(c.deptId, c.category);
 					currentActions.push(function () {
+						trackSearchEvent('select_category', { query: rawQuery, title: c.category || '', slug: c.deptId || '' });
 						closeSuggest();
 						if (opts.onSelectCategory) {
 							opts.onSelectCategory(c.deptId, c.category);
@@ -652,6 +930,7 @@
 					var prodUrl = buildProductUrl(p);
 					var storeCount = (p.stores && p.stores.length > 0) ? p.stores.length : ((p.otherShops || 0) + 1);
 					currentActions.push(function () {
+						trackSearchEvent('select_product', { query: rawQuery, id: p.id || 0, title: p.name || '' });
 						closeSuggest();
 						if (opts.onSelectProduct) {
 							opts.onSelectProduct(p);
@@ -676,15 +955,114 @@
 				addSection('Produkter', prodHtml);
 			}
 
+			if (totalMatchedProducts > 0) {
+				var allSep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
+				var allUrl = priserUrl + allSep + 'q=' + encodeURIComponent(rawQuery);
+				var allIdx = currentActions.length;
+				currentActions.push(function () {
+					trackSearchEvent('select_all_results', { query: rawQuery, total: totalMatchedProducts });
+					closeSuggest();
+					if (opts.onSearchSubmit) {
+						opts.onSearchSubmit(rawQuery);
+					} else {
+						window.location.href = allUrl;
+					}
+				});
+				html += '<a href="' + escapeHtml(allUrl) + '" class="ge-m3-suggest-item ge-m3-suggest-footer m3-sl" role="option" data-suggest-idx="' + allIdx + '">' +
+					'<span class="ge-m3-suggest-body">' +
+						'<span class="ge-m3-suggest-title">Vis alle ' + totalMatchedProducts + ' produkttreff for «' + escapeHtml(rawQuery) + '»</span>' +
+					'</span>' +
+					'<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>' +
+				'</a>';
+			}
+
 			if (!html) {
+				if (sharedSearchFeed.loading) {
+					suggestEl.innerHTML = '<div class="ge-m3-suggest-empty" role="status">Søker i produktkatalogen…</div>';
+					suggestEl.hidden = false;
+					searchInput.setAttribute('aria-expanded', 'true');
+					activeIdx = -1;
+					return;
+				}
+				if (rawQuery.length >= 2) {
+					var searchAllSep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
+					var searchAllUrl = priserUrl + searchAllSep + 'q=' + encodeURIComponent(rawQuery);
+					var chatTool = (searchIndex.tools || []).filter(function (t) {
+						var u = String((t && t.url) || '').toLowerCase();
+						return u.indexOf('fysio') !== -1 || u.indexOf('chat') !== -1;
+					})[0];
+					var chatUrl = (chatTool && chatTool.url) ? chatTool.url : '/digital-fysio/';
+					var hubUrl = searchIndex.hubUrl || '/utstyrsvelgere/';
+
+					var emptyIdx0 = currentActions.length;
+					currentActions.push(function () {
+						closeSuggest();
+						if (opts.onSearchSubmit) {
+							opts.onSearchSubmit(rawQuery);
+						} else {
+							window.location.href = searchAllUrl;
+						}
+					});
+					var emptyIdx1 = currentActions.length;
+					currentActions.push(function () {
+						closeSuggest();
+						window.location.href = chatUrl;
+					});
+					var emptyIdx2 = currentActions.length;
+					currentActions.push(function () {
+						closeSuggest();
+						window.location.href = hubUrl;
+					});
+
+					suggestEl.innerHTML =
+						'<div class="ge-m3-suggest-empty">' +
+							'<div class="ge-m3-suggest-empty-title">Ingen direkte treff for «' + escapeHtml(rawQuery) + '»</div>' +
+							'<div class="ge-m3-suggest-empty-actions">' +
+								'<a href="' + escapeHtml(searchAllUrl) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx0 + '">' +
+									'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">search</span></span>' +
+									'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Prissammenligning</span><span class="ge-m3-suggest-sub">Søk i hele katalogen etter «' + escapeHtml(rawQuery) + '»</span></span>' +
+								'</a>' +
+								'<a href="' + escapeHtml(chatUrl) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx1 + '">' +
+									'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">forum</span></span>' +
+									'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Digital fysio (AI-chat)</span><span class="ge-m3-suggest-sub">Spør om råd, plager og anbefalt utstyr</span></span>' +
+								'</a>' +
+								'<a href="' + escapeHtml(hubUrl) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx2 + '">' +
+									'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">explore</span></span>' +
+									'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Utstyrsvelgere</span><span class="ge-m3-suggest-sub">Få personlige anbefalinger steg for steg</span></span>' +
+								'</a>' +
+							'</div>' +
+						'</div>';
+					assignOptionAttrs();
+					suggestEl.hidden = false;
+					searchInput.setAttribute('aria-expanded', 'true');
+					activeIdx = -1;
+					searchInput.removeAttribute('aria-activedescendant');
+					if (lastZeroQuery !== normQuery) {
+						lastZeroQuery = normQuery;
+						trackSearchEvent('zero_results', { query: rawQuery });
+					}
+					return;
+				}
 				closeSuggest();
 				return;
 			}
 
+			lastZeroQuery = '';
 			suggestEl.innerHTML = html;
+			assignOptionAttrs();
 			suggestEl.hidden = false;
 			searchInput.setAttribute('aria-expanded', 'true');
 			activeIdx = -1;
+			searchInput.removeAttribute('aria-activedescendant');
+		}
+
+		function assignOptionAttrs() {
+			var optsEls = suggestEl.querySelectorAll('[data-suggest-idx]');
+			optsEls.forEach(function (el) {
+				var idx = el.getAttribute('data-suggest-idx');
+				el.id = suggestEl.id + '-opt-' + idx;
+				el.setAttribute('aria-selected', 'false');
+			});
 		}
 
 		// Prevent mousedown inside suggestions from blurring the input / causing premature teardown
@@ -717,12 +1095,23 @@
 
 		function updateActiveOption() {
 			var items = suggestEl.querySelectorAll('[data-suggest-idx]');
+			var activeId = '';
 			items.forEach(function (el, i) {
-				el.classList.toggle('is-focused', i === activeIdx);
-				if (i === activeIdx && el.scrollIntoView) {
-					el.scrollIntoView({ block: 'nearest' });
+				var isFocused = i === activeIdx;
+				el.classList.toggle('is-focused', isFocused);
+				el.setAttribute('aria-selected', isFocused ? 'true' : 'false');
+				if (isFocused) {
+					activeId = el.id || '';
+					if (el.scrollIntoView) {
+						el.scrollIntoView({ block: 'nearest' });
+					}
 				}
 			});
+			if (activeId) {
+				searchInput.setAttribute('aria-activedescendant', activeId);
+			} else {
+				searchInput.removeAttribute('aria-activedescendant');
+			}
 		}
 
 		searchInput.addEventListener('input', function () {
@@ -730,12 +1119,16 @@
 			if (opts.onInputChange) {
 				opts.onInputChange(searchInput.value);
 			}
-			renderSuggestions();
+			var hasValue = (searchInput.value || '').trim().length > 0;
+			if (!hasValue) {
+				lastZeroQuery = '';
+			}
+			scheduleSuggestions(!hasValue);
 		});
 
 		searchInput.addEventListener('focus', function () {
 			if ((searchInput.value || '').trim().length >= 1) {
-				renderSuggestions();
+				scheduleSuggestions(true);
 			}
 		});
 
@@ -746,6 +1139,7 @@
 					currentActions[activeIdx]();
 				} else if (opts.onSearchSubmit) {
 					e.preventDefault();
+					trackSearchEvent('submit', { query: searchInput.value || '' });
 					opts.onSearchSubmit(searchInput.value);
 				}
 				return;
@@ -785,13 +1179,13 @@
 		if (/tredem[øo]lle|romaskin|sykkel|spinningsykkel|ellipse|\bski(?:erg|maskin|trainer)?\b/i.test(text)) {
 			return 'kondisjon';
 		}
-		if (/manual|dumbbell|vektstang|barbell|kettlebell|rack|stativ|vektplate|benk/i.test(text)) {
+		if (/\bmanual(?:er|sett)?\b|dumbbell|vektstang|barbell|kettlebell|rack|stativ|vektplate|benk|multigym|kabelstasjon|smith/i.test(text)) {
 			return 'styrke';
 		}
 		if (/knest[øo]tte|ankelst[øo]tte|ryggbelte|st[øo]tte|skinne|ortose|bandasje|tommel|h[åa]ndledd|albue|stokk|krykke|balanse|pedaltrener|strikk|powerband|rehab/i.test(text)) {
 			return 'rehabilitering';
 		}
-		if (/massasje|theragun|foam|tens|restitusjon/i.test(text)) {
+		if (/massasje|theragun|foam|\btens\b|restitusjon|kulde|varme|ispose/i.test(text)) {
 			return 'restitusjon';
 		}
 		return 'kondisjon';
@@ -1443,12 +1837,13 @@
 			{ slug: 'ellipsetrener', label: 'Utstyrsvelger for ellipsetrener', re: /ellipse|crosstrainer/i },
 			{ slug: 'pedaltrener', label: 'Utstyrsvelger for pedaltrener', re: /pedaltrener/i },
 			{ slug: 'knestotte', label: 'Utstyrsvelger for knestøtte', re: /knest[øo]tte|kneortose|knebind|genutrain|patella/i },
+			{ slug: 'ankelstotte', label: 'Utstyrsvelger for ankelstøtte', re: /ankelst[øo]tte|ankelbandasje|ankelskinne|ankelortose|ankle\s*brace/i },
 			{ slug: 'balanse', label: 'Utstyrsvelger for balanseutstyr', re: /balansepute|balansebrett|bosu|balanse/i },
-			{ slug: 'manualer', label: 'Utstyrsvelger for manualer', re: /manual|h[åa]ndvekt|dumbbell/i },
+			{ slug: 'manualer', label: 'Utstyrsvelger for manualer', re: /\bmanual(?:er|sett)?\b|h[åa]ndvekt|dumbbell/i },
 			{ slug: 'multigym', label: 'Utstyrsvelger for multigym', re: /multigym|kabelmaskin|trekkapparat/i },
 			{ slug: 'kneboystativ', label: 'Utstyrsvelger for knebøystativ', re: /kneb[øo]ystativ|squat\s*rack|power\s*rack|half\s*rack/i },
 			{ slug: 'treningsbenk', label: 'Utstyrsvelger for treningsbenk', re: /treningsbenk|vektbenk|skr[åa]benk|benkpress/i },
-			{ slug: 'rehab-guide', label: 'Utstyrsvelger for rehab og støtte', re: /ankelst[øo]tte|ankelskinne|tommelskinne|h[åa]ndledd|ryggbelte|ortose|treningsstrikk|powerband|massasjeball|foam\s*roller|tens/i }
+			{ slug: 'rehab-guide', label: 'Utstyrsvelger for rehab og støtte', re: /tommelskinne|h[åa]ndledd|ryggbelte|ortose|treningsstrikk|powerband|massasjeball|foam\s*roller|\btens\b/i }
 		];
 		var base = hubUrl || '/utstyrsvelgere/';
 		var sep = base.indexOf('?') !== -1 ? '&' : '?';
@@ -1501,6 +1896,38 @@
 		};
 	}
 
+	function resolveModalStoreMetrics(normalizedStores, lowestPrice) {
+		var list = Array.isArray(normalizedStores) ? normalizedStores : [];
+		var baseLowest = Number(lowestPrice || 0);
+		var maxPrice = baseLowest;
+		var hasExplicitBest = false;
+		var i, st, pVal;
+
+		for (i = 0; i < list.length; i++) {
+			st = list[i];
+			if (!st) continue;
+			pVal = Number(st.price || 0);
+			if (pVal > maxPrice) {
+				maxPrice = pVal;
+			}
+			if (st.isBest) {
+				hasExplicitBest = true;
+			}
+		}
+
+		var markedStores = list.map(function (st, idx) {
+			var isBest = hasExplicitBest
+				? !!st.isBest
+				: (idx === 0 && st.inStock !== false && Number(st.price || 0) === baseLowest);
+			return Object.assign({}, st, { isBest: isBest });
+		});
+
+		return {
+			maxPrice: maxPrice,
+			stores: markedStores
+		};
+	}
+
 	function renderProductDetailModalView(productId, ctx) {
 		ctx = ctx || {};
 		var modal = ctx.modal || document.getElementById('ge-product-modal');
@@ -1509,7 +1936,9 @@
 		if (!modal || !modalContent) return false;
 
 		var p = products.filter(function (item) {
-			return Number(item.id) === Number(productId);
+			if (Number(item.id) === Number(productId)) return true;
+			if (Array.isArray(item.altIds) && item.altIds.indexOf(Number(productId)) !== -1) return true;
+			return false;
 		})[0];
 		if (!p) return false;
 
@@ -1527,7 +1956,9 @@
 		});
 		var bestStore = normalizedStores[0];
 		var lowestPrice = Number(p.currentPrice || bestStore.price || 0);
-		var maxPrice = Number(normalizedStores[normalizedStores.length - 1].price || lowestPrice);
+		var storeMetrics = resolveModalStoreMetrics(normalizedStores, lowestPrice);
+		var maxPrice = storeMetrics.maxPrice;
+		normalizedStores = storeMetrics.stores;
 		var hasDisc = p.discount && p.discount > 0;
 		var save = (p.originalPrice && p.originalPrice > lowestPrice) ? (p.originalPrice - lowestPrice) : 0;
 		var safeImg = p.image && p.image.length > 5 ? p.image : '';
@@ -1609,7 +2040,7 @@
 				'</div>';
 		} else {
 			var storesRowsHtml = normalizedStores.map(function (st) {
-				var isBest = st.price === lowestPrice;
+				var isBest = !!st.isBest;
 				var rowClass = 'ge-m3-ldrow ge-m3-ldrow-link' + (isBest ? ' is-best-deal' : '');
 				return '<a href="' + escapeHtml(st.url || '#') + '" target="_blank" rel="noopener sponsored" aria-label="Kjøp hos ' + escapeHtml(st.shop) + ' for ' + formatPrice(st.price) + (st.inStock ? ', på lager' : ', utsolgt') + '" class="' + rowClass + '">' +
 					(isBest ? '<span class="ge-m3-store-tag">Best pris</span>' : '') +
@@ -3137,6 +3568,7 @@
 		// 3. Attach Event Listeners & Omni-Search Autosuggest
 		var searchSuggest = root.querySelector('#ge-search-suggest');
 		var searchIndex = parseSearchIndexAttr(root);
+		registerSharedFeed(products, searchIndex);
 		var omniCtrl = attachOmniSearch({
 			searchBox: searchBox,
 			searchInput: searchInput,
@@ -3464,7 +3896,7 @@
 				'<div class="ge-m3-header-search-slot" id="ge-header-search-slot">' +
 					'<div class="ge-m3-search-box" id="ge-search-box" role="search">' +
 						'<span class="ge-m3-search-icon"><span class="material-symbols-outlined" aria-hidden="true">search</span></span>' +
-						'<input type="text" id="ge-search-input" class="ge-m3-search-input" placeholder="Søk etter symptomer, program eller utstyr..." aria-label="Søk etter symptomer, program eller utstyr" aria-autocomplete="list" aria-controls="ge-search-suggest" aria-expanded="false" autocomplete="off" enterkeyhint="search" />' +
+						'<input type="text" id="ge-search-input" class="ge-m3-search-input" role="combobox" placeholder="Søk etter symptomer, program eller utstyr..." aria-label="Søk etter symptomer, program eller utstyr" aria-autocomplete="list" aria-controls="ge-search-suggest" aria-expanded="false" autocomplete="off" enterkeyhint="search" />' +
 						'<button type="button" id="ge-search-mic" class="ge-m3-icon-btn ge-m3-search-mic m3-sl" aria-label="Søk med stemmen" title="Søk med stemmen">' +
 							'<svg class="ge-m3-mic-svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>' +
 						'</button>' +
@@ -3600,6 +4032,7 @@
 	function getStandaloneModalController(products, searchIndex) {
 		if (!standaloneModalCtrl) {
 			var els = ensureProductModalElements();
+			var lastFocusedEl = null;
 			var syncOpenUrl = function (openId) {
 				if (!window.history || !window.history.pushState) return;
 				try {
@@ -3621,11 +4054,19 @@
 				if (!skipHistory) {
 					syncOpenUrl(null);
 				}
+				if (lastFocusedEl && typeof lastFocusedEl.focus === 'function' && (!document.contains || document.contains(lastFocusedEl))) {
+					try { lastFocusedEl.focus(); } catch (e) {}
+				}
+				lastFocusedEl = null;
 			};
 
 			var openFn = function (productId, prodList, idxObj, skipHistory, extraOpts) {
 				var list = prodList || (standaloneModalCtrl && standaloneModalCtrl.products) || [];
 				var sIdx = idxObj || (standaloneModalCtrl && standaloneModalCtrl.searchIndex) || DEFAULT_SEARCH_INDEX;
+				var active = document.activeElement;
+				if (active && active !== document.body && (!els.modal || !els.modal.contains(active))) {
+					lastFocusedEl = active;
+				}
 				var ok = renderProductDetailModalView(productId, {
 					modal: els.modal,
 					modalContent: els.content,
@@ -3698,25 +4139,33 @@
 			node.dataset.geInitialized = '1';
 
 			var placeholder = node.getAttribute('data-placeholder') || 'Søk produkter og veileder...';
-			var products = normalizeFeedProducts(parseFeedAttr(node));
-			var searchIndex = parseSearchIndexAttr(node);
-			var priserUrl = (searchIndex && searchIndex.priserUrl) ? searchIndex.priserUrl : '/priser/';
+			var feedUrl = node.getAttribute('data-feed-url') || '';
+			var hasInlineFeed = node.hasAttribute('data-feed') && !!node.getAttribute('data-feed');
+			var localProducts = hasInlineFeed
+				? normalizeFeedProducts(parseFeedAttr(node))
+				: (Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : []);
+			var localSearchIndex = parseSearchIndexAttr(node);
+			if (hasInlineFeed && localProducts.length > 0) {
+				registerSharedFeed(localProducts, localSearchIndex);
+			}
+			var priserUrl = (localSearchIndex && localSearchIndex.priserUrl) ? localSearchIndex.priserUrl : '/priser/';
 			var isStandalonePage = !hasCatalogRoot && !(window.GearEnginePriceComp && typeof window.GearEnginePriceComp.openModal === 'function');
-			var modalCtrl = isStandalonePage ? getStandaloneModalController(products, searchIndex) : null;
+			var modalCtrl = isStandalonePage ? getStandaloneModalController(localProducts, localSearchIndex) : null;
 
 			var searchBox = node.querySelector('.ge-m3-search-box');
 			if (!searchBox) {
+				var fallbackListboxId = 'ge-standalone-suggest-' + (++omniInstanceCounter);
 				node.innerHTML =
 					'<form class="ge-m3-search-box" role="search" method="get" action="' + escapeHtml(priserUrl) + '">' +
 						'<span class="ge-m3-search-icon"><span class="material-symbols-outlined" aria-hidden="true">search</span></span>' +
-						'<input type="search" name="q" class="ge-m3-search-input" autocomplete="off" placeholder="' + escapeHtml(placeholder) + '" aria-label="Søk på hele nettstedet">' +
+						'<input type="search" name="q" class="ge-m3-search-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="' + escapeHtml(fallbackListboxId) + '" enterkeyhint="search" autocomplete="off" placeholder="' + escapeHtml(placeholder) + '" aria-label="Søk på hele nettstedet">' +
 						'<button type="button" class="ge-m3-search-mic ge-m3-icon-btn m3-sl" aria-label="Søk med stemmen" title="Søk med stemmen">' +
 							'<svg class="ge-m3-mic-svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>' +
 						'</button>' +
 						'<button type="button" class="ge-m3-search-clear ge-m3-icon-btn m3-sl" aria-label="Tøm søk" hidden>' +
 							'<span class="material-symbols-outlined" aria-hidden="true">close</span>' +
 						'</button>' +
-						'<div class="ge-m3-search-suggest" role="listbox" aria-label="Søkeforslag" hidden></div>' +
+						'<div id="' + escapeHtml(fallbackListboxId) + '" class="ge-m3-search-suggest" role="listbox" aria-label="Søkeforslag" hidden></div>' +
 					'</form>';
 				searchBox = node.querySelector('.ge-m3-search-box');
 			}
@@ -3725,6 +4174,30 @@
 			var searchClear = node.querySelector('.ge-m3-search-clear');
 			var searchMic = node.querySelector('.ge-m3-search-mic');
 			var suggestEl = node.querySelector('.ge-m3-search-suggest');
+			var omniCtrl = null;
+
+			function ensureFeedLoaded() {
+				if (hasInlineFeed || !feedUrl) {
+					return Promise.resolve({ products: localProducts, searchIndex: localSearchIndex });
+				}
+				return fetchSharedSearchFeed(feedUrl).then(function (data) {
+					if (data && Array.isArray(data.products) && data.products.length > 0) {
+						localProducts = data.products;
+					}
+					if (data && data.searchIndex && typeof data.searchIndex === 'object') {
+						localSearchIndex = data.searchIndex;
+						priserUrl = localSearchIndex.priserUrl || priserUrl;
+					}
+					if (modalCtrl) {
+						modalCtrl.products = localProducts;
+						modalCtrl.searchIndex = localSearchIndex;
+					}
+					if (omniCtrl && searchInput && (searchInput.value || '').trim().length >= 1) {
+						omniCtrl.refresh();
+					}
+					return { products: localProducts, searchIndex: localSearchIndex };
+				});
+			}
 
 			if (searchBox && searchBox.tagName === 'FORM') {
 				searchBox.addEventListener('submit', function (e) {
@@ -3735,14 +4208,24 @@
 				});
 			}
 
-			attachOmniSearch({
+			if (searchInput && !hasInlineFeed && feedUrl) {
+				searchInput.addEventListener('focus', ensureFeedLoaded);
+				searchInput.addEventListener('pointerenter', ensureFeedLoaded, { once: true });
+				searchInput.addEventListener('input', function () {
+					if (localProducts.length === 0) {
+						ensureFeedLoaded();
+					}
+				});
+			}
+
+			omniCtrl = attachOmniSearch({
 				searchBox: searchBox,
 				searchInput: searchInput,
 				searchClear: searchClear,
 				searchMic: searchMic,
 				suggestEl: suggestEl,
-				products: products,
-				searchIndex: searchIndex,
+				getProducts: function () { return localProducts; },
+				getSearchIndex: function () { return localSearchIndex; },
 				isStandalone: isStandalonePage,
 				onInputChange: function (val) {
 					if (window.GearEnginePriceComp && typeof window.GearEnginePriceComp.setSearchQuery === 'function') {
@@ -3773,7 +4256,7 @@
 					} else if (modalCtrl) {
 						if (searchInput) searchInput.value = '';
 						if (searchClear) searchClear.hidden = true;
-						modalCtrl.open(prod.id, products, searchIndex, false);
+						modalCtrl.open(prod.id, localProducts, localSearchIndex, false);
 					}
 				},
 				onSearchSubmit: function (q) {
@@ -3795,8 +4278,15 @@
 				try {
 					var openParam = new URLSearchParams(window.location.search).get('open');
 					var openId = openParam ? parseInt(openParam, 10) : 0;
-					if (openId > 0 && modalCtrl.open(openId, products, searchIndex, true)) {
-						initialStandaloneOpened = true;
+					if (openId > 0) {
+						if (modalCtrl.open(openId, localProducts, localSearchIndex, true)) {
+							initialStandaloneOpened = true;
+						} else if (!hasInlineFeed && feedUrl) {
+							initialStandaloneOpened = true;
+							ensureFeedLoaded().then(function (data) {
+								modalCtrl.open(openId, data.products, data.searchIndex, true);
+							});
+						}
 					}
 				} catch (e) {}
 			}
@@ -3826,6 +4316,7 @@
 		if (standaloneModalCtrl && Array.isArray(standaloneModalCtrl.products) && standaloneModalCtrl.products.length > 0) {
 			var found = standaloneModalCtrl.products.filter(function (item) {
 				if (targetId > 0 && Number(item.id) === targetId) return true;
+				if (targetId > 0 && Array.isArray(item.altIds) && item.altIds.indexOf(targetId) !== -1) return true;
 				if (targetEan && item.ean && String(item.ean).trim() === targetEan) return true;
 				return false;
 			})[0];
@@ -3875,6 +4366,11 @@
 	window.GearEnginePriceComparison = {
 		DEPARTMENTS: DEPARTMENTS,
 		inferDepartment: inferDepartment,
+		normalizeSearchText: normalizeSearchText,
+		scoreProductForQuery: scoreProductForQuery,
+		matchGearPickerForProduct: matchGearPickerForProduct,
+		resolveModalStoreMetrics: resolveModalStoreMetrics,
+		trackSearchEvent: trackSearchEvent,
 		getAntiFitNotes: getAntiFitNotes,
 		QUICK_FILTER_DEFS: QUICK_FILTER_DEFS,
 		init: bootAll,

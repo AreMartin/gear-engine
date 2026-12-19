@@ -428,6 +428,42 @@ assert_test( (float) ( $deduped_feed[0]['currentPrice'] ?? 0 ) === 10990.0 && ( 
 assert_test( (int) ( $deduped_feed[0]['otherShops'] ?? 0 ) === 1 && count( $deduped_feed[0]['stores'] ?? array() ) === 2, 'get_feed preserves all merchant offers in stores[] and otherShops' );
 assert_test( ! empty( $deduped_feed[0]['stores'][0]['isBest'] ) && ( $deduped_feed[0]['stores'][0]['shop'] ?? '' ) === 'Shop B' && (float) ( $deduped_feed[0]['stores'][0]['price'] ?? 0 ) === 10990.0, 'get_feed sorts stores[] cheapest first with isBest=true on index 0' );
 
+// Test 20: Omnisearch AP1 — REST search-feed endpoint, zero data-feed HTML bloat, altIds, lazy loader
+assert_test( strpos( $search_shortcode_html, 'data-feed="' ) === false, 'render_search_shortcode omits inline data-feed attribute' );
+assert_test( strpos( $search_shortcode_html, 'data-feed-url="' ) !== false && strpos( $search_shortcode_html, '/wp-json/gear-engine/v1/search-feed' ) !== false, 'render_search_shortcode emits data-feed-url pointing to REST search-feed endpoint' );
+assert_test( strpos( $search_shortcode_html, 'data-search-index="' ) !== false, 'render_search_shortcode keeps compact data-search-index attribute' );
+
+$rest_payload = Gear_Engine_Price_Comparison::rest_get_search_feed();
+assert_test( is_array( $rest_payload ) && isset( $rest_payload['version'], $rest_payload['products'], $rest_payload['searchIndex'] ), 'rest_get_search_feed returns version, products, and searchIndex' );
+assert_test( isset( $deduped_feed[0]['altIds'] ) && $deduped_feed[0]['altIds'] === array( 901 ), 'get_feed records merged post IDs in altIds when EAN duplicates collapse' );
+assert_test( strpos( $js_content, 'fetchSharedSearchFeed' ) !== false && strpos( $js_content, 'registerSharedFeed' ) !== false && strpos( $js_content, 'altIds' ) !== false, 'JS implements fetchSharedSearchFeed, registerSharedFeed, and altIds lookup' );
+
+// Test 21: Omnisearch AP2 — Norwegian normalization, relevance scoring, debounce, cachedCatCounts, footer & picker fixes
+assert_test( strpos( $js_content, 'function normalizeSearchText(' ) !== false && strpos( $js_content, 'function scoreProductForQuery(' ) !== false, 'JS defines normalizeSearchText and scoreProductForQuery' );
+assert_test( strpos( $js_content, 'cachedCatCounts' ) !== false && strpos( $js_content, '}, 120);' ) !== false, 'JS precomputes category counts and applies 120 ms debounce' );
+assert_test( strpos( $js_content, 'ge-m3-suggest-footer' ) !== false && strpos( $css_content, '.ge-m3-suggest-footer' ) !== false, 'JS and CSS support "Vis alle X produkttreff" footer link' );
+assert_test( strpos( $js_content, "slug: 'ankelstotte'" ) !== false, 'matchGearPickerForProduct routes ankle braces to ankelstotte' );
+
+// Test 22: Omnisearch AP3 — WCAG combobox, modal maxPrice/isBest, mic guard, focus restoration & telemetry
+assert_test(
+	strpos( $search_shortcode_html, 'role="combobox"' ) !== false
+	&& strpos( $search_shortcode_html, 'aria-autocomplete="list"' ) !== false
+	&& strpos( $search_shortcode_html, 'aria-expanded="false"' ) !== false
+	&& strpos( $search_shortcode_html, 'aria-controls="ge-standalone-suggest-' ) !== false
+	&& strpos( $search_shortcode_html, 'id="ge-standalone-suggest-' ) !== false,
+	'render_search_shortcode emits complete WCAG combobox attributes linked to listbox id'
+);
+assert_test(
+	strpos( $js_content, 'resolveModalStoreMetrics' ) !== false
+	&& strpos( $js_content, 'trackSearchEvent' ) !== false
+	&& strpos( $js_content, 'gear_engine_search_event' ) !== false
+	&& strpos( $js_content, 'aria-activedescendant' ) !== false
+	&& strpos( $js_content, 'aria-selected' ) !== false
+	&& strpos( $js_content, 'speechSupported' ) !== false
+	&& strpos( $js_content, 'lastFocusedEl' ) !== false,
+	'JS implements modal store metrics, telemetry, WCAG active option attrs, mic guard, and focus restoration'
+);
+
 echo "========================================================\n";
 if ( $failed === 0 ) {
 	echo "ALL PRICE COMPARISON TESTS PASSED ($passed/$passed)\n";

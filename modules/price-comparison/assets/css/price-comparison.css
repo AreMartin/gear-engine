@@ -1301,6 +1301,40 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	text-align: center;
 }
 
+.ge-m3-suggest-empty-title {
+	margin: 0 0 12px;
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--md-sys-color-on-surface-variant, #64748B);
+}
+
+.ge-m3-suggest-empty-actions {
+	text-align: left;
+	border-top: 1px solid var(--md-sys-color-outline-variant, #E2E8F0);
+	padding-top: 6px;
+}
+
+.ge-price-comp-wrapper a.ge-m3-suggest-footer,
+.ge-m3-suggest-footer {
+	border-top: 1px solid var(--md-sys-color-outline-variant, #E2E8F0);
+	margin-top: 4px;
+	padding-top: 12px;
+	padding-bottom: 12px;
+	color: var(--md-sys-color-primary, #0C2340);
+	font-weight: 500;
+}
+
+.ge-m3-suggest-footer .ge-m3-suggest-title {
+	color: var(--md-sys-color-primary, #0C2340);
+	font-weight: 600;
+}
+
+.ge-m3-suggest-footer .material-symbols-outlined {
+	font-size: 18px;
+	flex-shrink: 0;
+	color: var(--md-sys-color-primary, #0C2340);
+}
+
 .ge-m3-toolbar {
 	display: flex;
 	align-items: center;

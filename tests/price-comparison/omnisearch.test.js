@@ -1,0 +1,198 @@
+/**
+ * Omnisearch AP2 unit tests (Norwegian normalization, relevance scoring,
+ * picker matching, and canonical DEPARTMENTS coverage).
+ *
+ * Run with: node tests/price-comparison/omnisearch.test.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const jsPath = path.resolve(__dirname, '../../modules/price-comparison/assets/js/price-comparison.js');
+const jsSource = fs.readFileSync(jsPath, 'utf8');
+
+const dispatchedEvents = [];
+const sandbox = {
+	console,
+	Math,
+	Number,
+	String,
+	Array,
+	Object,
+	RegExp,
+	JSON,
+	Promise,
+	Date,
+	URL,
+	URLSearchParams,
+	encodeURIComponent,
+	decodeURIComponent,
+	parseInt,
+	parseFloat,
+	isNaN,
+	setTimeout,
+	clearTimeout,
+	dataLayer: [],
+	CustomEvent: function CustomEvent(type, opts) {
+		this.type = type;
+		this.detail = opts ? opts.detail : undefined;
+	},
+	dispatchEvent: function (evt) {
+		dispatchedEvents.push(evt);
+		return true;
+	},
+	document: {
+		readyState: 'loading',
+		addEventListener: function () {},
+		getElementById: function () { return null; },
+		querySelectorAll: function () { return []; },
+		body: { appendChild: function () {} }
+	}
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+
+vm.runInNewContext(jsSource, sandbox, { filename: 'price-comparison.js' });
+
+const api = sandbox.window.GearEnginePriceComparison;
+assert(api, 'window.GearEnginePriceComparison must be exposed');
+
+let passed = 0;
+function check(label, fn) {
+	fn();
+	passed++;
+	console.log(' [PASS] ' + label);
+}
+
+// 1. Norwegian normalization
+check('normalizeSearchText folds ø, å, æ, and hyphens', function () {
+	assert.strictEqual(api.normalizeSearchText('Tredemølle'), 'tredemolle');
+	assert.strictEqual(api.normalizeSearchText('Løpebånd'), 'lopeband');
+	assert.strictEqual(api.normalizeSearchText('Kne-støtte'), 'kne stotte');
+	assert.strictEqual(api.normalizeSearchText('ÆØÅ'), 'aeoa');
+	assert.strictEqual(api.normalizeSearchText('  TENS_apparat—Pro  '), 'tens apparat pro');
+});
+
+// 2. Relevance scoring
+check('scoreProductForQuery ranks exact title > brand > category', function () {
+	const exact = { name: 'Sole F85', brand: 'Sole', category: 'Tredemøller', inStock: true, stores: [{ shop: 'A' }], discount: 0 };
+	const brandHit = { name: 'F63 Trening', brand: 'Sole F85 Series', category: 'Tredemøller', inStock: true, stores: [{ shop: 'A' }], discount: 0 };
+	const catHit = { name: 'Abilica 2000', brand: 'Abilica', category: 'Sole F85', inStock: true, stores: [{ shop: 'A' }], discount: 0 };
+
+	const sExact = api.scoreProductForQuery(exact, 'sole f85', ['sole', 'f85']);
+	const sBrand = api.scoreProductForQuery(brandHit, 'sole f85', ['sole', 'f85']);
+	const sCat = api.scoreProductForQuery(catHit, 'sole f85', ['sole', 'f85']);
+
+	assert(sExact > sBrand, 'Exact title (' + sExact + ') must beat brand (' + sBrand + ')');
+	assert(sBrand > sCat, 'Brand (' + sBrand + ') must beat category (' + sCat + ')');
+});
+
+check('scoreProductForQuery favors in-stock products over out-of-stock', function () {
+	const inStock = { name: 'Concept2 RowErg', brand: 'Concept2', category: 'Romaskiner', inStock: true, stores: [{ shop: 'A' }], discount: 0 };
+	const outStock = { name: 'Concept2 RowErg', brand: 'Concept2', category: 'Romaskiner', inStock: false, stores: [{ shop: 'A' }], discount: 0 };
+
+	assert(
+		api.scoreProductForQuery(inStock, 'concept2', ['concept2']) >
+		api.scoreProductForQuery(outStock, 'concept2', ['concept2']),
+		'In-stock must score higher than out-of-stock'
+	);
+});
+
+check('scoreProductForQuery boosts multi-store and discounted items', function () {
+	const plain = { name: 'Abilica Tredemølle', brand: 'Abilica', category: 'Tredemøller', inStock: true, stores: [{ shop: 'A' }], discount: 0 };
+	const boosted = { name: 'Abilica Tredemølle', brand: 'Abilica', category: 'Tredemøller', inStock: true, stores: [{ shop: 'A' }, { shop: 'B' }, { shop: 'C' }], discount: 20 };
+
+	const delta = api.scoreProductForQuery(boosted, 'tredemolle', ['tredemolle']) - api.scoreProductForQuery(plain, 'tredemolle', ['tredemolle']);
+	assert.strictEqual(delta, 24, 'Expected +12 (2+ stores) + +4 (3+ stores) + +8 (>=10% discount) = +24');
+});
+
+// 3. matchGearPickerForProduct fixes
+check('matchGearPickerForProduct routes Ankelstøtte Aircast to ankelstotte', function () {
+	const match = api.matchGearPickerForProduct({ name: 'Ankelstøtte Aircast', category: 'Ankelstøtter' });
+	assert(match && match.slug === 'ankelstotte', 'Expected ankelstotte, got ' + (match ? match.slug : 'null'));
+});
+
+check('matchGearPickerForProduct does not match "manuell" as manualer', function () {
+	const match = api.matchGearPickerForProduct({ name: 'Manuell ergometersykkel', category: 'Treningssykler' });
+	assert(match && match.slug === 'ergometersykkel', 'Expected ergometersykkel, got ' + (match ? match.slug : 'null'));
+});
+
+check('matchGearPickerForProduct does not match "intensitet" as tens/rehab-guide', function () {
+	const match = api.matchGearPickerForProduct({ name: 'Trening med høy intensitet', category: 'Annet' });
+	assert.strictEqual(match, null, 'Expected null, got ' + (match ? match.slug : 'null'));
+});
+
+check('matchGearPickerForProduct matches Justerbare manualer and TENS-apparat correctly', function () {
+	const dMatch = api.matchGearPickerForProduct({ name: 'Justerbare manualer 20 kg', category: 'Manualer' });
+	assert(dMatch && dMatch.slug === 'manualer', 'Expected manualer');
+	const tMatch = api.matchGearPickerForProduct({ name: 'TENS-apparat', category: 'TENS-apparater' });
+	assert(tMatch && tMatch.slug === 'rehab-guide', 'Expected rehab-guide');
+});
+
+// 4. DEPARTMENTS coverage
+check('DEPARTMENTS includes all canonical upscaler categories', function () {
+	const allCats = new Set();
+	api.DEPARTMENTS.forEach(function (d) {
+		d.categories.forEach(function (c) { allCats.add(c); });
+	});
+	['Balanseutstyr', 'Pedaltrener', 'Treningsbenk', 'Multigym', 'Støtte & Bandasje', 'Kulde & Varme'].forEach(function (cat) {
+		assert(allCats.has(cat), 'Missing canonical category: ' + cat);
+	});
+});
+
+// 5. inferDepartment word boundaries
+check('inferDepartment handles multigym, kulde/varme, and word boundaries', function () {
+	assert.strictEqual(api.inferDepartment({ name: 'NordicTrack Multigym', category: 'Annet' }), 'styrke');
+	assert.strictEqual(api.inferDepartment({ name: 'Kulde- og varmepakning', category: 'Annet' }), 'restitusjon');
+	assert.strictEqual(api.inferDepartment({ name: 'Trening med høy intensitet', category: 'Annet' }), 'kondisjon');
+});
+
+// 6. AP3: resolveModalStoreMetrics (maxPrice & isBest when out-of-stock store is last)
+check('resolveModalStoreMetrics computes real maxPrice and respects explicit isBest', function () {
+	const stores = [
+		{ shop: 'Shop A', price: 10990, inStock: true, isBest: true },
+		{ shop: 'Shop B', price: 13990, inStock: true, isBest: false },
+		{ shop: 'Shop C', price: 9990, inStock: false, isBest: false }
+	];
+	const metrics = api.resolveModalStoreMetrics(stores, 10990);
+	assert.strictEqual(metrics.maxPrice, 13990, 'maxPrice must ignore ordering and use highest store price');
+	assert.strictEqual(metrics.stores[0].isBest, true, 'Shop A (explicit isBest) stays best');
+	assert.strictEqual(metrics.stores[2].isBest, false, 'Out-of-stock Shop C must not be marked best');
+});
+
+check('resolveModalStoreMetrics falls back to index 0 in-stock when isBest is absent', function () {
+	const stores = [
+		{ shop: 'Shop A', price: 5000, inStock: true },
+		{ shop: 'Shop B', price: 5000, inStock: true },
+		{ shop: 'Shop C', price: 4500, inStock: false }
+	];
+	const metrics = api.resolveModalStoreMetrics(stores, 5000);
+	assert.strictEqual(metrics.maxPrice, 5000);
+	assert.strictEqual(metrics.stores[0].isBest, true);
+	assert.strictEqual(metrics.stores[1].isBest, false);
+	assert.strictEqual(metrics.stores[2].isBest, false);
+});
+
+// 7. AP3: trackSearchEvent pushes to dataLayer and dispatches CustomEvent with query truncation
+check('trackSearchEvent pushes to dataLayer, dispatches CustomEvent, and caps query length', function () {
+	sandbox.dataLayer.length = 0;
+	dispatchedEvents.length = 0;
+	const longQuery = '  ' + 'a'.repeat(140) + '  ';
+	api.trackSearchEvent('select_product', { query: longQuery, id: 42 });
+
+	assert.strictEqual(sandbox.dataLayer.length, 1);
+	assert.strictEqual(sandbox.dataLayer[0].event, 'gear_engine_search_event');
+	assert.strictEqual(sandbox.dataLayer[0].search_action, 'select_product');
+	assert.strictEqual(sandbox.dataLayer[0].id, 42);
+	assert.strictEqual(sandbox.dataLayer[0].query.length, 100);
+
+	assert.strictEqual(dispatchedEvents.length, 1);
+	assert.strictEqual(dispatchedEvents[0].type, 'gear_engine_search_event');
+	assert.strictEqual(dispatchedEvents[0].detail.action, 'select_product');
+	assert.strictEqual(dispatchedEvents[0].detail.query.length, 100);
+});
+
+console.log('ALL OMNISEARCH AP2+AP3 TESTS PASSED (' + passed + '/' + passed + ')');
