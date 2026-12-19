@@ -2751,6 +2751,34 @@ assert_test(
 
 unset( $GLOBALS['wp_options'][ Gear_Engine_Settings::OPTION_ACTIVE_MODULES ] );
 
+// TEST 27: Omnisearch Articles Cache Invalidation Scope
+echo "\nRunning Suite 27: Omnisearch articles cache invalidation scope...\n";
+$GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_CACHE_VERSION ]          = '300';
+$GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_ARTICLES_CACHE_VERSION ] = '400';
+$art_non_post = new WP_Post();
+$art_non_post->ID = 9801;
+$art_non_post->post_type = 'page';
+Gear_Engine_Price_Comparison::maybe_flush_articles_cache_on_delete( 9801, $art_non_post );
+$art_after_page = (string) ( $GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_ARTICLES_CACHE_VERSION ] ?? '' );
+$art_gear_post = new WP_Post();
+$art_gear_post->ID = 9802;
+$art_gear_post->post_type = Gear_Engine_CPT::POST_TYPE;
+Gear_Engine_Price_Comparison::maybe_flush_articles_cache_on_delete( 9802, $art_gear_post );
+$art_after_gear = (string) ( $GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_ARTICLES_CACHE_VERSION ] ?? '' );
+$art_blog_post = new WP_Post();
+$art_blog_post->ID = 9803;
+$art_blog_post->post_type = 'post';
+Gear_Engine_Price_Comparison::maybe_flush_articles_cache_on_delete( 9803, $art_blog_post );
+$art_after_post   = (string) ( $GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_ARTICLES_CACHE_VERSION ] ?? '' );
+$prod_ver_untouch = (string) ( $GLOBALS['wp_options'][ Gear_Engine_Price_Comparison::OPTION_CACHE_VERSION ] ?? '' );
+assert_test(
+	'400' === $art_after_page
+	&& '400' === $art_after_gear
+	&& '400' !== $art_after_post
+	&& '300' === $prod_ver_untouch,
+	'omnisearch_articles: maybe_flush_articles_cache_on_delete flushes only for post without touching product cache version'
+);
+
 echo "========================================================\n";
-echo "ALL TESTS PASSED SUCCESSFULLY! (26/26 suites passed)\n";
+echo "ALL TESTS PASSED SUCCESSFULLY! (27/27 suites passed)\n";
 echo "========================================================\n";

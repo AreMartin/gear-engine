@@ -432,6 +432,39 @@
 		return 10;
 	}
 
+	function scoreArticleForQuery(article, normQuery, words) {
+		if (!article) return 0;
+		var score = 0;
+		var q = (typeof normQuery === 'string' && normQuery) ? normalizeSearchText(normQuery) : '';
+		var w = Array.isArray(words) ? words : (q ? q.split(/\s+/).filter(Boolean) : []);
+		var normTitle = normalizeSearchText(article.title);
+		var normCat = normalizeSearchText(article.category);
+		var normKw = normalizeSearchText(article.keywords);
+		var normSub = normalizeSearchText(article.subtitle);
+
+		if (q) {
+			if (normTitle === q) {
+				score += 160;
+			} else if (normTitle.indexOf(q) === 0) {
+				score += 100;
+			} else if (w.length > 0 && w.every(function (word) { return normTitle.indexOf(word) !== -1; })) {
+				score += 65;
+			}
+
+			if (normCat && (normCat.indexOf(q) !== -1 || (w.length > 0 && w.every(function (word) { return normCat.indexOf(word) !== -1; })))) {
+				score += 35;
+			}
+			if (normKw && w.length > 0 && w.every(function (word) { return normKw.indexOf(word) !== -1; })) {
+				score += 25;
+			}
+			if (normSub && w.length > 0 && w.every(function (word) { return normSub.indexOf(word) !== -1; })) {
+				score += 15;
+			}
+		}
+
+		return score;
+	}
+
 	function parseSearchIndexAttr(el) {
 		var raw = el ? (typeof el === 'string' ? el : (typeof el.getAttribute === 'function' ? el.getAttribute('data-search-index') : '')) : '';
 		if (raw) {
@@ -462,16 +495,20 @@
 
 	var sharedSearchFeed = {
 		products: null,
+		articles: null,
 		searchIndex: null,
 		loaded: false,
 		loading: false,
 		promise: null
 	};
 
-	function registerSharedFeed(products, searchIndex) {
+	function registerSharedFeed(products, searchIndex, articles) {
 		if (Array.isArray(products) && products.length > 0) {
 			sharedSearchFeed.products = products;
 			sharedSearchFeed.loaded = true;
+		}
+		if (Array.isArray(articles)) {
+			sharedSearchFeed.articles = articles;
 		}
 		if (searchIndex && typeof searchIndex === 'object') {
 			sharedSearchFeed.searchIndex = searchIndex;
@@ -490,6 +527,7 @@
 		if (sharedSearchFeed.loaded && Array.isArray(sharedSearchFeed.products)) {
 			return Promise.resolve({
 				products: sharedSearchFeed.products,
+				articles: Array.isArray(sharedSearchFeed.articles) ? sharedSearchFeed.articles : [],
 				searchIndex: sharedSearchFeed.searchIndex
 			});
 		}
@@ -499,6 +537,7 @@
 		if (!feedUrl || typeof window.fetch !== 'function') {
 			return Promise.resolve({
 				products: Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : [],
+				articles: Array.isArray(sharedSearchFeed.articles) ? sharedSearchFeed.articles : [],
 				searchIndex: sharedSearchFeed.searchIndex
 			});
 		}
@@ -514,12 +553,14 @@
 			return res.json();
 		}).then(function (payload) {
 			var list = (payload && Array.isArray(payload.products)) ? normalizeFeedProducts(payload.products) : [];
+			var arts = (payload && Array.isArray(payload.articles)) ? payload.articles : (Array.isArray(sharedSearchFeed.articles) ? sharedSearchFeed.articles : []);
 			var idx = (payload && payload.searchIndex && typeof payload.searchIndex === 'object') ? payload.searchIndex : sharedSearchFeed.searchIndex;
-			registerSharedFeed(list, idx);
+			registerSharedFeed(list, idx, arts);
 			sharedSearchFeed.loaded = true;
 			sharedSearchFeed.loading = false;
 			return {
 				products: Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : list,
+				articles: arts,
 				searchIndex: sharedSearchFeed.searchIndex
 			};
 		}).catch(function (err) {
@@ -528,6 +569,7 @@
 			sharedSearchFeed.promise = null;
 			return {
 				products: Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : [],
+				articles: Array.isArray(sharedSearchFeed.articles) ? sharedSearchFeed.articles : [],
 				searchIndex: sharedSearchFeed.searchIndex
 			};
 		});
@@ -542,6 +584,7 @@
 		var searchMic = opts.searchMic || opts.micBtnEl;
 		var suggestEl = opts.suggestEl;
 		var staticProducts = opts.products || (typeof fallbackData !== 'undefined' ? fallbackData : []);
+		var staticArticles = Array.isArray(opts.articles) ? opts.articles : [];
 		var staticSearchIndex = opts.searchIndex || DEFAULT_SEARCH_INDEX;
 
 		function getProducts() {
@@ -550,6 +593,17 @@
 				if (Array.isArray(dynamicList)) return dynamicList;
 			}
 			return Array.isArray(staticProducts) ? staticProducts : [];
+		}
+
+		function getArticles() {
+			if (typeof opts.getArticles === 'function') {
+				var dynamicArts = opts.getArticles();
+				if (Array.isArray(dynamicArts)) return dynamicArts;
+			}
+			if (Array.isArray(sharedSearchFeed.articles)) {
+				return sharedSearchFeed.articles;
+			}
+			return staticArticles;
 		}
 
 		function getSearchIndex() {
@@ -881,6 +935,20 @@
 				'</div>';
 			}
 
+			// 1.5 Articles (WordPress posts)
+			var matchedArticlesAll = getArticles().filter(function (a) {
+				return matchesNormalizedQuery((a.title || '') + ' ' + (a.category || '') + ' ' + (a.keywords || '') + ' ' + (a.subtitle || ''), words);
+			}).map(function (a) {
+				return { item: a, score: scoreArticleForQuery(a, normQuery, words) };
+			});
+			matchedArticlesAll.sort(function (a, b) {
+				return b.score - a.score;
+			});
+			var totalMatchedArticles = matchedArticlesAll.length;
+			var matchedArticles = matchedArticlesAll.slice(0, 4).map(function (entry) { return entry.item; });
+			var siteBase = (searchIndex && searchIndex.siteSearchUrl) ? String(searchIndex.siteSearchUrl) : '/';
+			var siteSearchHref = siteBase.replace(/\/?$/, '/') + '?s=' + encodeURIComponent(rawQuery);
+
 			if (matchedTools.length > 0) {
 				var toolsHtml = matchedTools.map(function (t) {
 					var idx = currentActions.length;
@@ -900,6 +968,40 @@
 					'</a>';
 				}).join('');
 				addSection('Symptomsjekk og veiledning', toolsHtml);
+			}
+
+			if (matchedArticles.length > 0) {
+				var artHtml = matchedArticles.map(function (a) {
+					var idx = currentActions.length;
+					currentActions.push(function () {
+						trackSearchEvent('select_article', { query: rawQuery, id: a.id || 0, title: a.title || '' });
+						closeSuggest();
+						window.location.href = a.url;
+					});
+					return '<a href="' + escapeHtml(a.url) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + idx + '">' +
+						'<span class="ge-m3-suggest-icon is-article"><span class="material-symbols-outlined" aria-hidden="true">article</span></span>' +
+						'<span class="ge-m3-suggest-body">' +
+							'<span class="ge-m3-suggest-title">' + escapeHtml(a.title) + '</span>' +
+							'<span class="ge-m3-suggest-sub">' + escapeHtml(a.subtitle || a.category || '') + '</span>' +
+						'</span>' +
+						'<span class="ge-m3-suggest-badge is-article">' + escapeHtml(a.category || 'Artikkel') + '</span>' +
+					'</a>';
+				}).join('');
+				if (totalMatchedArticles > 4) {
+					var moreArtIdx = currentActions.length;
+					currentActions.push(function () {
+						trackSearchEvent('select_all_articles', { query: rawQuery, total: totalMatchedArticles });
+						closeSuggest();
+						window.location.href = siteSearchHref;
+					});
+					artHtml += '<a href="' + escapeHtml(siteSearchHref) + '" class="ge-m3-suggest-item ge-m3-suggest-more-articles m3-sl" role="option" data-suggest-idx="' + moreArtIdx + '">' +
+						'<span class="ge-m3-suggest-body">' +
+							'<span class="ge-m3-suggest-title">Se alle ' + totalMatchedArticles + ' artikler for «' + escapeHtml(rawQuery) + '»</span>' +
+						'</span>' +
+						'<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>' +
+					'</a>';
+				}
+				addSection('Artikler', artHtml);
 			}
 
 			if (matchedPrograms.length > 0) {
@@ -1055,6 +1157,18 @@
 								'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Digital fysio (AI-chat)</span><span class="ge-m3-suggest-sub">Spør om råd, plager og anbefalt utstyr</span></span>' +
 							'</a>';
 					}
+					var emptyArtIdx = currentActions.length;
+					currentActions.push(function () {
+						trackSearchEvent('select_all_articles', { query: rawQuery, total: 0 });
+						closeSuggest();
+						window.location.href = siteSearchHref;
+					});
+					emptyActionsHtml +=
+						'<a href="' + escapeHtml(siteSearchHref) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyArtIdx + '">' +
+							'<span class="ge-m3-suggest-icon is-article"><span class="material-symbols-outlined" aria-hidden="true">article</span></span>' +
+							'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Søk i alle artikler</span><span class="ge-m3-suggest-sub">Søk i hele brødteksten etter «' + escapeHtml(rawQuery) + '»</span></span>' +
+						'</a>';
+
 					var hubUrl = searchIndex.hubUrl || '/utstyrsvelgere/';
 					var emptyIdx2 = currentActions.length;
 					currentActions.push(function () {
@@ -4194,6 +4308,7 @@
 			var localProducts = hasInlineFeed
 				? normalizeFeedProducts(parseFeedAttr(node))
 				: (Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : []);
+			var localArticles = Array.isArray(sharedSearchFeed.articles) ? sharedSearchFeed.articles : [];
 			var localSearchIndex = parseSearchIndexAttr(node);
 			if (catalogAttr === 'false') {
 				localSearchIndex = Object.assign({}, localSearchIndex, { catalogEnabled: false, priserUrl: '' });
@@ -4243,6 +4358,9 @@
 					if (data && Array.isArray(data.products) && data.products.length > 0) {
 						localProducts = data.products;
 					}
+					if (data && Array.isArray(data.articles)) {
+						localArticles = data.articles;
+					}
 					if (data && data.searchIndex && typeof data.searchIndex === 'object') {
 						localSearchIndex = data.searchIndex;
 						priserUrl = localSearchIndex.priserUrl || priserUrl;
@@ -4254,7 +4372,7 @@
 					if (omniCtrl && searchInput && (searchInput.value || '').trim().length >= 1) {
 						omniCtrl.refresh();
 					}
-					return { products: localProducts, searchIndex: localSearchIndex };
+					return { products: localProducts, articles: localArticles, searchIndex: localSearchIndex };
 				});
 			}
 
@@ -4287,6 +4405,7 @@
 				searchMic: searchMic,
 				suggestEl: suggestEl,
 				getProducts: function () { return localProducts; },
+				getArticles: function () { return localArticles; },
 				getSearchIndex: function () { return localSearchIndex; },
 				isCatalogEnabled: isCatalogActiveForBar,
 				isStandalone: isStandalonePage,
@@ -4431,6 +4550,7 @@
 		inferDepartment: inferDepartment,
 		normalizeSearchText: normalizeSearchText,
 		scoreProductForQuery: scoreProductForQuery,
+		scoreArticleForQuery: scoreArticleForQuery,
 		matchGearPickerForProduct: matchGearPickerForProduct,
 		resolveModalStoreMetrics: resolveModalStoreMetrics,
 		trackSearchEvent: trackSearchEvent,

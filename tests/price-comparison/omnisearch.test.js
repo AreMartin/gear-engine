@@ -195,4 +195,24 @@ check('trackSearchEvent pushes to dataLayer, dispatches CustomEvent, and caps qu
 	assert.strictEqual(dispatchedEvents[0].detail.query.length, 100);
 });
 
-console.log('ALL OMNISEARCH AP2+AP3 TESTS PASSED (' + passed + '/' + passed + ')');
+// 8. Article search relevance ranking
+check('scoreArticleForQuery ranks exact title > starts with > title words > category > excerpt with Norwegian folding', function () {
+	const exact = { title: 'Løpekne', category: 'Kne', keywords: '', subtitle: '' };
+	const startsWith = { title: 'Løpekne – øvelser og behandling', category: 'Kne', keywords: '', subtitle: '' };
+	const wordsInTitle = { title: 'Slik blir du kvitt løpekne hjemme', category: 'Rehab', keywords: '', subtitle: '' };
+	const catHit = { title: 'Styrketrening for bein', category: 'Løpekne', keywords: '', subtitle: '' };
+	const excerptHit = { title: 'Skadeforebygging', category: 'Trening', keywords: '', subtitle: 'Vanlig plage som løpekne' };
+
+	const sExact = api.scoreArticleForQuery(exact, 'lopekne', ['lopekne']);
+	const sStart = api.scoreArticleForQuery(startsWith, 'lopekne', ['lopekne']);
+	const sTitle = api.scoreArticleForQuery(wordsInTitle, 'lopekne', ['lopekne']);
+	const sCat = api.scoreArticleForQuery(catHit, 'lopekne', ['lopekne']);
+	const sExcerpt = api.scoreArticleForQuery(excerptHit, 'lopekne', ['lopekne']);
+
+	assert(sExact > sStart, 'Exact (' + sExact + ') must beat startsWith (' + sStart + ')');
+	assert(sStart > sTitle, 'startsWith (' + sStart + ') must beat wordsInTitle (' + sTitle + ')');
+	assert(sTitle > sCat, 'wordsInTitle (' + sTitle + ') must beat category (' + sCat + ')');
+	assert(sCat > sExcerpt, 'category (' + sCat + ') must beat excerpt (' + sExcerpt + ')');
+});
+
+console.log('ALL OMNISEARCH AP2+AP3+ARTICLES TESTS PASSED (' + passed + '/' + passed + ')');

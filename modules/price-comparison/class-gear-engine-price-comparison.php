@@ -44,6 +44,11 @@ class Gear_Engine_Price_Comparison {
 	public const OPTION_CACHE_VERSION = 'gear_engine_price_comparison_cache_version';
 
 	/**
+	 * Option holding cache version for editorial article search index invalidation.
+	 */
+	public const OPTION_ARTICLES_CACHE_VERSION = 'gear_engine_articles_cache_version';
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -51,7 +56,9 @@ class Gear_Engine_Price_Comparison {
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
 		add_action( 'save_post_' . Gear_Engine_CPT::POST_TYPE, array( __CLASS__, 'flush_cache' ) );
+		add_action( 'save_post_post', array( __CLASS__, 'flush_articles_cache' ) );
 		add_action( 'deleted_post', array( __CLASS__, 'maybe_flush_cache_on_delete' ), 10, 2 );
+		add_action( 'deleted_post', array( __CLASS__, 'maybe_flush_articles_cache_on_delete' ), 10, 2 );
 	}
 
 	/**
@@ -80,9 +87,11 @@ class Gear_Engine_Price_Comparison {
 	 * @return WP_REST_Response|array<string, mixed>
 	 */
 	public static function rest_get_search_feed() {
-		$payload = array(
-			'version'     => (string) get_option( self::OPTION_CACHE_VERSION, 0 ),
+		$feed_ver = (int) get_option( self::OPTION_CACHE_VERSION, 0 ) . '_' . (int) get_option( self::OPTION_ARTICLES_CACHE_VERSION, 0 );
+		$payload  = array(
+			'version'     => $feed_ver,
 			'products'    => self::get_feed(),
+			'articles'    => self::get_articles_index(),
 			'searchIndex' => self::get_global_search_index(),
 		);
 		if ( class_exists( 'WP_REST_Response' ) ) {
@@ -171,6 +180,162 @@ class Gear_Engine_Price_Comparison {
 			return;
 		}
 		self::flush_cache();
+	}
+
+	/**
+	 * Flush transient cache for the editorial articles search index.
+	 *
+	 * @return void
+	 */
+	public static function flush_articles_cache(): void {
+		update_option( self::OPTION_ARTICLES_CACHE_VERSION, time(), false );
+	}
+
+	/**
+	 * Flush articles search index cache only when a standard blog post is deleted.
+	 *
+	 * @param int          $post_id Deleted post ID.
+	 * @param WP_Post|null $post    Deleted post object when passed by core.
+	 * @return void
+	 */
+	public static function maybe_flush_articles_cache_on_delete( int $post_id, $post = null ): void {
+		$post_type = '';
+		if ( $post instanceof WP_Post ) {
+			$post_type = (string) $post->post_type;
+		} elseif ( function_exists( 'get_post_type' ) ) {
+			$post_type = (string) get_post_type( $post_id );
+		}
+		if ( 'post' !== $post_type ) {
+			return;
+		}
+		self::flush_articles_cache();
+	}
+
+	/**
+	 * Build lightweight transient-cached search index for published WordPress articles (posts).
+	 *
+	 * Loaded lazily via /wp-json/gear-engine/v1/search-feed so zero bytes are added to initial HTML.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function get_articles_index(): array {
+		$cache_key = 'gear_engine_articles_search_index_v1_' . (int) get_option( self::OPTION_ARTICLES_CACHE_VERSION, 0 );
+		if ( function_exists( 'get_transient' ) ) {
+			$cached = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
+		}
+
+		if ( ! class_exists( 'WP_Query' ) ) {
+			return array();
+		}
+
+		$query = new WP_Query(
+			array(
+				'post_type'              => 'post',
+				'post_status'            => 'publish',
+				'posts_per_page'         => 600,
+				'orderby'                => 'date',
+				'order'                  => 'DESC',
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => true,
+			)
+		);
+
+		$posts    = is_array( $query->posts ) ? $query->posts : array();
+		$articles = array();
+
+		foreach ( $posts as $post ) {
+			if ( ! is_object( $post ) || empty( $post->ID ) ) {
+				continue;
+			}
+			if ( isset( $post->post_type ) && 'post' !== (string) $post->post_type ) {
+				continue;
+			}
+			$title = trim( html_entity_decode( wp_strip_all_tags( (string) ( $post->post_title ?? '' ) ), ENT_QUOTES, 'UTF-8' ) );
+			if ( '' === $title ) {
+				continue;
+			}
+
+			$url = function_exists( 'get_permalink' )
+				? (string) get_permalink( (int) $post->ID )
+				: ( function_exists( 'home_url' ) ? home_url( '/?p=' . (int) $post->ID ) : '/?p=' . (int) $post->ID );
+			if ( '' === $url ) {
+				continue;
+			}
+
+			$cat_names   = array();
+			$primary_cat = '';
+			if ( function_exists( 'get_the_category' ) ) {
+				$cats = get_the_category( (int) $post->ID );
+				if ( is_array( $cats ) ) {
+					foreach ( $cats as $c ) {
+						$cname = trim( (string) ( $c->name ?? '' ) );
+						if ( '' === $cname ) {
+							continue;
+						}
+						$cat_names[] = $cname;
+						$clower      = mb_strtolower( $cname, 'UTF-8' );
+						if ( '' === $primary_cat && 'ukategorisert' !== $clower && 'uncategorized' !== $clower ) {
+							$primary_cat = $cname;
+						}
+					}
+					if ( '' === $primary_cat && ! empty( $cat_names ) ) {
+						$primary_cat = $cat_names[0];
+					}
+				}
+			}
+
+			$tag_names = array();
+			if ( function_exists( 'get_the_tags' ) ) {
+				$tags = get_the_tags( (int) $post->ID );
+				if ( is_array( $tags ) ) {
+					foreach ( $tags as $t ) {
+						$tname = trim( (string) ( $t->name ?? '' ) );
+						if ( '' !== $tname ) {
+							$tag_names[] = $tname;
+						}
+					}
+				}
+			}
+
+			$raw_excerpt = trim( wp_strip_all_tags( (string) ( $post->post_excerpt ?? '' ) ) );
+			if ( '' === $raw_excerpt ) {
+				$raw_content = trim( wp_strip_all_tags( (string) ( $post->post_content ?? '' ) ) );
+				$raw_excerpt = '' !== $raw_content
+					? ( function_exists( 'wp_trim_words' ) ? wp_trim_words( $raw_content, 14, '…' ) : mb_substr( $raw_content, 0, 110, 'UTF-8' ) )
+					: '';
+			} else {
+				$raw_excerpt = function_exists( 'wp_trim_words' ) ? wp_trim_words( $raw_excerpt, 14, '…' ) : mb_substr( $raw_excerpt, 0, 110, 'UTF-8' );
+			}
+			$subtitle = '' !== $raw_excerpt ? $raw_excerpt : $primary_cat;
+			$keywords = mb_strtolower( trim( implode( ' ', array_merge( $cat_names, $tag_names ) ) ), 'UTF-8' );
+
+			$articles[] = array(
+				'id'       => (int) $post->ID,
+				'type'     => 'article',
+				'title'    => $title,
+				'subtitle' => $subtitle,
+				'category' => $primary_cat,
+				'keywords' => $keywords,
+				'url'      => esc_url_raw( $url ),
+			);
+		}
+
+		/**
+		 * Filter the articles index exposed to Omnisearch.
+		 *
+		 * @param array<int, array<string, mixed>> $articles Indexed article records.
+		 */
+		$articles = (array) apply_filters( 'gear_engine_articles_search_index', $articles );
+
+		if ( function_exists( 'set_transient' ) ) {
+			set_transient( $cache_key, $articles, HOUR_IN_SECONDS );
+		}
+
+		return $articles;
 	}
 
 	/**
@@ -1293,6 +1458,7 @@ class Gear_Engine_Price_Comparison {
 			'priserUrl'      => $priser_url,
 			'hubUrl'         => $hub_url,
 			'programsUrl'    => $programs_url,
+			'siteSearchUrl'  => function_exists( 'home_url' ) ? home_url( '/' ) : '/',
 			'tools'          => $tools,
 			'programs'       => $programs,
 		);
@@ -1322,7 +1488,7 @@ class Gear_Engine_Price_Comparison {
 		wp_enqueue_style( 'gear-engine-price-comparison' );
 		wp_enqueue_script( 'gear-engine-price-comparison' );
 
-		$cache_ver            = (int) get_option( self::OPTION_CACHE_VERSION, 0 );
+		$cache_ver            = (int) get_option( self::OPTION_CACHE_VERSION, 0 ) . '_' . (int) get_option( self::OPTION_ARTICLES_CACHE_VERSION, 0 );
 		$base_rest_url        = function_exists( 'rest_url' ) ? rest_url( 'gear-engine/v1/search-feed' ) : ( function_exists( 'home_url' ) ? home_url( '/wp-json/gear-engine/v1/search-feed' ) : '/wp-json/gear-engine/v1/search-feed' );
 		$feed_rest_url        = add_query_arg( array( 'v' => $cache_ver ), $base_rest_url );
 		$search_index         = self::get_global_search_index();

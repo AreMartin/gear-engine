@@ -1277,6 +1277,35 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	letter-spacing: 0.1px;
 }
 
+.ge-m3-suggest-badge.is-article {
+	background: var(--md-sys-color-primary-container, #EAF0F6);
+	color: var(--md-sys-color-primary, #0C2340);
+	max-width: 140px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ge-price-comp-wrapper a.ge-m3-suggest-more-articles,
+.ge-m3-suggest-more-articles {
+	padding-top: 8px;
+	padding-bottom: 8px;
+	min-height: 40px;
+	color: var(--md-sys-color-primary, #0C2340);
+}
+
+.ge-m3-suggest-more-articles .ge-m3-suggest-title {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--md-sys-color-primary, #0C2340);
+}
+
+.ge-m3-suggest-more-articles .material-symbols-outlined {
+	font-size: 18px;
+	flex-shrink: 0;
+	color: var(--md-sys-color-primary, #0C2340);
+}
+
 /* Product Price Trailing Metadata */
 .ge-m3-suggest-price {
 	display: flex;

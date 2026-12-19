@@ -468,6 +468,43 @@ assert_test(
 assert_test( strpos( $search_shortcode_html, 'data-catalog-enabled="' ) !== false, 'render_search_shortcode emits data-catalog-enabled attribute' );
 assert_test( strpos( $js_content, 'isCatalogActive' ) !== false && strpos( $js_content, 'Vis flere produkttreff' ) !== false, 'JS supports catalog-free Omnisearch with inline expand button' );
 
+// Test 24: Omnisearch Article Search (Alternativ A)
+$art_post               = new WP_Post();
+$art_post->ID           = 950;
+$art_post->post_type    = 'post';
+$art_post->post_title   = 'Løpekne: årsaker og øvelser';
+$art_post->post_content = 'Smerter foran i kneet ved løping.';
+$gear_ignore_post               = new WP_Post();
+$gear_ignore_post->ID           = 951;
+$gear_ignore_post->post_type    = 'exercise_gear';
+$gear_ignore_post->post_title   = 'Skal ikke med i artikkelindeks';
+$gear_ignore_post->post_content = 'Produkttekst';
+$mock_query_posts = array( $art_post, $gear_ignore_post );
+$articles_index   = Gear_Engine_Price_Comparison::get_articles_index();
+$mock_query_posts = array();
+
+assert_test(
+	count( $articles_index ) === 1
+	&& ( $articles_index[0]['type'] ?? '' ) === 'article'
+	&& ( $articles_index[0]['title'] ?? '' ) === 'Løpekne: årsaker og øvelser'
+	&& strpos( (string) ( $articles_index[0]['subtitle'] ?? '' ), 'Smerter foran i kneet' ) !== false
+	&& ! empty( $articles_index[0]['url'] ),
+	'get_articles_index indexes only standard posts with title, subtitle, type=article, and url'
+);
+$rest_with_articles = Gear_Engine_Price_Comparison::rest_get_search_feed();
+assert_test(
+	is_array( $rest_with_articles ) && isset( $rest_with_articles['articles'] ) && is_array( $rest_with_articles['articles'] ),
+	'rest_get_search_feed includes articles array'
+);
+$idx_with_site_search = Gear_Engine_Price_Comparison::get_global_search_index();
+assert_test( ! empty( $idx_with_site_search['siteSearchUrl'] ), 'get_global_search_index exposes siteSearchUrl for /?s= fallback' );
+assert_test(
+	strpos( $js_content, 'scoreArticleForQuery' ) !== false
+	&& strpos( $js_content, 'select_article' ) !== false
+	&& strpos( $js_content, 'Søk i alle artikler' ) !== false,
+	'JS implements article scoring, selection telemetry, and /?s= fallback'
+);
+
 echo "========================================================\n";
 if ( $failed === 0 ) {
 	echo "ALL PRICE COMPARISON TESTS PASSED ($passed/$passed)\n";
