@@ -87,7 +87,9 @@ class Gear_Engine_Price_Comparison {
 		);
 		if ( class_exists( 'WP_REST_Response' ) ) {
 			$response = new WP_REST_Response( $payload, 200 );
-			$response->header( 'Cache-Control', 'public, max-age=300, stale-while-revalidate=600' );
+			if ( method_exists( $response, 'header' ) ) {
+				$response->header( 'Cache-Control', 'public, max-age=300, stale-while-revalidate=600' );
+			}
 			return $response;
 		}
 		return $payload;
@@ -977,12 +979,33 @@ class Gear_Engine_Price_Comparison {
 	}
 
 	/**
+	 * Whether the standalone price comparison catalog ([gear_engine_price_comparison]) is active.
+	 * Note: Omnisearch ([gear_engine_search]), REST search-feed, and the product detail modal
+	 * remain active independently so imported feeds always appear in search.
+	 *
+	 * @return bool
+	 */
+	public static function is_catalog_enabled(): bool {
+		$enabled = true;
+		if ( class_exists( 'Gear_Engine_Settings' ) && method_exists( 'Gear_Engine_Settings', 'is_module_enabled' ) ) {
+			$enabled = Gear_Engine_Settings::is_module_enabled( 'price_comparison' );
+		}
+		return (bool) apply_filters( 'gear_engine_catalog_enabled', $enabled );
+	}
+
+	/**
 	 * Build global omni-search index for tools (triage, chat, guides) and training programs.
 	 *
 	 * @return array<string, mixed>
 	 */
 	public static function get_global_search_index(): array {
-		$cache_key = 'gear_engine_global_search_index_v2_' . (int) get_option( self::OPTION_CACHE_VERSION, 0 );
+		$has_settings      = class_exists( 'Gear_Engine_Settings' ) && method_exists( 'Gear_Engine_Settings', 'is_module_enabled' );
+		$catalog_enabled   = self::is_catalog_enabled();
+		$chat_enabled      = ! $has_settings || Gear_Engine_Settings::is_module_enabled( 'physio_chat' );
+		$triage_enabled    = ! $has_settings || Gear_Engine_Settings::is_module_enabled( 'triage' );
+		$protocols_enabled = ! $has_settings || Gear_Engine_Settings::is_module_enabled( 'protocols' );
+		$flags_sig         = ( $catalog_enabled ? '1' : '0' ) . ( $chat_enabled ? '1' : '0' ) . ( $triage_enabled ? '1' : '0' ) . ( $protocols_enabled ? '1' : '0' );
+		$cache_key         = 'gear_engine_global_search_index_v3_' . $flags_sig . '_' . (int) get_option( self::OPTION_CACHE_VERSION, 0 );
 		if ( function_exists( 'get_transient' ) ) {
 			$cached = get_transient( $cache_key );
 			if ( is_array( $cached ) && isset( $cached['tools'], $cached['programs'] ) ) {
@@ -1000,56 +1023,71 @@ class Gear_Engine_Price_Comparison {
 		);
 		$hub_url = (string) apply_filters( 'gear_engine_hub_url', $hub_url );
 
-		$chat_url = self::resolve_page_url(
-			'digital-fysio',
-			array( 'fysio-chat', 'ai-chat', 'chat' ),
-			array( 'gae_physio_chat' )
-		);
+		$chat_url = '';
+		if ( $chat_enabled ) {
+			$chat_url = self::resolve_page_url(
+				'digital-fysio',
+				array( 'fysio-chat', 'ai-chat', 'chat' ),
+				array( 'gae_physio_chat' )
+			);
+		}
 
-		$triage_url = self::resolve_page_url(
-			$triage_base,
-			array( 'symptomsjekk', 'symptom-sjekk', 'triage' ),
-			array( class_exists( 'Gear_Engine_Triage' ) ? Gear_Engine_Triage::PICKER_SHORTCODE_TAG : 'gear_engine_triage_picker' )
-		);
+		$triage_url = '';
+		if ( $triage_enabled ) {
+			$triage_url = self::resolve_page_url(
+				$triage_base,
+				array( 'symptomsjekk', 'symptom-sjekk', 'triage' ),
+				array( class_exists( 'Gear_Engine_Triage' ) ? Gear_Engine_Triage::PICKER_SHORTCODE_TAG : 'gear_engine_triage_picker' )
+			);
+		}
 
-		$priser_url = self::resolve_page_url(
-			'priser',
-			array( 'sammenlign-priser', 'pris-sammenligning', 'prissammenligning', 'prisguide' ),
-			array( self::SHORTCODE_TAG, self::SHORTCODE_ALIAS )
-		);
-		$priser_url = (string) apply_filters( 'gear_engine_priser_url', $priser_url );
+		$priser_url = '';
+		if ( $catalog_enabled ) {
+			$priser_url = self::resolve_page_url(
+				'priser',
+				array( 'sammenlign-priser', 'pris-sammenligning', 'prissammenligning', 'prisguide' ),
+				array( self::SHORTCODE_TAG, self::SHORTCODE_ALIAS )
+			);
+			$priser_url = (string) apply_filters( 'gear_engine_priser_url', $priser_url );
+		}
 
-		$programs_url = self::resolve_page_url(
-			$program_base,
-			array( 'treningsprogram', 'rehabilitering', 'ovelser' ),
-			array( class_exists( 'Gear_Engine_Protocol_Viewer' ) ? Gear_Engine_Protocol_Viewer::SHORTCODE_TAG : 'gear_engine_protocols' )
-		);
+		$programs_url = '';
+		if ( $protocols_enabled ) {
+			$programs_url = self::resolve_page_url(
+				$program_base,
+				array( 'treningsprogram', 'rehabilitering', 'ovelser' ),
+				array( class_exists( 'Gear_Engine_Protocol_Viewer' ) ? Gear_Engine_Protocol_Viewer::SHORTCODE_TAG : 'gear_engine_protocols' )
+			);
+		}
 
-		$tools = array(
-			array(
+		$tools = array();
+		if ( $chat_enabled ) {
+			$tools[] = array(
 				'type'     => 'tool',
 				'title'    => __( 'Digital fysio (AI-chat)', 'gear-engine' ),
 				'subtitle' => __( 'Spør fysio-assistenten om plager, øvelser og utstyr', 'gear-engine' ),
 				'keywords' => 'chat ai fysioterapeut spørsmål råd veiledning smerter',
 				'icon'     => 'forum',
 				'url'      => $chat_url,
-			),
-			array(
+			);
+		}
+		if ( $triage_enabled ) {
+			$tools[] = array(
 				'type'     => 'tool',
 				'title'    => __( 'Symptomsjekker – Velg kroppsdel', 'gear-engine' ),
 				'subtitle' => __( 'Interaktiv kartlegging av ledd- og muskelsmerter', 'gear-engine' ),
 				'keywords' => 'symptomsjekk triage vondt smerte skade sjekk',
 				'icon'     => 'medical_services',
 				'url'      => $triage_url,
-			),
-			array(
-				'type'     => 'tool',
-				'title'    => __( 'Utstyrsvelgere (Oversikt)', 'gear-engine' ),
-				'subtitle' => __( 'Interaktive velgere tilpasset leddbelastning, plass og budsjett', 'gear-engine' ),
-				'keywords' => 'utstyrsvelger kjøpsveileder guide anbefaling velger utstyr',
-				'icon'     => 'explore',
-				'url'      => $hub_url,
-			),
+			);
+		}
+		$tools[] = array(
+			'type'     => 'tool',
+			'title'    => __( 'Utstyrsvelgere (Oversikt)', 'gear-engine' ),
+			'subtitle' => __( 'Interaktive velgere tilpasset leddbelastning, plass og budsjett', 'gear-engine' ),
+			'keywords' => 'utstyrsvelger kjøpsveileder guide anbefaling velger utstyr',
+			'icon'     => 'explore',
+			'url'      => $hub_url,
 		);
 
 		$picker_tools = array();
@@ -1146,34 +1184,36 @@ class Gear_Engine_Price_Comparison {
 		}
 		$tools = array_merge( $tools, $picker_tools );
 
-		$region_cards = class_exists( 'Gear_Engine_Triage' ) ? Gear_Engine_Triage::get_region_cards() : array(
-			array( 'region' => 'kne', 'label' => 'Kne', 'subtitle' => 'Smerter foran, på siden eller inne i kneet' ),
-			array( 'region' => 'rygg', 'label' => 'Korsrygg og rygg', 'subtitle' => 'Kink, stivhet eller utstrålende smerter i ryggen' ),
-			array( 'region' => 'skulder', 'label' => 'Skulder', 'subtitle' => 'Smerter ved løft, rotasjonsplager eller stiv skulder' ),
-			array( 'region' => 'nakke', 'label' => 'Nakke', 'subtitle' => 'Stiv nakke, spenningshodepine eller utstråling i arm' ),
-			array( 'region' => 'hofte', 'label' => 'Hofte og lyske', 'subtitle' => 'Smerter på utsiden av hoften, i lysken eller setet' ),
-			array( 'region' => 'fot-ankel', 'label' => 'Fot og ankel', 'subtitle' => 'Overtråkk, akillesplager eller smerter under foten' ),
-		);
-
-		foreach ( $region_cards as $card ) {
-			$region_slug = sanitize_key( (string) ( $card['region'] ?? '' ) );
-			if ( '' === $region_slug ) {
-				continue;
-			}
-			$label    = (string) ( $card['label'] ?? ucfirst( $region_slug ) );
-			$subtitle = (string) ( $card['subtitle'] ?? __( 'Start symptomsjekk for denne kroppsdelen', 'gear-engine' ) );
-			$tools[]  = array(
-				'type'     => 'triage',
-				'title'    => sprintf( __( 'Symptomsjekk: %s', 'gear-engine' ), $label ),
-				'subtitle' => $subtitle,
-				'keywords' => 'symptomsjekk triage smerter vondt ' . mb_strtolower( $label . ' ' . $subtitle, 'UTF-8' ),
-				'icon'     => 'clinical_notes',
-				'url'      => trailingslashit( $triage_url ) . $region_slug . '/',
+		if ( $triage_enabled ) {
+			$region_cards = class_exists( 'Gear_Engine_Triage' ) ? Gear_Engine_Triage::get_region_cards() : array(
+				array( 'region' => 'kne', 'label' => 'Kne', 'subtitle' => 'Smerter foran, på siden eller inne i kneet' ),
+				array( 'region' => 'rygg', 'label' => 'Korsrygg og rygg', 'subtitle' => 'Kink, stivhet eller utstrålende smerter i ryggen' ),
+				array( 'region' => 'skulder', 'label' => 'Skulder', 'subtitle' => 'Smerter ved løft, rotasjonsplager eller stiv skulder' ),
+				array( 'region' => 'nakke', 'label' => 'Nakke', 'subtitle' => 'Stiv nakke, spenningshodepine eller utstråling i arm' ),
+				array( 'region' => 'hofte', 'label' => 'Hofte og lyske', 'subtitle' => 'Smerter på utsiden av hoften, i lysken eller setet' ),
+				array( 'region' => 'fot-ankel', 'label' => 'Fot og ankel', 'subtitle' => 'Overtråkk, akillesplager eller smerter under foten' ),
 			);
+
+			foreach ( $region_cards as $card ) {
+				$region_slug = sanitize_key( (string) ( $card['region'] ?? '' ) );
+				if ( '' === $region_slug ) {
+					continue;
+				}
+				$label    = (string) ( $card['label'] ?? ucfirst( $region_slug ) );
+				$subtitle = (string) ( $card['subtitle'] ?? __( 'Start symptomsjekk for denne kroppsdelen', 'gear-engine' ) );
+				$tools[]  = array(
+					'type'     => 'triage',
+					'title'    => sprintf( __( 'Symptomsjekk: %s', 'gear-engine' ), $label ),
+					'subtitle' => $subtitle,
+					'keywords' => 'symptomsjekk triage smerter vondt ' . mb_strtolower( $label . ' ' . $subtitle, 'UTF-8' ),
+					'icon'     => 'clinical_notes',
+					'url'      => trailingslashit( $triage_url ) . $region_slug . '/',
+				);
+			}
 		}
 
 		$programs = array();
-		if ( class_exists( 'Gear_Engine_Protocol_Viewer' ) ) {
+		if ( $protocols_enabled && class_exists( 'Gear_Engine_Protocol_Viewer' ) ) {
 			foreach ( Gear_Engine_Protocol_Viewer::get_listed_protocols() as $proto ) {
 				$slug        = sanitize_title( (string) ( $proto['slug'] ?? '' ) );
 				$name        = (string) ( $proto['name'] ?? '' );
@@ -1196,7 +1236,7 @@ class Gear_Engine_Price_Comparison {
 			}
 		}
 
-		if ( empty( $programs ) ) {
+		if ( $protocols_enabled && empty( $programs ) ) {
 			$default_programs = array(
 				array(
 					'slug'     => 'fremre-knesmerter',
@@ -1249,11 +1289,12 @@ class Gear_Engine_Price_Comparison {
 		}
 
 		$index = array(
-			'priserUrl'   => $priser_url,
-			'hubUrl'      => $hub_url,
-			'programsUrl' => $programs_url,
-			'tools'       => $tools,
-			'programs'    => $programs,
+			'catalogEnabled' => $catalog_enabled,
+			'priserUrl'      => $priser_url,
+			'hubUrl'         => $hub_url,
+			'programsUrl'    => $programs_url,
+			'tools'          => $tools,
+			'programs'       => $programs,
 		);
 		if ( function_exists( 'set_transient' ) ) {
 			set_transient( $cache_key, $index, HOUR_IN_SECONDS );
@@ -1288,7 +1329,10 @@ class Gear_Engine_Price_Comparison {
 		$encoded_search_index = rawurlencode( (string) wp_json_encode( $search_index ) );
 		$placeholder          = sanitize_text_field( (string) $atts['placeholder'] );
 		$max_width            = sanitize_text_field( (string) $atts['max_width'] );
+		$catalog_enabled      = isset( $search_index['catalogEnabled'] ) ? (bool) $search_index['catalogEnabled'] : self::is_catalog_enabled();
 		$priser_url           = ! empty( $search_index['priserUrl'] ) ? (string) $search_index['priserUrl'] : ( function_exists( 'home_url' ) ? home_url( '/priser/' ) : '/priser/' );
+		$hub_url              = ! empty( $search_index['hubUrl'] ) ? (string) $search_index['hubUrl'] : ( function_exists( 'home_url' ) ? home_url( '/utstyrsvelgere/' ) : '/utstyrsvelgere/' );
+		$form_action          = $catalog_enabled ? $priser_url : $hub_url;
 		static $search_instance = 0;
 		$search_instance++;
 		$listbox_id = 'ge-standalone-suggest-' . $search_instance;
@@ -1300,9 +1344,10 @@ class Gear_Engine_Price_Comparison {
 				class="ge-m3-standalone-search"
 				data-feed-url="<?php echo esc_url( $feed_rest_url ); ?>"
 				data-search-index="<?php echo esc_attr( $encoded_search_index ); ?>"
+				data-catalog-enabled="<?php echo esc_attr( $catalog_enabled ? 'true' : 'false' ); ?>"
 				data-placeholder="<?php echo esc_attr( $placeholder ); ?>"
 			>
-				<form class="ge-m3-search-box" role="search" method="get" action="<?php echo esc_url( $priser_url ); ?>">
+				<form class="ge-m3-search-box" role="search" method="get" action="<?php echo esc_url( $form_action ); ?>">
 					<span class="ge-m3-search-icon"><span class="material-symbols-outlined" aria-hidden="true">search</span></span>
 					<input type="search" name="q" class="ge-m3-search-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="<?php echo esc_attr( $listbox_id ); ?>" enterkeyhint="search" autocomplete="off" placeholder="<?php echo esc_attr( $placeholder ); ?>" aria-label="<?php esc_attr_e( 'Søk på hele nettstedet', 'gear-engine' ); ?>">
 					<button type="button" class="ge-m3-search-mic ge-m3-icon-btn m3-sl" aria-label="<?php esc_attr_e( 'Søk med stemmen', 'gear-engine' ); ?>" title="<?php esc_attr_e( 'Søk med stemmen', 'gear-engine' ); ?>">
@@ -1326,6 +1371,13 @@ class Gear_Engine_Price_Comparison {
 	 * @return string Rendered HTML.
 	 */
 	public function render( $atts = array() ): string {
+		if ( ! self::is_catalog_enabled() ) {
+			if ( function_exists( 'current_user_can' ) && current_user_can( 'manage_options' ) ) {
+				return '<p class="gear-engine-notice">' . esc_html__( 'Prissammenlignings-katalogen er deaktivert i Gear Engine → Innstillinger.', 'gear-engine' ) . '</p>';
+			}
+			return '';
+		}
+
 		$atts = shortcode_atts(
 			array(
 				'department' => '',

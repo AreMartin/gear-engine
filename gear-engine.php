@@ -99,7 +99,10 @@ function gear_engine_init_plugin(): void {
 
 	// Instantiate enabled modules. Remove entries via the
 	// gear_engine_modules filter to disable a module on a per-site basis.
-	$modules = apply_filters( 'gear_engine_modules', gear_engine_default_modules() );
+	$modules = apply_filters(
+		'gear_engine_modules',
+		Gear_Engine_Settings::filter_active_module_classes( gear_engine_default_modules() )
+	);
 	foreach ( (array) $modules as $module ) {
 		if ( is_string( $module ) && class_exists( $module ) ) {
 			new $module();

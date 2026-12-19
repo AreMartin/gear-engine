@@ -464,6 +464,10 @@ assert_test(
 	'JS implements modal store metrics, telemetry, WCAG active option attrs, mic guard, and focus restoration'
 );
 
+// Test 23: Catalog-free Omnisearch support
+assert_test( strpos( $search_shortcode_html, 'data-catalog-enabled="' ) !== false, 'render_search_shortcode emits data-catalog-enabled attribute' );
+assert_test( strpos( $js_content, 'isCatalogActive' ) !== false && strpos( $js_content, 'Vis flere produkttreff' ) !== false, 'JS supports catalog-free Omnisearch with inline expand button' );
+
 echo "========================================================\n";
 if ( $failed === 0 ) {
 	echo "ALL PRICE COMPARISON TESTS PASSED ($passed/$passed)\n";

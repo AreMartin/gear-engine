@@ -255,7 +255,53 @@ if ( ! defined( 'ABSPATH' ) ) {
 			</div>
 		</div>
 
-		<!-- 3. Avanserte synkinnstillinger (sammenleggbar) -->
+		<!-- 3. Aktive moduler og gradvis lansering -->
+		<div class="gae-admin-card">
+			<div class="gae-feeds-card-header" style="margin-bottom:12px;">
+				<div class="gae-feeds-card-title">
+					<span class="dashicons dashicons-admin-plugins"></span>
+					<div>
+						<h3><?php esc_html_e( 'Aktive moduler og gradvis lansering', 'gear-engine' ); ?></h3>
+						<p class="description">
+							<?php esc_html_e( 'Velg hvilke valgfrie moduler som skal være aktive på nettstedet. Produktsynk, Utstyrsvelgerne, Omnisearch og detaljmodalen er alltid aktive.', 'gear-engine' ); ?>
+						</p>
+					</div>
+				</div>
+			</div>
+			<input type="hidden" name="gear_engine_active_modules[_saved]" value="1" />
+			<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;">
+				<label style="display:flex; gap:8px; align-items:flex-start; padding:10px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; cursor:pointer;">
+					<input type="checkbox" name="gear_engine_active_modules[price_comparison]" value="1" <?php checked( ! empty( $active_mods['price_comparison'] ) ); ?> style="margin-top:3px;" />
+					<span>
+						<strong><?php esc_html_e( 'Prissammenlignings-katalog (/priser/)', 'gear-engine' ); ?></strong><br />
+						<span class="description"><?php esc_html_e( 'Aktiverer katalogsiden [gear_engine_price_comparison]. Innleste feed-produkter vises alltid i Omnisearch uansett.', 'gear-engine' ); ?></span>
+					</span>
+				</label>
+				<label style="display:flex; gap:8px; align-items:flex-start; padding:10px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; cursor:pointer;">
+					<input type="checkbox" name="gear_engine_active_modules[triage]" value="1" <?php checked( ! empty( $active_mods['triage'] ) ); ?> style="margin-top:3px;" />
+					<span>
+						<strong><?php esc_html_e( 'Symptomsjekker', 'gear-engine' ); ?></strong><br />
+						<span class="description"><?php esc_html_e( 'Aktiverer kroppsdel-triage ([gear_engine_triage]) og oppføringer i Omnisearch.', 'gear-engine' ); ?></span>
+					</span>
+				</label>
+				<label style="display:flex; gap:8px; align-items:flex-start; padding:10px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; cursor:pointer;">
+					<input type="checkbox" name="gear_engine_active_modules[protocols]" value="1" <?php checked( ! empty( $active_mods['protocols'] ) ); ?> style="margin-top:3px;" />
+					<span>
+						<strong><?php esc_html_e( 'Treningsprogrammer og øvelser', 'gear-engine' ); ?></strong><br />
+						<span class="description"><?php esc_html_e( 'Aktiverer treningsprogrammer ([gear_engine_protocols]), øvelsesbibliotek og søketreff.', 'gear-engine' ); ?></span>
+					</span>
+				</label>
+				<label style="display:flex; gap:8px; align-items:flex-start; padding:10px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; cursor:pointer;">
+					<input type="checkbox" name="gear_engine_active_modules[physio_chat]" value="1" <?php checked( ! empty( $active_mods['physio_chat'] ) ); ?> style="margin-top:3px;" />
+					<span>
+						<strong><?php esc_html_e( 'Digital fysio (AI-chat)', 'gear-engine' ); ?></strong><br />
+						<span class="description"><?php esc_html_e( 'Aktiverer AI-chat ([gae_physio_chat]) og snarvei i Omnisearch.', 'gear-engine' ); ?></span>
+					</span>
+				</label>
+			</div>
+		</div>
+
+		<!-- 4. Avanserte synkinnstillinger (sammenleggbar) -->
 		<details class="gae-advanced-details gae-admin-card">
 			<summary class="gae-advanced-summary">
 				<span class="dashicons dashicons-admin-generic"></span>

@@ -591,6 +591,19 @@
 		var cachedCatProducts = null;
 		var cachedCatCounts = {};
 		var lastZeroQuery = '';
+		var expandedProducts = false;
+		var lastExpandedQuery = '';
+
+		function isCatalogActive(idxObj) {
+			var idx = idxObj || getSearchIndex();
+			if (typeof opts.isCatalogEnabled === 'function') {
+				return !!opts.isCatalogEnabled();
+			}
+			if (typeof opts.catalogEnabled === 'boolean') {
+				return opts.catalogEnabled && !!(idx && idx.priserUrl);
+			}
+			return !!(idx && idx.catalogEnabled !== false && idx.priserUrl);
+		}
 
 		var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 		var recognition = null;
@@ -723,6 +736,7 @@
 			searchInput.removeAttribute('aria-activedescendant');
 			activeIdx = -1;
 			currentActions = [];
+			expandedProducts = false;
 		}
 
 		function scheduleSuggestions(immediate) {
@@ -760,7 +774,8 @@
 		}
 
 		function buildProductUrl(prod) {
-			if (opts.isStandalone) {
+			var idx = getSearchIndex();
+			if (opts.isStandalone || !isCatalogActive(idx)) {
 				try {
 					var curUrl = new URL(window.location.href);
 					curUrl.searchParams.set('open', String(prod.id));
@@ -769,7 +784,7 @@
 					return '?open=' + encodeURIComponent(prod.id);
 				}
 			}
-			var priserUrl = getSearchIndex().priserUrl || '/priser/';
+			var priserUrl = idx.priserUrl || '/priser/';
 			var dept = prod.department || inferDepartment(prod);
 			var sep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
 			return priserUrl + sep + 'dept=' + encodeURIComponent(dept) + '&q=' + encodeURIComponent(prod.name) + '&open=' + encodeURIComponent(prod.id);
@@ -793,6 +808,11 @@
 			}
 
 			var priserUrl = searchIndex.priserUrl || '/priser/';
+			var catalogEnabled = isCatalogActive(searchIndex);
+			if (normQuery !== lastExpandedQuery) {
+				expandedProducts = false;
+				lastExpandedQuery = normQuery;
+			}
 			var catCounts = getCategoryCounts(products);
 
 			// 1. Tools & Triage (ranked)
@@ -809,26 +829,28 @@
 				return scoreIndexItemForQuery(b, normQuery, words) - scoreIndexItemForQuery(a, normQuery, words);
 			}).slice(0, 3);
 
-			// 3. Product Categories (O(1) precomputed counts)
+			// 3. Product Categories (only when catalog page is active)
 			var matchedCategories = [];
-			DEPARTMENTS.forEach(function (dept) {
-				dept.categories.forEach(function (cat) {
-					if (cat === 'Alle') return;
-					if (matchesNormalizedQuery(cat + ' ' + dept.name, words)) {
-						matchedCategories.push({
-							deptId: dept.id,
-							deptName: dept.name,
-							category: cat,
-							count: catCounts[dept.id + '::' + cat] || 0
-						});
-					}
+			if (catalogEnabled) {
+				DEPARTMENTS.forEach(function (dept) {
+					dept.categories.forEach(function (cat) {
+						if (cat === 'Alle') return;
+						if (matchesNormalizedQuery(cat + ' ' + dept.name, words)) {
+							matchedCategories.push({
+								deptId: dept.id,
+								deptName: dept.name,
+								category: cat,
+								count: catCounts[dept.id + '::' + cat] || 0
+							});
+						}
+					});
 				});
-			});
-			matchedCategories.sort(function (a, b) {
-				if ((b.count > 0) !== (a.count > 0)) return b.count > 0 ? 1 : -1;
-				return b.count - a.count;
-			});
-			matchedCategories = matchedCategories.slice(0, 3);
+				matchedCategories.sort(function (a, b) {
+					if ((b.count > 0) !== (a.count > 0)) return b.count > 0 ? 1 : -1;
+					return b.count - a.count;
+				});
+				matchedCategories = matchedCategories.slice(0, 3);
+			}
 
 			// 4. Products (relevance ranked)
 			var matchedProductsAll = products.filter(function (p) {
@@ -845,7 +867,8 @@
 				return String(a.item.name || '').localeCompare(String(b.item.name || ''), 'nb');
 			});
 			var totalMatchedProducts = matchedProductsAll.length;
-			var matchedProducts = matchedProductsAll.slice(0, 4).map(function (entry) { return entry.item; });
+			var productCap = catalogEnabled ? 4 : (expandedProducts ? 20 : 6);
+			var matchedProducts = matchedProductsAll.slice(0, productCap).map(function (entry) { return entry.item; });
 
 			currentActions = [];
 			var html = '';
@@ -955,7 +978,7 @@
 				addSection('Produkter', prodHtml);
 			}
 
-			if (totalMatchedProducts > 0) {
+			if (catalogEnabled && totalMatchedProducts > 0) {
 				var allSep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
 				var allUrl = priserUrl + allSep + 'q=' + encodeURIComponent(rawQuery);
 				var allIdx = currentActions.length;
@@ -974,6 +997,18 @@
 					'</span>' +
 					'<span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>' +
 				'</a>';
+			} else if (!catalogEnabled && !expandedProducts && totalMatchedProducts > productCap) {
+				var expandIdx = currentActions.length;
+				currentActions.push(function () {
+					expandedProducts = true;
+					renderSuggestions();
+				});
+				html += '<button type="button" class="ge-m3-suggest-item ge-m3-suggest-footer m3-sl" role="option" data-suggest-idx="' + expandIdx + '">' +
+					'<span class="ge-m3-suggest-body">' +
+						'<span class="ge-m3-suggest-title">Vis flere produkttreff (' + totalMatchedProducts + ' totalt)</span>' +
+					'</span>' +
+					'<span class="material-symbols-outlined" aria-hidden="true">expand_more</span>' +
+				'</button>';
 			}
 
 			if (!html) {
@@ -985,51 +1020,58 @@
 					return;
 				}
 				if (rawQuery.length >= 2) {
-					var searchAllSep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
-					var searchAllUrl = priserUrl + searchAllSep + 'q=' + encodeURIComponent(rawQuery);
+					var emptyActionsHtml = '';
+					if (catalogEnabled) {
+						var searchAllSep = priserUrl.indexOf('?') !== -1 ? '&' : '?';
+						var searchAllUrl = priserUrl + searchAllSep + 'q=' + encodeURIComponent(rawQuery);
+						var emptyIdx0 = currentActions.length;
+						currentActions.push(function () {
+							closeSuggest();
+							if (opts.onSearchSubmit) {
+								opts.onSearchSubmit(rawQuery);
+							} else {
+								window.location.href = searchAllUrl;
+							}
+						});
+						emptyActionsHtml +=
+							'<a href="' + escapeHtml(searchAllUrl) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx0 + '">' +
+								'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">search</span></span>' +
+								'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Prissammenligning</span><span class="ge-m3-suggest-sub">Søk i hele katalogen etter «' + escapeHtml(rawQuery) + '»</span></span>' +
+							'</a>';
+					}
 					var chatTool = (searchIndex.tools || []).filter(function (t) {
 						var u = String((t && t.url) || '').toLowerCase();
 						return u.indexOf('fysio') !== -1 || u.indexOf('chat') !== -1;
 					})[0];
-					var chatUrl = (chatTool && chatTool.url) ? chatTool.url : '/digital-fysio/';
+					if (chatTool && chatTool.url) {
+						var emptyIdx1 = currentActions.length;
+						currentActions.push(function () {
+							closeSuggest();
+							window.location.href = chatTool.url;
+						});
+						emptyActionsHtml +=
+							'<a href="' + escapeHtml(chatTool.url) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx1 + '">' +
+								'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">forum</span></span>' +
+								'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Digital fysio (AI-chat)</span><span class="ge-m3-suggest-sub">Spør om råd, plager og anbefalt utstyr</span></span>' +
+							'</a>';
+					}
 					var hubUrl = searchIndex.hubUrl || '/utstyrsvelgere/';
-
-					var emptyIdx0 = currentActions.length;
-					currentActions.push(function () {
-						closeSuggest();
-						if (opts.onSearchSubmit) {
-							opts.onSearchSubmit(rawQuery);
-						} else {
-							window.location.href = searchAllUrl;
-						}
-					});
-					var emptyIdx1 = currentActions.length;
-					currentActions.push(function () {
-						closeSuggest();
-						window.location.href = chatUrl;
-					});
 					var emptyIdx2 = currentActions.length;
 					currentActions.push(function () {
 						closeSuggest();
 						window.location.href = hubUrl;
 					});
+					emptyActionsHtml +=
+						'<a href="' + escapeHtml(hubUrl) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx2 + '">' +
+							'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">explore</span></span>' +
+							'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Utstyrsvelgere</span><span class="ge-m3-suggest-sub">Få personlige anbefalinger steg for steg</span></span>' +
+						'</a>';
 
 					suggestEl.innerHTML =
 						'<div class="ge-m3-suggest-empty">' +
 							'<div class="ge-m3-suggest-empty-title">Ingen direkte treff for «' + escapeHtml(rawQuery) + '»</div>' +
 							'<div class="ge-m3-suggest-empty-actions">' +
-								'<a href="' + escapeHtml(searchAllUrl) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx0 + '">' +
-									'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">search</span></span>' +
-									'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Prissammenligning</span><span class="ge-m3-suggest-sub">Søk i hele katalogen etter «' + escapeHtml(rawQuery) + '»</span></span>' +
-								'</a>' +
-								'<a href="' + escapeHtml(chatUrl) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx1 + '">' +
-									'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">forum</span></span>' +
-									'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Digital fysio (AI-chat)</span><span class="ge-m3-suggest-sub">Spør om råd, plager og anbefalt utstyr</span></span>' +
-								'</a>' +
-								'<a href="' + escapeHtml(hubUrl) + '" class="ge-m3-suggest-item m3-sl" role="option" data-suggest-idx="' + emptyIdx2 + '">' +
-									'<span class="ge-m3-suggest-icon"><span class="material-symbols-outlined" aria-hidden="true">explore</span></span>' +
-									'<span class="ge-m3-suggest-body"><span class="ge-m3-suggest-title">Utstyrsvelgere</span><span class="ge-m3-suggest-sub">Få personlige anbefalinger steg for steg</span></span>' +
-								'</a>' +
+								emptyActionsHtml +
 							'</div>' +
 						'</div>';
 					assignOptionAttrs();
@@ -1137,6 +1179,13 @@
 				if (!suggestEl.hidden && activeIdx >= 0 && currentActions[activeIdx]) {
 					e.preventDefault();
 					currentActions[activeIdx]();
+				} else if (!isCatalogActive()) {
+					e.preventDefault();
+					if (!suggestEl.hidden && currentActions.length > 0) {
+						currentActions[0]();
+					} else if ((searchInput.value || '').trim().length >= 1) {
+						scheduleSuggestions(true);
+					}
 				} else if (opts.onSearchSubmit) {
 					e.preventDefault();
 					trackSearchEvent('submit', { query: searchInput.value || '' });
@@ -4140,15 +4189,25 @@
 
 			var placeholder = node.getAttribute('data-placeholder') || 'Søk produkter og veileder...';
 			var feedUrl = node.getAttribute('data-feed-url') || '';
+			var catalogAttr = node.getAttribute('data-catalog-enabled');
 			var hasInlineFeed = node.hasAttribute('data-feed') && !!node.getAttribute('data-feed');
 			var localProducts = hasInlineFeed
 				? normalizeFeedProducts(parseFeedAttr(node))
 				: (Array.isArray(sharedSearchFeed.products) ? sharedSearchFeed.products : []);
 			var localSearchIndex = parseSearchIndexAttr(node);
+			if (catalogAttr === 'false') {
+				localSearchIndex = Object.assign({}, localSearchIndex, { catalogEnabled: false, priserUrl: '' });
+			}
 			if (hasInlineFeed && localProducts.length > 0) {
 				registerSharedFeed(localProducts, localSearchIndex);
 			}
+			var isCatalogActiveForBar = function () {
+				if (hasCatalogRoot) return true;
+				if (catalogAttr === 'false') return false;
+				return !!(localSearchIndex && localSearchIndex.catalogEnabled !== false && localSearchIndex.priserUrl);
+			};
 			var priserUrl = (localSearchIndex && localSearchIndex.priserUrl) ? localSearchIndex.priserUrl : '/priser/';
+			var hubUrl = (localSearchIndex && localSearchIndex.hubUrl) ? localSearchIndex.hubUrl : '/utstyrsvelgere/';
 			var isStandalonePage = !hasCatalogRoot && !(window.GearEnginePriceComp && typeof window.GearEnginePriceComp.openModal === 'function');
 			var modalCtrl = isStandalonePage ? getStandaloneModalController(localProducts, localSearchIndex) : null;
 
@@ -4156,7 +4215,7 @@
 			if (!searchBox) {
 				var fallbackListboxId = 'ge-standalone-suggest-' + (++omniInstanceCounter);
 				node.innerHTML =
-					'<form class="ge-m3-search-box" role="search" method="get" action="' + escapeHtml(priserUrl) + '">' +
+					'<form class="ge-m3-search-box" role="search" method="get" action="' + escapeHtml(isCatalogActiveForBar() ? priserUrl : hubUrl) + '">' +
 						'<span class="ge-m3-search-icon"><span class="material-symbols-outlined" aria-hidden="true">search</span></span>' +
 						'<input type="search" name="q" class="ge-m3-search-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="' + escapeHtml(fallbackListboxId) + '" enterkeyhint="search" autocomplete="off" placeholder="' + escapeHtml(placeholder) + '" aria-label="Søk på hele nettstedet">' +
 						'<button type="button" class="ge-m3-search-mic ge-m3-icon-btn m3-sl" aria-label="Søk med stemmen" title="Søk med stemmen">' +
@@ -4202,8 +4261,11 @@
 			if (searchBox && searchBox.tagName === 'FORM') {
 				searchBox.addEventListener('submit', function (e) {
 					var q = searchInput ? (searchInput.value || '').trim() : '';
-					if (!q) {
+					if (!q || !isCatalogActiveForBar()) {
 						e.preventDefault();
+						if (q && omniCtrl) {
+							omniCtrl.refresh();
+						}
 					}
 				});
 			}
@@ -4226,6 +4288,7 @@
 				suggestEl: suggestEl,
 				getProducts: function () { return localProducts; },
 				getSearchIndex: function () { return localSearchIndex; },
+				isCatalogEnabled: isCatalogActiveForBar,
 				isStandalone: isStandalonePage,
 				onInputChange: function (val) {
 					if (window.GearEnginePriceComp && typeof window.GearEnginePriceComp.setSearchQuery === 'function') {

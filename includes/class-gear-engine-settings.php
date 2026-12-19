@@ -22,6 +22,11 @@ class Gear_Engine_Settings {
 	public const PAGE_SLUG = 'gear-affiliate-engine';
 
 	/**
+	 * Option name storing enabled/disabled optional modules.
+	 */
+	public const OPTION_ACTIVE_MODULES = 'gear_engine_active_modules';
+
+	/**
 	 * Option group name.
 	 */
 	public const OPTION_GROUP   = 'gae_settings_group';
@@ -560,6 +565,131 @@ class Gear_Engine_Settings {
 				'id'          => 'gear_engine_disable_general_exercises',
 				'label'       => __( 'Disable general suggestions', 'gear-engine' ),
 				'description' => __( 'When checked, the chat only suggests exercises from Approved protocols. Otherwise it may choose from Low and Moderate risk exercises for the body area and labels them as general guidance.', 'gear-engine' ),
+			)
+		);
+
+		register_setting(
+			self::OPTION_GROUP,
+			self::OPTION_ACTIVE_MODULES,
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( $this, 'sanitize_active_modules' ),
+				'default'           => self::get_default_active_modules(),
+			)
+		);
+	}
+
+	/**
+	 * Default active state for toggleable feature modules.
+	 *
+	 * Core (feed sync, exercise_gear CPT, Gear Picker, Omnisearch + product modal)
+	 * is always active regardless of these flags.
+	 *
+	 * @return array<string, bool>
+	 */
+	public static function get_default_active_modules(): array {
+		return array(
+			'price_comparison' => true,
+			'triage'           => true,
+			'protocols'        => true,
+			'physio_chat'      => true,
+		);
+	}
+
+	/**
+	 * Get normalized active states for toggleable modules.
+	 *
+	 * @return array<string, bool>
+	 */
+	public static function get_active_modules(): array {
+		$defaults = self::get_default_active_modules();
+		$saved    = get_option( self::OPTION_ACTIVE_MODULES, false );
+		if ( ! is_array( $saved ) ) {
+			return $defaults;
+		}
+		$resolved = array();
+		foreach ( $defaults as $key => $default_val ) {
+			$resolved[ $key ] = ! empty( $saved[ $key ] );
+		}
+		return $resolved;
+	}
+
+	/**
+	 * Check whether an optional feature module is enabled.
+	 *
+	 * @param string $module_key One of price_comparison, triage, protocols, physio_chat.
+	 * @return bool
+	 */
+	public static function is_module_enabled( string $module_key ): bool {
+		$active  = self::get_active_modules();
+		$enabled = $active[ $module_key ] ?? true;
+		return (bool) apply_filters( 'gear_engine_is_module_enabled', $enabled, $module_key );
+	}
+
+	/**
+	 * Sanitize active modules option array and flush search index caches.
+	 *
+	 * @param mixed $value Submitted option value.
+	 * @return array<string, int>
+	 */
+	public function sanitize_active_modules( $value ): array {
+		$input = is_array( $value ) ? $value : array();
+		$clean = array( '_saved' => 1 );
+		foreach ( array_keys( self::get_default_active_modules() ) as $key ) {
+			$clean[ $key ] = ! empty( $input[ $key ] ) ? 1 : 0;
+		}
+		if ( class_exists( 'Gear_Engine_Price_Comparison' ) && method_exists( 'Gear_Engine_Price_Comparison', 'flush_cache' ) ) {
+			Gear_Engine_Price_Comparison::flush_cache();
+		}
+		return $clean;
+	}
+
+	/**
+	 * Filter default module class list based on saved module toggles.
+	 *
+	 * Note: Gear_Engine_Price_Comparison stays loaded because it owns Omnisearch,
+	 * the product detail modal, and Gear_Engine_Price_Comparison::get_feed().
+	 *
+	 * @param string[] $classes Module class names.
+	 * @return string[]
+	 */
+	public static function filter_active_module_classes( array $classes ): array {
+		$triage_on    = self::is_module_enabled( 'triage' );
+		$protocols_on = self::is_module_enabled( 'protocols' );
+		$chat_on      = self::is_module_enabled( 'physio_chat' );
+
+		$disabled = array();
+		if ( ! $triage_on ) {
+			$disabled['Gear_Engine_Triage'] = true;
+		}
+		if ( ! $protocols_on ) {
+			$disabled['Gear_Engine_Protocol_Viewer']   = true;
+			$disabled['Gear_Engine_Protocol_Manager']  = true;
+			$disabled['Gear_Engine_Protocol_Autofill'] = true;
+			$disabled['Gear_Engine_Coverage_Report']   = true;
+			$disabled['Gear_Engine_Rehab_Setup']       = true;
+			$disabled['Gear_Engine_Exercise_Importer'] = true;
+			$disabled['Gear_Engine_Starter_Rehab']     = true;
+			if ( ! $chat_on ) {
+				$disabled['Gear_Engine_Exercises_CPT'] = true;
+				$disabled['Gear_Engine_Protocols']     = true;
+			}
+		}
+		if ( ! $chat_on ) {
+			$disabled['Gear_Engine_Physio_Chat']        = true;
+			$disabled['Gear_Engine_Exercise_Selection'] = true;
+		}
+
+		if ( empty( $disabled ) ) {
+			return $classes;
+		}
+
+		return array_values(
+			array_filter(
+				$classes,
+				static function ( string $class_name ) use ( $disabled ): bool {
+					return ! isset( $disabled[ $class_name ] );
+				}
 			)
 		);
 	}
@@ -1287,6 +1417,7 @@ class Gear_Engine_Settings {
 		$max_price    = (float) get_option( 'gae_max_price', 0 );
 		$min_discount = (float) get_option( 'gae_min_discount_pct', 0 );
 		$only_stock   = (bool) get_option( 'gae_only_in_stock', false );
+		$active_mods  = self::get_active_modules();
 		$page_slug    = self::PAGE_SLUG;
 		$option_group = self::OPTION_GROUP;
 

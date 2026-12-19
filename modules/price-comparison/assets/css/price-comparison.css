@@ -1153,6 +1153,7 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 
 /* List Item (M3 Search View List Item) */
 .ge-price-comp-wrapper a.ge-m3-suggest-item,
+.ge-price-comp-wrapper button.ge-m3-suggest-item,
 .ge-m3-suggest-item {
 	display: flex;
 	align-items: center;
@@ -1165,6 +1166,14 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	cursor: pointer;
 	box-sizing: border-box;
 	transition: background-color 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.ge-price-comp-wrapper button.ge-m3-suggest-item {
+	width: 100%;
+	border: 0;
+	background: transparent;
+	text-align: left;
+	font: inherit;
 }
 
 .ge-price-comp-wrapper a.ge-m3-suggest-item:hover,

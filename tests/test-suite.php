@@ -2670,6 +2670,87 @@ assert_test(
 	'omnisearch_ap1: get_global_search_index dynamically includes all expected gear pickers' . ( empty( $missing_pickers ) ? '' : ' (missing: ' . implode( ', ', $missing_pickers ) . ')' )
 );
 
+// TEST 26: Gradual Launch Module Toggles & Catalog-Free Omnisearch
+echo "\nRunning Suite 26: Module launch switches & catalog-free Omnisearch...\n";
+$all_module_classes = array(
+	'Gear_Engine_Settings',
+	'Gear_Engine_CPT',
+	'Gear_Engine_Sync_Engine',
+	'Gear_Engine_Gear_Picker',
+	'Gear_Engine_Price_Comparison',
+	'Gear_Engine_Triage',
+	'Gear_Engine_Protocol_Viewer',
+	'Gear_Engine_Exercises_CPT',
+	'Gear_Engine_Protocols',
+	'Gear_Engine_Physio_Chat',
+	'Gear_Engine_Exercise_Selection',
+);
+$sanitized_minimal = $settings_module->sanitize_active_modules( array( '_saved' => 1 ) );
+$GLOBALS['wp_options'][ Gear_Engine_Settings::OPTION_ACTIVE_MODULES ] = $sanitized_minimal;
+$filtered_minimal = Gear_Engine_Settings::filter_active_module_classes( $all_module_classes );
+assert_test(
+	in_array( 'Gear_Engine_Settings', $filtered_minimal, true )
+	&& in_array( 'Gear_Engine_CPT', $filtered_minimal, true )
+	&& in_array( 'Gear_Engine_Sync_Engine', $filtered_minimal, true )
+	&& in_array( 'Gear_Engine_Gear_Picker', $filtered_minimal, true )
+	&& in_array( 'Gear_Engine_Price_Comparison', $filtered_minimal, true )
+	&& ! in_array( 'Gear_Engine_Triage', $filtered_minimal, true )
+	&& ! in_array( 'Gear_Engine_Protocol_Viewer', $filtered_minimal, true )
+	&& ! in_array( 'Gear_Engine_Exercises_CPT', $filtered_minimal, true )
+	&& ! in_array( 'Gear_Engine_Physio_Chat', $filtered_minimal, true ),
+	'modules_toggle: Disabling optional modules keeps Core, Gear Picker, and Omnisearch/Feed active'
+);
+
+$GLOBALS['wp_options'][ Gear_Engine_Settings::OPTION_ACTIVE_MODULES ] = $settings_module->sanitize_active_modules( array( 'physio_chat' => 1 ) );
+$filtered_chat_only = Gear_Engine_Settings::filter_active_module_classes( $all_module_classes );
+assert_test(
+	in_array( 'Gear_Engine_Physio_Chat', $filtered_chat_only, true )
+	&& in_array( 'Gear_Engine_Exercises_CPT', $filtered_chat_only, true )
+	&& ! in_array( 'Gear_Engine_Protocol_Viewer', $filtered_chat_only, true ),
+	'modules_toggle: Enabling Chat without Protocols retains Exercise CPT dependency'
+);
+
+$GLOBALS['wp_options'][ Gear_Engine_Settings::OPTION_ACTIVE_MODULES ] = $sanitized_minimal;
+assert_test( false === Gear_Engine_Price_Comparison::is_catalog_enabled(), 'modules_toggle: is_catalog_enabled returns false when price_comparison is disabled' );
+$pc_mod_instance   = new Gear_Engine_Price_Comparison();
+$pc_disabled_html  = $pc_mod_instance->render();
+assert_test(
+	false === strpos( $pc_disabled_html, 'fysionett-prissok-root' ) && false !== strpos( $pc_disabled_html, 'deaktivert' ),
+	'modules_toggle: Catalog shortcode hides catalog and shows admin notice when price_comparison is disabled'
+);
+
+$minimal_index = Gear_Engine_Price_Comparison::get_global_search_index();
+$minimal_types = array_column( $minimal_index['tools'] ?? array(), 'type' );
+assert_test(
+	false === ( $minimal_index['catalogEnabled'] ?? true )
+	&& '' === ( $minimal_index['priserUrl'] ?? 'non-empty' )
+	&& empty( $minimal_index['programs'] )
+	&& ! in_array( 'triage', $minimal_types, true ),
+	'modules_toggle: Search index removes catalog, triage, and programs when disabled'
+);
+$minimal_urls = implode( ' ', array_column( $minimal_index['tools'] ?? array(), 'url' ) );
+assert_test( false === strpos( $minimal_urls, 'digital-fysio' ) && false !== strpos( $minimal_urls, 'type=treadmill' ), 'modules_toggle: Search index removes AI chat and keeps Gear Pickers active' );
+
+$minimal_search_html = $pc_mod_instance->render_search_shortcode();
+assert_test(
+	false !== strpos( $minimal_search_html, 'data-catalog-enabled="false"' )
+	&& false !== strpos( $minimal_search_html, '/wp-json/gear-engine/v1/search-feed' ),
+	'modules_toggle: Omnisearch shortcode stays active with search-feed REST URL even when price_comparison is off'
+);
+if ( ! function_exists( 'get_the_terms' ) ) {
+	function get_the_terms( $post_id, $taxonomy ) {
+		return false;
+	}
+}
+$rest_with_catalog_off = Gear_Engine_Price_Comparison::rest_get_search_feed();
+$rest_data_off         = ( $rest_with_catalog_off instanceof WP_REST_Response ) ? $rest_with_catalog_off->data : $rest_with_catalog_off;
+assert_test(
+	! empty( $rest_data_off['products'] ) && count( $rest_data_off['products'] ) >= 1,
+	'modules_toggle: Imported feed products continue appearing in Omnisearch REST payload when catalog is off'
+);
+
+unset( $GLOBALS['wp_options'][ Gear_Engine_Settings::OPTION_ACTIVE_MODULES ] );
+
 echo "========================================================\n";
-echo "ALL TESTS PASSED SUCCESSFULLY! (25/25 suites passed)\n";
+echo "ALL TESTS PASSED SUCCESSFULLY! (26/26 suites passed)\n";
 echo "========================================================\n";
