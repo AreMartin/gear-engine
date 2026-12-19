@@ -1268,11 +1268,65 @@
 					go( stepIdx, 'backward' );
 				} else if ( act === 'detail' ) {
 					var detailId = target.getAttribute( 'data-id' ) || '';
+					var prod = items.filter( function ( item ) {
+						return String( item.id ) === String( detailId );
+					} )[ 0 ] || null;
 					if ( detailId ) {
+						trackEvent( 'detail_open', { productId: detailId } );
+					}
+					var openedRichModal = false;
+					if ( prod && window.GearEnginePriceComparison && typeof window.GearEnginePriceComparison.openProductModal === 'function' ) {
+						var formattedSpecs = {};
+						if ( prod.modal_specs && typeof prod.modal_specs === 'object' && Object.keys( prod.modal_specs ).length > 0 ) {
+							formattedSpecs = prod.modal_specs;
+						} else {
+							( ( config && config.pills ) || [] ).forEach( function ( pDef ) {
+								var val = getSpec( prod, pDef.field );
+								if ( val === null || val === undefined || val === '' ) {
+									return;
+								}
+								var guessed = isEst( prod, pDef.field );
+								if ( guessed && typeof val === 'boolean' ) {
+									return;
+								}
+								var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
+								var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
+								var txt;
+								if ( typeof val === 'boolean' ) {
+									txt = val ? 'Ja' : 'Nei';
+								} else {
+									txt = pDef.text || String( val );
+									if ( typeof val === 'number' || typeof val === 'string' ) {
+										txt = txt.replace( '{v}', guessed ? ( 'ca. ' + val ) : val );
+									}
+								}
+								formattedSpecs[ label ] = txt;
+							} );
+						}
+						openedRichModal = !! window.GearEnginePriceComparison.openProductModal(
+							{
+								id: prod.id,
+								name: prod.name,
+								brand: prod.brand,
+								shop: prod.shop,
+								category: prod.category || ( config && config.label ) || '',
+								ean: prod.ean || '',
+								price: prod.price,
+								old: prod.old,
+								discount: prod.discount || 0,
+								img: prod.img,
+								url: prod.url,
+								inStock: prod.inStock !== false,
+								stores: prod.stores || null,
+								modalSpecs: formattedSpecs
+							},
+							{ hidePickerLink: true }
+						);
+					}
+					if ( ! openedRichModal && detailId ) {
 						state.lastSheetTrigger = target;
 						state.detailId = detailId;
 						state.sheet = 'detail';
-						trackEvent( 'detail_open', { productId: detailId } );
 						renderSheetOverlay();
 					}
 				} else if ( act === 'how-we-rank' ) {

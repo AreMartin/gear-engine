@@ -897,17 +897,21 @@ Gear_Engine_Gear_Picker::maybe_flush_cache_on_delete( 502, $gear_post );
 t( 'deleted_post: ignores post/page and flushes cache only for exercise_gear',
 	0 === $calls_after_non_gear && 1 === $GLOBALS['_test_update_option_calls'] );
 
-// Asset enqueuing: render() loads only gear-picker assets, not price-comparison.
+// Asset enqueuing: render() loads gear-picker and shared price-comparison modal assets.
 $GLOBALS['_test_enqueued_styles']  = array();
 $GLOBALS['_test_enqueued_scripts'] = array();
 $picker_instance = new Gear_Engine_Gear_Picker();
 $rendered_picker = $picker_instance->render( array( 'type' => 'treadmill' ) );
-t( 'render: enqueues gear-engine-gear-picker and does NOT enqueue gear-engine-price-comparison',
+t( 'render: enqueues gear-engine-gear-picker and shared gear-engine-price-comparison modal assets',
 	in_array( 'gear-engine-gear-picker', $GLOBALS['_test_enqueued_styles'], true )
 	&& in_array( 'gear-engine-gear-picker', $GLOBALS['_test_enqueued_scripts'], true )
-	&& ! in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_styles'], true )
-	&& ! in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_scripts'], true )
+	&& in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_styles'], true )
+	&& in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_scripts'], true )
 	&& false !== strpos( $rendered_picker, 'gear-engine-picker' ) );
+$picker_js_src = (string) file_get_contents( __DIR__ . '/../../modules/gear-picker/assets/js/gear-picker.js' );
+t( 'detail: routes Detaljer button through shared GearEnginePriceComparison.openProductModal with hidePickerLink',
+	false !== strpos( $picker_js_src, 'GearEnginePriceComparison.openProductModal' )
+	&& false !== strpos( $picker_js_src, 'hidePickerLink: true' ) );
 
 $GLOBALS['_test_transients']['gear_engine_picker_cache_warming'] = 1;
 t( 'cache warm: skips when lock transient is active', array() === Gear_Engine_Gear_Picker::warm_caches() );

@@ -1419,6 +1419,8 @@ class Gear_Engine_Gear_Picker {
 
 		wp_enqueue_style( 'gear-engine-gear-picker' );
 		wp_enqueue_script( 'gear-engine-gear-picker' );
+		wp_enqueue_style( 'gear-engine-price-comparison' );
+		wp_enqueue_script( 'gear-engine-price-comparison' );
 
 		ob_start();
 		include GEAR_ENGINE_PATH . 'modules/gear-picker/templates/picker-container.php';
