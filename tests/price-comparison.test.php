@@ -880,6 +880,62 @@ foreach ( array( 9201, 9202, 9203, 9301, 9302, 9303, 9311, 9312, 9313, 9314, 931
 	unset( $mock_post_meta[ $tmp_id ], $mock_terms[ $tmp_id ] );
 }
 
+// Test 30: 4-layer merge pyramid (MPN, Nordic SKU-in-GTIN, promo fluff stripping) & per-store originalPrice
+$p_l2_tp = $mk_post( 9401, 'Abilica - TM 45 BT', '417530', 12999, 'Treningspartner', 'Tredemøller' );
+$p_l2_sg = $mk_post( 9402, 'Løpemaskin Premium Pro', '7051949999991', 13999, 'Abilica (Sportgymbutikken)', 'Tredemøller' );
+$mock_post_meta[9402][ Gear_Engine_CPT::META_MPN ] = 'SU-417530';
+
+$p_l3_tp = $mk_post( 9403, 'Abilica - Mill 30 Tredemølle', '374661', 14999, 'Treningspartner', 'Tredemøller' );
+$p_l3_sg = $mk_post( 9404, 'Tredemølle Mill 30 *Best i test 2024*', '7051943746619', 15499, 'Abilica (Sportgymbutikken)', 'Tredemøller' );
+
+$p_l4_a = $mk_post( 9405, 'Abilica - TM 99 BT Tredemølle', 'sku_a', 19999, 'Treningspartner', 'Tredemøller' );
+$p_l4_b = $mk_post( 9406, 'Tredemølle TM 99 BT – Black Edition', 'sku_b', 20999, 'Abilica (Sportgymbutikken)', 'Tredemøller' );
+
+$p_sale_a = $mk_post( 9407, 'Abilica - WinRacer Spinningsykkel', '374082', 7499, 'Treningspartner', 'Treningssykler' );
+$p_sale_b = $mk_post( 9408, 'Abilica WinRacer Spinningsykkel', '7051943740827', 9999, 'Gymgrossisten', 'Treningssykler' );
+$mock_post_meta[9407][ Gear_Engine_CPT::META_REGULAR_PRICE ] = 9999;
+$mock_post_meta[9408][ Gear_Engine_CPT::META_REGULAR_PRICE ] = 9999;
+
+$prev_query_posts = $mock_query_posts;
+$mock_query_posts = array( $p_l2_tp, $p_l2_sg, $p_l3_tp, $p_l3_sg, $p_l4_a, $p_l4_b, $p_sale_a, $p_sale_b );
+$l4_feed          = Gear_Engine_Price_Comparison::get_feed();
+$l4_by_id         = array();
+foreach ( $l4_feed as $row ) {
+	$l4_by_id[ $row['id'] ] = $row;
+}
+assert_test(
+	count( $l4_feed ) === 4
+	&& count( $l4_by_id[9401]['stores'] ?? array() ) === 2
+	&& ( $l4_by_id[9401]['ean'] ?? '' ) === '7051949999991',
+	'Layer 2 (Brand+Scope+MPN) merges differently titled products across SKU + GTIN'
+);
+assert_test(
+	count( $l4_by_id[9403]['stores'] ?? array() ) === 2
+	&& ( $l4_by_id[9403]['ean'] ?? '' ) === '7051943746619',
+	'Layer 3 (SKU-in-EAN-13) merges Treningspartner SKU 374661 with 7051943746619 without MPN meta'
+);
+assert_test(
+	count( $l4_by_id[9405]['stores'] ?? array() ) === 2,
+	'Layer 4 (canonical title fallback) strips promo fluff like Black Edition'
+);
+$sale_stores = $l4_by_id[9407]['stores'] ?? array();
+assert_test(
+	count( $sale_stores ) === 2
+	&& (float) ( $sale_stores[0]['originalPrice'] ?? 0 ) === 9999.0
+	&& null === ( $sale_stores[1]['originalPrice'] ?? null ),
+	'stores[] includes originalPrice only for discounted store rows'
+);
+assert_test(
+	strpos( $js_content, 'ge-m3-ldrow-original' ) !== false
+	&& strpos( $omni_css_content, '.ge-m3-ldrow-original' ) !== false,
+	'JS and CSS render crossed-out per-store originalPrice in product modal'
+);
+
+$mock_query_posts = $prev_query_posts;
+foreach ( array( 9401, 9402, 9403, 9404, 9405, 9406, 9407, 9408 ) as $tmp_id ) {
+	unset( $mock_post_meta[ $tmp_id ], $mock_terms[ $tmp_id ] );
+}
+
 echo "========================================================\n";
 if ( $failed === 0 ) {
 	echo "ALL PRICE COMPARISON TESTS PASSED ($passed/$passed)\n";

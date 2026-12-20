@@ -2942,6 +2942,57 @@ assert_test(
 	'wp2_search_cache: flush_search_cache deletes previous transient key'
 );
 
+// 30.4 MPN extraction (XML & JSON) and silent first-time META_MPN backfill on upsert.
+$mpn_xml = simplexml_load_string( '<item xmlns:g="http://base.google.com/ns/1.0"><title>Abilica Mill 30 Tredemølle</title><g:gtin>7051943746619</g:gtin><g:mpn>SU-374661</g:mpn><g:price>14999 NOK</g:price><link>https://on.sportgymbutikken.no/t/t?url=https://www.sportgymbutikken.no/mill-30</link></item>' );
+$mpn_xml_item = $sync_engine->extract_item_data( $mpn_xml, 'Sportgymbutikken' );
+assert_test( ( $mpn_xml_item['mpn'] ?? '' ) === 'SU-374661', 'mpn_xml: extracts <g:mpn> separately from <g:gtin>' );
+
+$mpn_json_item = $sync_engine->extract_json_item_data(
+	array(
+		'name'  => 'Abilica Mill 30 Tredemølle',
+		'gtin'  => '7051943746619',
+		'mpn'   => 'SU-374661',
+		'price' => 14999,
+		'url'   => 'https://www.sportgymbutikken.no/mill-30',
+	),
+	'Sportgymbutikken'
+);
+assert_test( ( $mpn_json_item['mpn'] ?? '' ) === 'SU-374661', 'mpn_json: extracts mpn separately from gtin' );
+
+$mpn_upscaler = new Gear_Engine_Product_Upscaler();
+$mpn_test_item = array(
+	'ean'           => '7051943746619',
+	'mpn'           => '',
+	'title'         => 'Abilica Mill 30 Tredemølle',
+	'description'   => 'Tredemølle',
+	'price'         => 14999.0,
+	'regular_price' => 14999.0,
+	'in_stock'      => true,
+	'affiliate_url' => 'https://example.com/mill-30',
+	'image_url'     => '',
+	'merchant'      => 'Abilica (Sportgymbutikken)',
+	'category'      => 'Tredemøller',
+	'currency'      => 'kr',
+	'source'        => 'Sportgymbutikken',
+);
+$mpn_ins = $mpn_upscaler->upsert( $mpn_test_item );
+$mpn_pid = 0;
+foreach ( $GLOBALS['wp_postmeta'] as $pid => $meta ) {
+	if ( ( $meta[ Gear_Engine_CPT::META_EAN ] ?? '' ) === '7051943746619' ) {
+		$mpn_pid = (int) $pid;
+		break;
+	}
+}
+$mpn_test_item['mpn'] = 'SU-374661';
+$mpn_backfill         = $mpn_upscaler->upsert( $mpn_test_item );
+assert_test(
+	'inserted' === $mpn_ins
+	&& $mpn_pid > 0
+	&& 'unchanged' === $mpn_backfill
+	&& ( $GLOBALS['wp_postmeta'][ $mpn_pid ][ Gear_Engine_CPT::META_MPN ] ?? '' ) === 'SU-374661',
+	'mpn_upsert: backfills _gear_engine_mpn silently without marking unchanged product updated'
+);
+
 echo "========================================================\n";
 echo "ALL TESTS PASSED SUCCESSFULLY! (30/30 suites passed)\n";
 echo "========================================================\n";

@@ -2383,6 +2383,13 @@ class Gear_Engine_Sync_Engine {
 			$ean = preg_replace( '/[^A-Za-z0-9_-]/', '', $offer_get( array( 'sourceProductId', 'source_product_id', 'spId', 'id' ) ) ) ?? '';
 		}
 
+		// 1b. Separate MPN / manufacturer part number for cross-merchant matching.
+		$mpn = $find_key( array( 'mpn', 'MPN', 'manufacturer_part_number', 'part_number', 'articleNumber', 'article_number', 'artno', 'art_no' ) );
+		if ( '' === $mpn && isset( $raw['identifiers'] ) && is_array( $raw['identifiers'] ) ) {
+			$mpn = $json_value( $raw['identifiers']['mpn'] ?? null );
+		}
+		$mpn = preg_replace( '/[^A-Za-z0-9_.-]/', '', $mpn ) ?? '';
+
 		// 2. Title.
 		$title = $find_key( array( 'name', 'title', 'product_name', 'productName', 'article_name' ) );
 
@@ -2550,6 +2557,7 @@ class Gear_Engine_Sync_Engine {
 
 		return array(
 			'ean'           => $ean,
+			'mpn'           => $mpn,
 			'title'         => $title,
 			'description'   => $description,
 			'price'         => $price,
@@ -2973,6 +2981,29 @@ class Gear_Engine_Sync_Engine {
 		}
 		$ean = preg_replace( '/[^A-Za-z0-9_-]/', '', $ean ) ?? '';
 
+		// 1b. Separate MPN / manufacturer part number for cross-merchant matching.
+		$mpn = $find_tag( array( 'mpn', 'MPN', 'g:mpn', 'property:mpn', 'manufacturer_part_number', 'part_number', 'articleNumber', 'article_number', 'artno', 'art_no' ) );
+		if ( '' === $mpn ) {
+			$fields_node = $local_child( $xml, 'fields' );
+			if ( $fields_node instanceof \SimpleXMLElement ) {
+				foreach ( $local_children( $fields_node, 'field' ) as $field_node ) {
+					if ( 'mpn' === strtolower( $attr( $field_node, 'name' ) ) ) {
+						$mpn = trim( (string) $field_node );
+						if ( '' !== $mpn ) {
+							break;
+						}
+					}
+				}
+			}
+		}
+		if ( '' === $mpn ) {
+			$ids_node = $local_child( $xml, 'identifiers' );
+			if ( $ids_node instanceof \SimpleXMLElement ) {
+				$mpn = $find_tag( array( 'mpn', 'MPN' ), $ids_node );
+			}
+		}
+		$mpn = preg_replace( '/[^A-Za-z0-9_.-]/', '', $mpn ) ?? '';
+
 		// 2. Title / Name.
 		$title = $find_tag( array( 'name', 'title', 'product_name', 'productName', 'article_name', 'g:title' ) );
 
@@ -3256,6 +3287,7 @@ class Gear_Engine_Sync_Engine {
 
 		return array(
 			'ean'           => $ean,
+			'mpn'           => $mpn,
 			'title'         => $title,
 			'description'   => $description,
 			'price'         => $price,

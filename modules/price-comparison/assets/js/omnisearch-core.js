@@ -1601,12 +1601,15 @@
 		if (!p) return false;
 
 		var stores = (p.stores && p.stores.length > 0) ? p.stores : [
-			{ shop: cleanShopName(p.shop) || 'Nettbutikk', price: p.currentPrice, inStock: p.inStock !== false, isBest: true, url: p.url || '#' }
+			{ shop: cleanShopName(p.shop) || 'Nettbutikk', price: p.currentPrice, originalPrice: p.originalPrice || null, inStock: p.inStock !== false, isBest: true, url: p.url || '#' }
 		];
 		var normalizedStores = stores.map(function (st) {
+			var stPrice = Number(st.price || p.currentPrice || 0);
+			var stOrig = Number(st.originalPrice || 0);
 			return {
 				shop: cleanShopName(st.shop) || 'Nettbutikk',
-				price: Number(st.price || p.currentPrice || 0),
+				price: stPrice,
+				originalPrice: (stOrig > stPrice && stPrice > 0) ? stOrig : null,
 				inStock: st.inStock !== false,
 				isBest: !!st.isBest,
 				url: st.url || p.url || '#'
@@ -1700,7 +1703,8 @@
 			var storesRowsHtml = normalizedStores.map(function (st) {
 				var isBest = !!st.isBest;
 				var rowClass = 'ge-m3-ldrow ge-m3-ldrow-link' + (isBest ? ' is-best-deal' : '');
-				return '<a href="' + escapeHtml(safeUrl(st.url)) + '" target="_blank" rel="noopener sponsored" aria-label="Kjøp hos ' + escapeHtml(st.shop) + ' for ' + formatPrice(st.price) + (st.inStock ? ', på lager' : ', utsolgt') + '" class="' + rowClass + '">' +
+				var hasStOrig = !!(st.originalPrice && st.originalPrice > st.price);
+				return '<a href="' + escapeHtml(safeUrl(st.url)) + '" target="_blank" rel="noopener sponsored" aria-label="Kjøp hos ' + escapeHtml(st.shop) + ' for ' + formatPrice(st.price) + (hasStOrig ? ', før ' + formatPrice(st.originalPrice) : '') + (st.inStock ? ', på lager' : ', utsolgt') + '" class="' + rowClass + '">' +
 					(isBest ? '<span class="ge-m3-store-tag">Best pris</span>' : '') +
 					'<span class="ge-m3-ldrow-name">' +
 						renderMerchantLogoHtml(st.shop) +
@@ -1709,7 +1713,10 @@
 						'<span class="ge-m3-sr-only">' + (st.inStock ? 'På lager' : 'Utsolgt') + '</span>' +
 					'</span>' +
 					'<span class="ge-m3-ldrow-right">' +
-						'<span class="ge-m3-ldrow-price">' + formatPrice(st.price) + '</span>' +
+						'<span class="ge-m3-ldrow-price-wrap">' +
+							(hasStOrig ? '<span class="ge-m3-ldrow-original">' + formatPrice(st.originalPrice) + '</span>' : '') +
+							'<span class="ge-m3-ldrow-price">' + formatPrice(st.price) + '</span>' +
+						'</span>' +
 						'<span class="ge-m3-store-btn ge-m3-btn ge-m3-btn--filled m3-sl" aria-hidden="true">Til butikk ' + ic('ext') + '</span>' +
 					'</span>' +
 				'</a>';

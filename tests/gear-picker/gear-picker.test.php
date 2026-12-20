@@ -1239,4 +1239,20 @@ t( 'flush_cache: clears enriched_norm_index_cache', array() === $norm_prop->getV
 $rehab_cfg = Gear_Engine_Gear_Picker::get_config( 'rehab-guide' );
 t( 'rehab-guide: dedupe_variants is enabled', ! empty( $rehab_cfg['match']['dedupe_variants'] ) );
 
+$merged_row = array( 'id' => 811, 'ean' => '7051943736085', 'stores' => array( array( 'shop' => 'A' ), array( 'shop' => 'B' ) ) );
+$picker_deduped = Gear_Engine_Gear_Picker::dedupe_by_ean(
+	array(
+		array( 'id' => 811, 'ean' => '373608', 'price' => 6999 ),
+		array( 'id' => 812, 'ean' => '07051943736085', 'price' => 6790 ),
+	),
+	array(
+		'by_id' => array(
+			811 => $merged_row,
+			812 => $merged_row,
+		),
+	)
+);
+t( 'dedupe_by_ean: collapses distinct SKU/GTIN posts via merged feed_lookup altIds',
+	count( $picker_deduped ) === 1 && 812 === $picker_deduped[0]['id'] );
+
 exit( $failures ? 1 : 0 );

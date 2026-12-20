@@ -1016,6 +1016,22 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	flex-shrink: 0;
 }
 
+.ge-m3-ldrow-price-wrap {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.ge-m3-ldrow-original {
+	font-size: 13px;
+	font-weight: 500;
+	color: #94A3B8;
+	text-decoration: line-through;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
 .ge-m3-ldrow-price {
 	font-size: 16px;
 	font-weight: 700;
@@ -1822,6 +1838,14 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 6px;
+	}
+	.ge-m3-ldrow-price-wrap {
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 1px;
+	}
+	.ge-m3-ldrow-original {
+		font-size: 12px;
 	}
 }
 

@@ -264,6 +264,7 @@ class Gear_Engine_Product_Upscaler {
 	 */
 	public function upsert( array $item, bool $prevent_new_insert = false ): string {
 		$ean              = (string) $item['ean'];
+		$mpn              = sanitize_text_field( (string) ( $item['mpn'] ?? '' ) );
 		$source_name      = sanitize_text_field( (string) ( $item['source'] ?? '' ) );
 		$src_key          = $this->normalize_source_key( $source_name );
 		$existing_post_id = $this->find_post_id_by_ean( $ean, $source_name );
@@ -309,6 +310,9 @@ class Gear_Engine_Product_Upscaler {
 			if ( '' !== $source_name ) {
 				$meta_candidates[ Gear_Engine_CPT::META_FEED_SOURCE ] = $source_name;
 			}
+			if ( '' !== $mpn ) {
+				$meta_candidates[ Gear_Engine_CPT::META_MPN ] = $mpn;
+			}
 
 			foreach ( $meta_candidates as $meta_key => $new_value ) {
 				$stored = get_post_meta( $post_id, $meta_key, true );
@@ -321,8 +325,10 @@ class Gear_Engine_Product_Upscaler {
 				}
 				if ( ! $is_same ) {
 					update_post_meta( $post_id, $meta_key, $new_value );
-					// Feed source stamping alone shouldn't count as a product price/content change on legacy mocks unless data changed.
-					if ( Gear_Engine_CPT::META_FEED_SOURCE !== $meta_key ) {
+					// Feed source stamping and first-time MPN backfill shouldn't count as a product price/content change.
+					$is_silent_backfill = ( Gear_Engine_CPT::META_FEED_SOURCE === $meta_key )
+						|| ( Gear_Engine_CPT::META_MPN === $meta_key && '' === (string) $stored );
+					if ( ! $is_silent_backfill ) {
 						$changed = true;
 					}
 				}
@@ -396,6 +402,9 @@ class Gear_Engine_Product_Upscaler {
 		update_post_meta( $new_post_id, Gear_Engine_CPT::META_LAST_SYNCED, $now );
 		if ( '' !== $source_name ) {
 			update_post_meta( $new_post_id, Gear_Engine_CPT::META_FEED_SOURCE, $source_name );
+		}
+		if ( '' !== $mpn ) {
+			update_post_meta( $new_post_id, Gear_Engine_CPT::META_MPN, $mpn );
 		}
 
 		if ( null !== $this->ean_map && '' !== $ean ) {

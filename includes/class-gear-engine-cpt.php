@@ -30,6 +30,7 @@ class Gear_Engine_CPT {
 	 * Meta field keys.
 	 */
 	public const META_EAN           = '_product_ean';
+	public const META_MPN           = '_gear_engine_mpn';
 	public const META_PRICE         = '_affiliate_price';
 	public const META_REGULAR_PRICE = '_regular_price';
 	public const META_IN_STOCK      = '_in_stock';
@@ -159,6 +160,20 @@ class Gear_Engine_CPT {
 				'single'            => true,
 				'type'              => 'string',
 				'description'       => __( 'Product EAN/GTIN barcode identifier used for deduplication.', 'gear-engine' ),
+				'sanitize_callback' => 'sanitize_text_field',
+				'auth_callback'     => array( $this, 'meta_auth_callback' ),
+			)
+		);
+
+		// 1b. _gear_engine_mpn.
+		register_post_meta(
+			self::POST_TYPE,
+			self::META_MPN,
+			array(
+				'show_in_rest'      => true,
+				'single'            => true,
+				'type'              => 'string',
+				'description'       => __( 'Manufacturer part number (MPN) used for cross-merchant matching.', 'gear-engine' ),
 				'sanitize_callback' => 'sanitize_text_field',
 				'auth_callback'     => array( $this, 'meta_auth_callback' ),
 			)

@@ -1316,6 +1316,14 @@ class Gear_Engine_Gear_Picker {
 					if ( $rid > 0 ) {
 						$by_id[ $rid ] = $row;
 					}
+					if ( ! empty( $row['altIds'] ) && is_array( $row['altIds'] ) ) {
+						foreach ( $row['altIds'] as $alt_id ) {
+							$aid = (int) $alt_id;
+							if ( $aid > 0 ) {
+								$by_id[ $aid ] = $row;
+							}
+						}
+					}
 					$rean = trim( (string) ( $row['ean'] ?? '' ) );
 					if ( '' !== $rean ) {
 						$by_ean[ $rean ] = $row;
@@ -1372,24 +1380,33 @@ class Gear_Engine_Gear_Picker {
 	 * @param array<int, array<string, mixed>> $items Qualifying items.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function dedupe_by_ean( array $items ): array {
+	public static function dedupe_by_ean( array $items, array $feed_lookup = array() ): array {
 		$size_rank  = self::get_size_rank();
+		$by_id      = $feed_lookup['by_id'] ?? array();
 		$result     = array();
 		$ean_groups = array();
 		$ean_order  = array();
 
 		foreach ( $items as $item ) {
+			$iid = isset( $item['id'] ) ? (int) $item['id'] : 0;
 			$ean = trim( (string) ( $item['ean'] ?? '' ) );
-			if ( '' === $ean ) {
+			if ( $iid > 0 && isset( $by_id[ $iid ] ) && is_array( $by_id[ $iid ] ) ) {
+				$group_key = 'feed_' . (int) ( $by_id[ $iid ]['id'] ?? $iid );
+			} elseif ( '' !== $ean ) {
+				$group_key = 'ean_' . ltrim( $ean, '0' );
+				if ( 'ean_' === $group_key ) {
+					$group_key = 'ean_' . $ean;
+				}
+			} else {
 				$result[] = array( 'passthrough' => $item );
 				continue;
 			}
-			if ( ! isset( $ean_groups[ $ean ] ) ) {
-				$ean_groups[ $ean ] = array();
-				$ean_order[]        = count( $result );
-				$result[]           = array( 'ean' => $ean );
+			if ( ! isset( $ean_groups[ $group_key ] ) ) {
+				$ean_groups[ $group_key ] = array();
+				$ean_order[]              = count( $result );
+				$result[]                 = array( 'ean' => $group_key );
 			}
-			$ean_groups[ $ean ][] = $item;
+			$ean_groups[ $group_key ][] = $item;
 		}
 
 		$collapsed = array();
@@ -1515,7 +1532,7 @@ class Gear_Engine_Gear_Picker {
 			}
 		}
 		$items = self::collapse_items( $items, $config, $type );
-		$items = self::dedupe_by_ean( $items );
+		$items = self::dedupe_by_ean( $items, $feed_lookup );
 		return self::attach_price_comparison_meta( $items, $feed_lookup );
 	}
 
