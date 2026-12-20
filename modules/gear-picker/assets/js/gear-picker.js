@@ -187,6 +187,10 @@
 	var KNOWN_MERCHANT_DOMAINS = {
 		'treningspartner':  'treningspartner.no',
 		'gymgrossisten':    'gymgrossisten.no',
+		'sportgymbutikken': 'sportgymbutikken.no',
+		'bandasjeshop':     'bandasjeshop.no',
+		'loepeshop':        'loepeshop.no',
+		'løpeshop':         'loepeshop.no',
 		'fjellsport':       'fjellsport.no',
 		'sportmann':        'sportmann.no',
 		'sportsmaster':     'sportsmaster.no',
@@ -228,8 +232,13 @@
 		if ( ! domain && item && item.url && /^https?:\/\//i.test( item.url ) ) {
 			try {
 				var u = new URL( item.url );
-				var host = u.hostname.replace( /^www\./, '' );
-				if ( host && host.indexOf( 'adtr.co' ) === -1 && host.indexOf( 'adtraction' ) === -1 && host.indexOf( 'tradetracker' ) === -1 && host.indexOf( 'tradedoubler' ) === -1 && host.indexOf( 'example.com' ) === -1 ) {
+				var destUrl = u.searchParams.get( 'url' ) || u.searchParams.get( 'u' ) || '';
+				var host = u.hostname;
+				if ( destUrl && /^https?:\/\//i.test( destUrl ) ) {
+					host = new URL( destUrl ).hostname;
+				}
+				host = host.replace( /^(?:(?:www|on|do|go|partner|click|track|links|link|t|s|redirect|offer|pdt|imp|secure)\.)+/i, '' );
+				if ( host && host.indexOf( 'adtr.co' ) === -1 && host.indexOf( 'adtraction' ) === -1 && host.indexOf( 'tradetracker' ) === -1 && host.indexOf( 'tradedoubler' ) === -1 && host.indexOf( 'addrevenue' ) === -1 && host.indexOf( 'awin' ) === -1 && host.indexOf( 'example.com' ) === -1 ) {
 					domain = host;
 				}
 			} catch ( e ) {}

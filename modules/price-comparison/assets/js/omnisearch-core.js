@@ -1289,10 +1289,16 @@
 
 	// Merchant domain resolution & avatars (Parity with Prototype & Gear Picker)
 	var KNOWN_MERCHANT_DOMAINS = {
-		'treningspartner': 'treningspartner.no',
-		'gymgrossisten':   'gymgrossisten.no',
-		'fjellsport':      'fjellsport.no',
-		'sportmann':       'sportmann.no',
+		'treningspartner':  'treningspartner.no',
+		'gymgrossisten':    'gymgrossisten.no',
+		'sportgymbutikken': 'sportgymbutikken.no',
+		'bandasjeshop':     'bandasjeshop.no',
+		'loepeshop':        'loepeshop.no',
+		'fjellsport':       'fjellsport.no',
+		'sportmann':        'sportmann.no',
+		'sportsmaster':     'sportsmaster.no',
+		'abilica':          'abilica.no',
+		'fysiopartner':     'fysiopartner.no',
 		'mylna':           'mylnasport.no',
 		'e-wheels':        'e-wheels.no',
 		'xxl':             'xxl.no',
