@@ -5,19 +5,30 @@
 		"include": [
 			"multigym",
 			"multi-gym",
+			"multi gym",
 			"hjemmegym",
 			"treningsstasjon",
 			"kabeltrekk",
+			"kabelmaskin",
+			"kabeltårn",
 			"cable crossover",
+			"cabletower",
+			"cable tower",
+			"functional trainer",
+			"pulley station",
+			"krysstrekk",
 			"kraftstasjon",
 			"smith-maskin",
 			"smithmaskin",
+			"smith maskin",
+			"smith machine",
 			"home gym"
 		],
 		"include_category": [
 			"multigym",
 			"treningsstasjon",
 			"hjemmegym",
+			"kabelmaskin",
 			"styrkeapparater",
 			"styrke"
 		],
@@ -33,15 +44,28 @@
 			"treningssykkel",
 			"ellipsetrener",
 			"håndtak",
-			"kabel",
 			"triceps-tau",
 			"tau til",
 			"karabinkrok",
 			"matte",
-			"underlag"
+			"underlag",
+			"attachment",
+			"add-on",
+			"vaiersett",
+			"vaierset",
+			"floor mount",
+			"ekstra vekt",
+			"leg extension",
+			"preacher curl",
+			"landmine",
+			"adapter",
+			"vektholder",
+			"nedtrekkstang",
+			"curl bar",
+			"latsstang"
 		],
 		"exclude_patterns": [
-			"/(kabel|vaier|wire|trinse|håndtak|tau|stang|grep|pute|sete)\\s+(til|for)\\b/iu"
+			"/(kabel|vaier|wire|trinse|håndtak|tau|stang|grep|pute|sete|beinpress|benpress|kabelmaskin|ryggtrener|back trainer)\\s+(til|for|till)\\b/iu"
 		],
 		"min_price": 3000
 	},
@@ -94,7 +118,10 @@
 				"roing",
 				"butterfly",
 				"cable",
-				"crossover"
+				"crossover",
+				"functional trainer",
+				"cabletower",
+				"cable tower"
 			],
 			"estimate": [
 				{

@@ -1194,4 +1194,27 @@ t( 'diagnostics import: supports keyed map format',
 t( 'diagnostics import: invalid JSON returns WP_Error',
 	$D::import_specs_from_json( '{not valid json' ) instanceof WP_Error );
 
+// Multigym match rules: include Treningspartner functional trainers/cable towers/Smith machines, exclude attachments & add-ons.
+$mg_cfg = Gear_Engine_Gear_Picker::get_config( 'multigym' );
+t( 'multigym: includes Inspire FT1 PRO Functional Trainer',
+	'' === Gear_Engine_Gear_Picker::match_reason( 'Inspire fitness - FT1 PRO Functional Trainer', array( 'Styrkeapparater', 'Kabelmaskin' ), $mg_cfg['match'] ) );
+t( 'multigym: includes Inspire FT2 Pro Functional Trainer Komplett med benk',
+	'' === Gear_Engine_Gear_Picker::match_reason( 'Inspire fitness - FT2 Pro Functional Trainer Komplett med benk', array( 'Kabelmaskin' ), $mg_cfg['match'] ) );
+t( 'multigym: includes Abilica CableTower 500',
+	'' === Gear_Engine_Gear_Picker::match_reason( 'Abilica - CableTower 500 - 100 kg vektmagasin', array( 'Kabelmaskin' ), $mg_cfg['match'] ) );
+t( 'multigym: includes Spirit Smith Machine',
+	'' === Gear_Engine_Gear_Picker::match_reason( 'Spirit - Smith Machine', array( 'Styrkeapparater' ), $mg_cfg['match'] ) );
+t( 'multigym: includes Kabelmaskin 100 kg (kabel no longer self-excludes)',
+	'' === Gear_Engine_Gear_Picker::match_reason( 'Kabelmaskin 100 kg', array(), $mg_cfg['match'] ) );
+t( 'multigym: excludes Inspire Leg Press Attachment',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Inspire fitness - Leg Press Attachment', array( 'Multigym' ), $mg_cfg['match'] ) );
+t( 'multigym: excludes Abilica Vaiersett til Multipower multigym',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Abilica - Vaiersett til Multipower multigym', array( 'Multigym' ), $mg_cfg['match'] ) );
+t( 'multigym: excludes Beinpress til Multigym Autark 1500',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Beinpress til Multigym Autark 1500', array( 'Multigym' ), $mg_cfg['match'] ) );
+t( 'multigym: excludes Keiser Base Floor Mount',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Keiser - Base Floor Mount, Black - Functional Trainer', array( 'Kabelmaskin' ), $mg_cfg['match'] ) );
+t( 'multigym: excludes Inspire Ekstra vektmagasin',
+	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Inspire fitness - Ekstra vektmagasin 2 x 22,6 kg', array( 'Multigym' ), $mg_cfg['match'] ) );
+
 exit( $failures ? 1 : 0 );
