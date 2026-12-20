@@ -1485,15 +1485,15 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	background: #ffffff;
 	border: 1px solid rgba(12, 35, 64, 0.08);
 	border-radius: 14px;
-	padding: 16px 18px;
+	padding: 14px 18px;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 10px;
 }
 
 /* Faglig poengvurdering (fysio-product-score) */
 .ge-prod-modal-score-card {
-	gap: 14px;
+	gap: 12px;
 }
 
 .ge-prod-modal-score-head {
@@ -1554,8 +1554,9 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 .ge-prod-modal-criteria-list {
 	margin: 0;
 	display: grid;
-	grid-template-columns: 1fr;
-	gap: 10px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: 20px;
+	row-gap: 9px;
 }
 
 .ge-prod-modal-criterion {
@@ -1677,6 +1678,14 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	font-weight: 800;
 }
 
+.ge-prod-modal-score-articles {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 10px;
+	border-top: 1px solid rgba(12, 35, 64, 0.07);
+}
+
 /* Artikkelomtale-lenker */
 .ge-prod-modal-articles-card {
 	gap: 10px;
@@ -1763,7 +1772,7 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	align-items: baseline;
 	justify-content: space-between;
 	gap: 12px;
-	padding: 8px 0;
+	padding: 6px 0;
 	border-bottom: 1px solid rgba(12, 35, 64, 0.06);
 }
 
@@ -1819,6 +1828,7 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 @media (max-width: 720px) {
 	.ge-prod-modal-hero,
 	.ge-prod-modal-score-layout,
+	.ge-prod-modal-criteria-list,
 	.ge-prod-modal-proscons,
 	.ge-prod-modal-spec-list {
 		grid-template-columns: 1fr;

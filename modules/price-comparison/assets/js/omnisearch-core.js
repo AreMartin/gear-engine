@@ -1783,6 +1783,19 @@
 				'</div>';
 		}
 
+		var articleLinksHtml = articles.length > 0
+			? articles.map(function (art) {
+				return '<a href="' + escapeHtml(safeUrl(art.url)) + '" class="ge-prod-modal-article-link">' +
+					'<span class="ge-prod-modal-article-main">' +
+						'<span class="ge-prod-modal-article-tag">' + (art.hasScore ? 'Test' : 'Omtale') + '</span>' +
+						(art.badge ? '<span class="ge-prod-modal-article-badge">' + escapeHtml(art.badge) + '</span>' : '') +
+						'<span class="ge-prod-modal-article-title">' + escapeHtml(art.title) + '</span>' +
+					'</span>' +
+					'<span class="ge-prod-modal-article-cta">Les omtalen →</span>' +
+				'</a>';
+			}).join('')
+			: '';
+
 		// Editorial score card (only if evaluated with hasScore in fysio-product-score)
 		var scoreHtml = '';
 		if (scoreRec && scoreRec.hasScore) {
@@ -1820,6 +1833,10 @@
 				'</div>';
 			}
 
+			var embeddedArticlesHtml = articleLinksHtml
+				? '<div class="ge-prod-modal-score-articles">' + articleLinksHtml + '</div>'
+				: '';
+
 			scoreHtml =
 				'<section class="ge-prod-modal-card ge-prod-modal-score-card" aria-label="Faglig vurdering">' +
 					'<div class="ge-prod-modal-score-head">' +
@@ -1840,12 +1857,13 @@
 					'</div>' +
 					(scoreRec.verdict ? '<p class="ge-prod-modal-verdict">' + escapeHtml(scoreRec.verdict) + '</p>' : '') +
 					prosConsHtml +
+					embeddedArticlesHtml +
 				'</section>';
 		}
 
-		// Articles where product is featured (fysio/product-score or fysio/product-card)
+		// Standalone articles card only when product is featured in articles without a score card
 		var articlesHtml = '';
-		if (articles.length > 0) {
+		if (articleLinksHtml && !(scoreRec && scoreRec.hasScore)) {
 			articlesHtml =
 				'<section class="ge-prod-modal-card ge-prod-modal-articles-card" aria-label="Omtalt på Fysionett">' +
 					'<h3 class="ge-prod-modal-section-title">' +
@@ -1853,16 +1871,7 @@
 						'<span>' + (articles.length > 1 ? 'Omtalt i artikler på Fysionett' : 'Omtalt på Fysionett') + '</span>' +
 					'</h3>' +
 					'<div class="ge-prod-modal-article-list">' +
-						articles.map(function (art) {
-							return '<a href="' + escapeHtml(safeUrl(art.url)) + '" class="ge-prod-modal-article-link">' +
-								'<span class="ge-prod-modal-article-main">' +
-									'<span class="ge-prod-modal-article-tag">' + (art.hasScore ? 'Test' : 'Omtale') + '</span>' +
-									(art.badge ? '<span class="ge-prod-modal-article-badge">' + escapeHtml(art.badge) + '</span>' : '') +
-									'<span class="ge-prod-modal-article-title">' + escapeHtml(art.title) + '</span>' +
-								'</span>' +
-								'<span class="ge-prod-modal-article-cta">Les omtalen →</span>' +
-							'</a>';
-						}).join('') +
+						articleLinksHtml +
 					'</div>' +
 				'</section>';
 		}
