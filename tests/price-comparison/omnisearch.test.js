@@ -296,6 +296,32 @@ check('formatSuggestProductTitle avoids duplicating brand prefix already in prod
 	assert.strictEqual(api.formatSuggestProductTitle({ brand: 'Abilica', name: 'Trimsykkel Voyage BT' }), 'Abilica Trimsykkel Voyage BT');
 });
 
+check('findFysioScoreRecord matches altIds and zero-padded GTINs, and scoreProductForQuery boosts hasScore', function () {
+	const prev = sandbox.FysioProductScores;
+	sandbox.FysioProductScores = {
+		records: [
+			{ gearPostId: 502, ean: '7051943736085', hasScore: true, totalFormatted: '8,8', articles: [{ title: 'Test av Voyage BT', url: 'https://fysionett.no/test-voyage/' }] }
+		]
+	};
+	try {
+		const byAlt = api.findFysioScoreRecord({ id: 501, altIds: [502], ean: '373608', name: 'Abilica Voyage BT' });
+		assert(byAlt && byAlt.gearPostId === 502, 'Expected match via merged altIds');
+
+		const byEan = api.findFysioScoreRecord({ id: 999, ean: '07051943736085', name: 'Abilica Voyage BT' });
+		assert(byEan && byEan.gearPostId === 502, 'Expected match via stripped leading-zero GTIN-14');
+
+		const unscored = { id: 777, name: 'Abilica Voyage BT', brand: 'Abilica', category: 'Treningssykler', inStock: true, stores: [{ shop: 'A' }], discount: 0 };
+		const scored = { id: 501, altIds: [502], name: 'Abilica Voyage BT', brand: 'Abilica', category: 'Treningssykler', inStock: true, stores: [{ shop: 'A' }], discount: 0 };
+		assert.strictEqual(
+			api.scoreProductForQuery(scored, 'voyage', ['voyage']) - api.scoreProductForQuery(unscored, 'voyage', ['voyage']),
+			15,
+			'Expected +15 relevance boost for hasScore: true record'
+		);
+	} finally {
+		sandbox.FysioProductScores = prev;
+	}
+});
+
 // 10. Catalog add-on attaches cleanly on top of omnisearch-core.js
 check('price-comparison.js catalog add-on attaches QUICK_FILTER_DEFS and init on top of omnisearch-core.js', function () {
 	const catalogSource = fs.readFileSync(catalogJsPath, 'utf8');

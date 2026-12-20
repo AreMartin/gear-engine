@@ -1443,6 +1443,7 @@
 								url: prod.url,
 								inStock: prod.inStock !== false,
 								stores: prod.stores || null,
+								altIds: Array.isArray( prod.alt_ids ) ? prod.alt_ids : null,
 								modalSpecs: formattedSpecs
 							},
 							{ hidePickerLink: true }

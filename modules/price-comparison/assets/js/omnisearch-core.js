@@ -188,7 +188,7 @@
 		}
 
 		var scoreRec = findFysioScoreRecord(p);
-		if (scoreRec && Number(scoreRec.score || scoreRec.totalScore || 0) > 0) {
+		if (scoreRec && (scoreRec.hasScore || Number(scoreRec.totalMachine || scoreRec.score || scoreRec.totalScore || 0) > 0)) {
 			score += 15;
 		}
 
@@ -1418,28 +1418,53 @@
 		if (!p || !window.FysioProductScores) return null;
 		var api = window.FysioProductScores;
 		var recs = Array.isArray(api.records) ? api.records : [];
-		var i, r;
+		var candidateIds = [];
+		var i, r, cid;
 
 		if (p.id && Number(p.id) > 0) {
+			candidateIds.push(Number(p.id));
+		}
+		if (Array.isArray(p.altIds)) {
+			for (i = 0; i < p.altIds.length; i++) {
+				cid = Number(p.altIds[i]);
+				if (cid > 0 && candidateIds.indexOf(cid) === -1) {
+					candidateIds.push(cid);
+				}
+			}
+		}
+
+		if (candidateIds.length > 0) {
 			for (i = 0; i < recs.length; i++) {
 				r = recs[i];
-				if (r && Number(r.gearPostId) > 0 && Number(r.gearPostId) === Number(p.id)) {
+				if (r && Number(r.gearPostId) > 0 && candidateIds.indexOf(Number(r.gearPostId)) !== -1) {
 					return r;
 				}
 			}
 		}
 
 		if (p.ean && String(p.ean).trim() !== '') {
-			var targetEan = String(p.ean).trim();
+			var normEan = function (val) {
+				var t = String(val || '').trim();
+				if (!t) return '';
+				return t.replace(/^0+/, '') || t;
+			};
+			var targetEan = normEan(p.ean);
 			for (i = 0; i < recs.length; i++) {
 				r = recs[i];
-				if (r && r.ean && String(r.ean).trim() === targetEan) {
+				if (r && r.ean && normEan(r.ean) === targetEan) {
 					return r;
 				}
 			}
 		}
 
 		if (typeof api.get === 'function') {
+			if (candidateIds.length > 0) {
+				for (i = 0; i < candidateIds.length; i++) {
+					var byApi = api.get(candidateIds[i], p.name);
+					if (byApi) return byApi;
+				}
+				return null;
+			}
 			return api.get(p.id, p.name);
 		}
 		return null;
@@ -2293,6 +2318,9 @@
 			if (Array.isArray(productOrId.stores) && productOrId.stores.length > 0) {
 				mapped.stores = productOrId.stores;
 			}
+			if (Array.isArray(productOrId.altIds) && productOrId.altIds.length > 0) {
+				mapped.altIds = productOrId.altIds;
+			}
 			normalizeFeedProducts([mapped]);
 			var ctrl = getStandaloneModalController([mapped], DEFAULT_SEARCH_INDEX);
 			return ctrl.open(mapped.id, [mapped], null, true, { hidePickerLink: hidePickerLink });
@@ -2315,6 +2343,7 @@
 		formatSuggestProductTitle: formatSuggestProductTitle,
 		scoreArticleForQuery: scoreArticleForQuery,
 		matchGearPickerForProduct: matchGearPickerForProduct,
+		findFysioScoreRecord: findFysioScoreRecord,
 		resolveModalStoreMetrics: resolveModalStoreMetrics,
 		trackSearchEvent: trackSearchEvent,
 		getAntiFitNotes: getAntiFitNotes,

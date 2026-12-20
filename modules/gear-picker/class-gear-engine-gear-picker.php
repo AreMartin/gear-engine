@@ -1363,6 +1363,26 @@ class Gear_Engine_Gear_Picker {
 				if ( ! empty( $match['specs'] ) && is_array( $match['specs'] ) ) {
 					$item['modal_specs'] = $match['specs'];
 				}
+				$alt_ids = array();
+				$mid     = isset( $match['id'] ) ? (int) $match['id'] : 0;
+				if ( $mid > 0 && $mid !== $iid ) {
+					$alt_ids[] = $mid;
+				}
+				if ( ! empty( $match['altIds'] ) && is_array( $match['altIds'] ) ) {
+					foreach ( $match['altIds'] as $aid ) {
+						$aid_int = (int) $aid;
+						if ( $aid_int > 0 && $aid_int !== $iid && ! in_array( $aid_int, $alt_ids, true ) ) {
+							$alt_ids[] = $aid_int;
+						}
+					}
+				}
+				if ( ! empty( $alt_ids ) ) {
+					$item['alt_ids'] = $alt_ids;
+				}
+				$match_ean = trim( (string) ( $match['ean'] ?? '' ) );
+				if ( '' !== $match_ean && 1 !== preg_match( '/^\d{8,14}$/', $iean ) && 1 === preg_match( '/^\d{8,14}$/', $match_ean ) ) {
+					$item['ean'] = $match_ean;
+				}
 			}
 		}
 		unset( $item );

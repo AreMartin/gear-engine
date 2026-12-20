@@ -1255,4 +1255,23 @@ $picker_deduped = Gear_Engine_Gear_Picker::dedupe_by_ean(
 t( 'dedupe_by_ean: collapses distinct SKU/GTIN posts via merged feed_lookup altIds',
 	count( $picker_deduped ) === 1 && 812 === $picker_deduped[0]['id'] );
 
+$attach_rm = new ReflectionMethod( 'Gear_Engine_Gear_Picker', 'attach_price_comparison_meta' );
+$attached  = $attach_rm->invoke(
+	null,
+	array( array( 'id' => 811, 'ean' => '373608', 'price' => 6999 ) ),
+	array(
+		'by_id' => array(
+			811 => array(
+				'id'     => 812,
+				'altIds' => array( 811, 813 ),
+				'ean'    => '7051943736085',
+				'stores' => array( array( 'shop' => 'A' ), array( 'shop' => 'B' ) ),
+			),
+		),
+	)
+);
+t( 'attach_price_comparison_meta: propagates alt_ids and upgrades SKU to canonical GTIN for product score',
+	array( 812, 813 ) === ( $attached[0]['alt_ids'] ?? array() )
+	&& '7051943736085' === ( $attached[0]['ean'] ?? '' ) );
+
 exit( $failures ? 1 : 0 );
