@@ -1806,14 +1806,31 @@ assert_test( count( $log_entries ) >= 3 && 'protocol' === $log_json['mode'] && !
 // SUITE 18: Live-Ready Sync Engine, EAN Cache, Modes, Chunks & OOS
 // =========================================================================
 
-// 18.1 Adtraction zip=0 and zip=1 -> gzip=1 normalization
+// 18.1 Adtraction zip=0/zip=1 normalization + TradeDoubler/Addrevenue preservation
 assert_test(
-	'https://adtraction.com/feed.xml?gzip=1&foo=bar' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://adtraction.com/feed.xml?zip=0&amp;foo=bar' ),
-	'normalize_url: Upgrades Adtraction zip=0 and decoded &amp; cleanly to gzip=1'
+	'https://adtraction.com/productfeed.htm?type=feed&format=XML&zip=0&foo=bar&gt=0' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://adtraction.com/productfeed.htm?type=feed&amp;format=XML&amp;zip=0&amp;foo=bar&amp;gt=0' ),
+	'normalize_url: Preserves Adtraction zip=0 and &gt=0 while decoding &amp; (no gzip=1)'
 );
 assert_test(
-	'https://adtraction.net/feed.xml?gzip=1' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://adtraction.net/feed.xml?zip=1' ),
-	'normalize_url: Upgrades Adtraction zip=1 cleanly to gzip=1'
+	'https://adtraction.net/productfeed.htm?zip=0&format=XML' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://adtraction.net/productfeed.htm?zip=1&format=XML' ),
+	'normalize_url: Downgrades Adtraction zip=1 cleanly to zip=0'
+);
+assert_test(
+	'https://adtraction.com/feed.xml?format=XML' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://adtraction.com/feed.xml?format=XML' ),
+	'normalize_url: Leaves Adtraction URL without zip= untouched (no gzip=1 appended)'
+);
+assert_test(
+	'https://api.tradedoubler.com/1.0/products.xml;fid=12345?token=ABC%2B123' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://api.tradedoubler.com/1.0/products.xml;fid=12345?token=ABC%2B123' ),
+	'normalize_url: Preserves TradeDoubler matrix params (;fid=) and percent-encoded token (%2B)'
+);
+assert_test(
+	'https://addrevenue.io/api/v2/getFeed?token=xyz%3D1&format=xml' === Gear_Engine_Sync_Engine::normalize_feed_url( 'https://addrevenue.io/api/v2/getFeed?token=xyz%3D1&amp;format=xml' ),
+	'normalize_url: Preserves Addrevenue percent-encoded token (%3D) and decodes &amp;'
+);
+assert_test(
+	'https://api.tradedoubler.com/1.0/products.xml;fid=12345?token=ABC%2B123' === $settings_module->sanitize_feed_url( 'https://api.tradedoubler.com/1.0/products.xml;fid=12345?token=ABC%2B123' )
+	&& 'https://addrevenue.io/api/v2/getFeed?token=xyz%3D1&format=xml' === $settings_module->sanitize_feed_url( 'https://addrevenue.io/api/v2/getFeed?token=xyz%3D1&amp;format=xml' ),
+	'sanitize_feed_url: Preserves TradeDoubler ;fid= and percent-encoded %2B/%3D tokens'
 );
 
 // 18.2 Expanded infer_categories() keywords for all consumers

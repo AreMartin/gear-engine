@@ -1042,8 +1042,8 @@ class Gear_Engine_Settings {
 			wp_send_json_error( array( 'message' => __( 'Insufficient permissions.', 'gear-engine' ) ), 403 );
 		}
 
-		$url = Gear_Engine_Sync_Engine::normalize_feed_url( sanitize_text_field( wp_unslash( $_POST['url'] ?? '' ) ) );
-		// Adtraction gzip normalization handled by Gear_Engine_Sync_Engine::normalize_feed_url().
+		$url = Gear_Engine_Sync_Engine::normalize_feed_url( $this->sanitize_feed_url( wp_unslash( $_POST['url'] ?? '' ) ) );
+		// Adtraction zip=1 -> zip=0 normalization is handled by Gear_Engine_Sync_Engine::normalize_feed_url().
 		$url = str_replace( '&amp;', '&', $url );
 
 		if ( empty( $url ) || ! preg_match( '#^https?://#i', $url ) ) {
@@ -1052,14 +1052,20 @@ class Gear_Engine_Settings {
 		}
 
 		// Perform a safe, capped lightweight probe request (first 8KB–16KB) using range header + limit_response_size.
-		$probe_args = array(
+		$base_probe_args = array(
 			'timeout'             => 15,
 			'limit_response_size' => 16384,
 			'sslverify'           => (bool) apply_filters( 'gear_engine_http_sslverify', true, $url ),
-			'headers'             => array( 'Range' => 'bytes=0-8191' ),
 			'user-agent'          => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 		);
-		$response   = function_exists( 'wp_safe_remote_get' ) ? wp_safe_remote_get( $url, $probe_args ) : wp_remote_get( $url, $probe_args );
+		$probe_args      = $base_probe_args;
+		$probe_args['headers'] = array( 'Range' => 'bytes=0-8191' );
+		$response              = function_exists( 'wp_safe_remote_get' ) ? wp_safe_remote_get( $url, $probe_args ) : wp_remote_get( $url, $probe_args );
+
+		// Some feed servers reject byte-range requests with 400/416/501; retry once without Range.
+		if ( ! is_wp_error( $response ) && in_array( (int) wp_remote_retrieve_response_code( $response ), array( 400, 416, 501 ), true ) ) {
+			$response = function_exists( 'wp_safe_remote_get' ) ? wp_safe_remote_get( $url, $base_probe_args ) : wp_remote_get( $url, $base_probe_args );
+		}
 
 		if ( is_wp_error( $response ) ) {
 			wp_send_json_error( array( 'message' => sprintf( __( 'Connection failed: %s', 'gear-engine' ), $response->get_error_message() ) ) );
@@ -1072,7 +1078,11 @@ class Gear_Engine_Settings {
 			return;
 		}
 
-		$body   = wp_remote_retrieve_body( $response );
+		$body = wp_remote_retrieve_body( $response );
+		if ( strlen( $body ) >= 4 && "PK\x03\x04" === substr( $body, 0, 4 ) ) {
+			wp_send_json_error( array( 'message' => __( 'ZIP-arkiv (.zip) støttes ikke direkte. Bruk XML, JSON eller GZIP (.gz) – f.eks. zip=0 i URL-en.', 'gear-engine' ) ) );
+			return;
+		}
 		$is_gz  = ( strlen( $body ) >= 2 && "\x1f\x8b" === substr( $body, 0, 2 ) );
 		$format = 'XML';
 		$sample = $body;
@@ -1094,6 +1104,10 @@ class Gear_Engine_Settings {
 		}
 
 		$sample_trimmed = ltrim( $sample );
+		if ( '' !== $sample_trimmed && preg_match( '/^<(?:!doctype\s+html|html\b)/i', $sample_trimmed ) ) {
+			wp_send_json_error( array( 'message' => __( 'Serveren svarte med en HTML-side i stedet for XML/JSON-feed (sjekk URL, token eller tilgang).', 'gear-engine' ) ) );
+			return;
+		}
 		if ( ! empty( $sample_trimmed ) && in_array( $sample_trimmed[0], array( '{', '[' ), true ) ) {
 			$format = 'JSON';
 		}

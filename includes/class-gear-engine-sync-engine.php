@@ -147,7 +147,7 @@ class Gear_Engine_Sync_Engine {
 	}
 
 	/**
-	 * Normalize a remote feed URL (including upgrading Adtraction zip=0/zip=1 to gzip=1).
+	 * Normalize a remote feed URL (including downgrading Adtraction zip=1 to zip=0 so XML is readable).
 	 *
 	 * @param string $url Raw feed URL.
 	 * @return string Normalized URL.
@@ -156,12 +156,9 @@ class Gear_Engine_Sync_Engine {
 		$url = html_entity_decode( trim( $url ), ENT_QUOTES, 'UTF-8' );
 		$url = str_replace( '&amp;', '&', $url );
 
-		if ( false !== stripos( $url, 'adtraction.' ) ) {
-			if ( preg_match( '/([?&])zip=[01](&|$)/i', $url ) ) {
-				$url = (string) preg_replace( '/([?&])zip=[01](&|$)/i', '${1}gzip=1${2}', $url );
-			} elseif ( ! preg_match( '/[?&](?:gzip|zip)=/i', $url ) ) {
-				$url .= ( false !== strpos( $url, '?' ) ? '&' : '?' ) . 'gzip=1';
-			}
+		// Adtraction requires the zip query param (omitting it causes HTTP 400); zip=1 returns a .zip archive we cannot stream.
+		if ( false !== stripos( $url, 'adtraction.' ) && preg_match( '/([?&])zip=1(&|$)/i', $url ) ) {
+			$url = (string) preg_replace( '/([?&])zip=1(&|$)/i', '${1}zip=0${2}', $url );
 		}
 
 		return $url;
@@ -1616,9 +1613,8 @@ class Gear_Engine_Sync_Engine {
 	 * @return string|\WP_Error Path to temporary file or WP_Error on failure.
 	 */
 	protected function stream_remote_feed_to_file( string $url ) {
-		// Clean and normalize URL (decode &amp; and trim whitespace).
+		// Clean and normalize URL (decode &amp;, trim whitespace, and downgrade Adtraction zip=1 to zip=0).
 		$url = self::normalize_feed_url( $url );
-		// Adtraction gzip normalization is applied in normalize_feed_url().
 
 		$cooldown_key = 'gear_engine_feed_429_' . md5( $url );
 		if ( function_exists( 'get_transient' ) ) {
@@ -1691,6 +1687,16 @@ class Gear_Engine_Sync_Engine {
 				@unlink( $tmp_file ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
 			}
 			return new \WP_Error( 'gae_empty_feed', __( 'Remote feed returned empty response body.', 'gear-engine' ) );
+		}
+
+		$sig_handle = @fopen( $tmp_file, 'rb' ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_read_fopen
+		if ( $sig_handle ) {
+			$magic4 = (string) fread( $sig_handle, 4 );
+			fclose( $sig_handle );
+			if ( "PK\x03\x04" === $magic4 ) {
+				@unlink( $tmp_file ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+				return new \WP_Error( 'gae_zip_unsupported', __( 'Remote feed returned a .zip archive, which is not supported directly. Use an uncompressed XML/JSON or GZIP (.gz) feed URL (e.g. zip=0).', 'gear-engine' ) );
+			}
 		}
 
 		return $tmp_file;
