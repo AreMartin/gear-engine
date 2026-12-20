@@ -652,7 +652,7 @@ class Gear_Engine_Price_Comparison {
 		$enriched_sig  = ( class_exists( 'Gear_Engine_Gear_Picker' ) && method_exists( 'Gear_Engine_Gear_Picker', 'get_all_enriched_signature' ) )
 			? '_' . substr( Gear_Engine_Gear_Picker::get_all_enriched_signature(), 0, 8 )
 			: '';
-		$cache_key     = 'gear_engine_price_comparison_feed_v7_' . $cache_version . $enriched_sig;
+		$cache_key     = 'gear_engine_price_comparison_feed_v8_' . $cache_version . $enriched_sig;
 		$stale_key     = 'gear_engine_price_comparison_feed_stale';
 		$lock_key      = 'gear_engine_pc_feed_building';
 		$cached        = get_transient( $cache_key );
@@ -700,8 +700,9 @@ class Gear_Engine_Price_Comparison {
 		$group_shops      = array();
 		$group_canonical  = array();
 		foreach ( $posts as $p ) {
-			$ean = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_EAN, true );
-			$key = ! empty( $ean ) ? 'ean_' . $ean : 'name_' . sanitize_title( $p->post_title );
+			$ean     = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_EAN, true );
+			$ean_key = self::normalize_ean_key( $ean );
+			$key     = ! empty( $ean_key ) ? 'ean_' . $ean_key : 'name_' . sanitize_title( $p->post_title );
 			if ( ! isset( $item_counts[ $key ] ) ) {
 				$item_counts[ $key ]     = 0;
 				$store_groups[ $key ]    = array();
@@ -838,7 +839,8 @@ class Gear_Engine_Price_Comparison {
 		foreach ( $posts as $post ) {
 			$post_id       = $post->ID;
 			$ean           = (string) get_post_meta( $post_id, Gear_Engine_CPT::META_EAN, true );
-			$group_key     = ! empty( $ean ) ? 'ean_' . $ean : 'name_' . sanitize_title( $post->post_title );
+			$ean_key       = self::normalize_ean_key( $ean );
+			$group_key     = ! empty( $ean_key ) ? 'ean_' . $ean_key : 'name_' . sanitize_title( $post->post_title );
 			$group_key     = $key_redirect[ $group_key ] ?? $group_key;
 			if ( isset( $best_post_by_key[ $group_key ] ) && (int) $best_post_by_key[ $group_key ] !== (int) $post_id ) {
 				continue;
@@ -1128,6 +1130,24 @@ class Gear_Engine_Price_Comparison {
 	}
 
 	/**
+	 * Normalize an EAN/SKU grouping key so zero-padded GTIN-14 matches GTIN-13 directly.
+	 *
+	 * @param string $ean Raw EAN/SKU meta value.
+	 * @return string
+	 */
+	private static function normalize_ean_key( string $ean ): string {
+		$trimmed = trim( $ean );
+		if ( '' === $trimmed ) {
+			return '';
+		}
+		if ( self::is_standard_gtin( $trimmed ) ) {
+			$stripped = ltrim( $trimmed, '0' );
+			return '' !== $stripped ? $stripped : $trimmed;
+		}
+		return $trimmed;
+	}
+
+	/**
 	 * Map a category/title pair to a safe product-type scope so distinct product types never merge.
 	 *
 	 * @param string $category Category term name.
@@ -1142,16 +1162,16 @@ class Gear_Engine_Price_Comparison {
 
 		$cat_norm = $fold( $category );
 		$match    = static function ( string $haystack ): string {
-			if ( 1 === preg_match( '/tredemoll|treadmill|gamoll|motbakkemoll/', $haystack ) ) {
+			if ( 1 === preg_match( '/tredemoll|treadmill|gamoll|motbakkemoll|lopeband|lopemoll|gangband/', $haystack ) ) {
 				return 'tredemolle';
 			}
-			if ( 1 === preg_match( '/ergometersyk|treningssyk|trimsyk|spinningsyk|exercise[- ]bike/', $haystack ) ) {
+			if ( 1 === preg_match( '/ergometersyk|treningssyk|trimsyk|spinningsyk|mosjonssyk|sittesyk|liggesyk|exercise[- ]bike/', $haystack ) ) {
 				return 'sykkel';
 			}
-			if ( false !== strpos( $haystack, 'romaskin' ) ) {
+			if ( 1 === preg_match( '/romaskin|roapparat|roergometer/', $haystack ) ) {
 				return 'romaskin';
 			}
-			if ( 1 === preg_match( '/ellipsetren|crosstrainer/', $haystack ) ) {
+			if ( 1 === preg_match( '/ellipsetren|elipsetren|ellipsemaskin|crosstrainer/', $haystack ) ) {
 				return 'ellipsetrener';
 			}
 			if ( 1 === preg_match( '/knestott|knebandasj/', $haystack ) ) {
@@ -1206,18 +1226,35 @@ class Gear_Engine_Price_Comparison {
 			'spinningsykkel',
 			'trimsykkel',
 			'treningssykkel',
+			'mosjonssykkel',
+			'lopeband',
+			'lopemolle',
+			'gangband',
 			'romaskin',
+			'roapparat',
+			'roergometer',
 			'ellipsetrener',
+			'elipsetrener',
+			'ellipsemaskin',
 			'crosstrainer',
 			'stakemaskin',
 			'treningsbenk',
 			'vektbenk',
+			'styrkebenk',
 			'kneboystativ',
 			'knestotte',
 			'ankelstotte',
 			'ankelskinne',
 			'knebandasje',
 			'ankelbandasje',
+			'ortose',
+			'stottebandasje',
+			'massasjepistol',
+			'vibrasjonspistol',
+			'skumrulle',
+			'foamroller',
+			'balansebrett',
+			'balansepute',
 			'manualer',
 			'hantler',
 			'vektskive',

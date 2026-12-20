@@ -847,16 +847,16 @@ $mk_post = static function ( int $id, string $title, string $ean, float $price, 
 };
 
 $m_tp  = $mk_post( 9301, 'Abilica - Voyage BT Ergometersykkel', '373608', 6999, 'Treningspartner', 'Ergometersykler' );
-$m_gg  = $mk_post( 9302, 'Abilica Voyage BT', '7051943736085', 6999, 'Gymgrossisten', 'Treningssykler' );
+$m_gg  = $mk_post( 9302, 'Abilica Voyage BT Mosjonssykkel', '07051943736085', 6790, 'Gymgrossisten', 'Treningssykler' );
 $m_sgb = $mk_post( 9303, 'Trimsykkel Voyage BT', '7051943736085', 6990, 'Abilica (Sportgymbutikken)', 'Treningssykler' );
 $mock_query_posts = array( $m_tp, $m_gg, $m_sgb );
 $merged_feed      = Gear_Engine_Price_Comparison::get_feed();
 assert_test(
 	count( $merged_feed ) === 1
 	&& count( $merged_feed[0]['stores'] ) === 3
-	&& ( $merged_feed[0]['ean'] ?? '' ) === '7051943736085'
-	&& (float) ( $merged_feed[0]['currentPrice'] ?? 0 ) === 6990.0,
-	'get_feed() merges TradeTracker SKU + GTIN listings across merchants and preserves canonical GTIN'
+	&& ( $merged_feed[0]['ean'] ?? '' ) === '07051943736085'
+	&& (float) ( $merged_feed[0]['currentPrice'] ?? 0 ) === 6790.0,
+	'get_feed() merges mosjonssykkel/ergometersykkel/trimsykkel across SKU + zero-padded GTIN-14/13'
 );
 
 $g_gtin_a  = $mk_post( 9311, 'Abilica Voyage BT', '7051943736085', 6999, 'Gymgrossisten', 'Treningssykler' );

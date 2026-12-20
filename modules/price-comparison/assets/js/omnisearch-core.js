@@ -135,6 +135,18 @@
 		return false;
 	}
 
+	function formatSuggestProductTitle(p) {
+		var name = String((p && p.name) || '').trim();
+		var brand = String((p && p.brand) || '').trim();
+		if (!brand) return name;
+		var normName = normalizeSearchText(name);
+		var normBrand = normalizeSearchText(brand);
+		if (normBrand && (normName === normBrand || normName.indexOf(normBrand + ' ') === 0)) {
+			return name;
+		}
+		return brand + ' ' + name;
+	}
+
 	function scoreProductForQuery(p, normQuery, words) {
 		if (!p) return 0;
 		var score = 0;
@@ -843,7 +855,7 @@
 							(p.image ? '<img src="' + escapeHtml(p.image) + '" alt="" loading="lazy" onerror="this.style.display=\'none\';" />' : '<span class="material-symbols-outlined" aria-hidden="true">shopping_bag</span>') +
 						'</span>' +
 						'<span class="ge-m3-suggest-body">' +
-							'<span class="ge-m3-suggest-title">' + escapeHtml((p.brand ? p.brand + ' ' : '') + p.name) + '</span>' +
+							'<span class="ge-m3-suggest-title">' + escapeHtml(formatSuggestProductTitle(p)) + '</span>' +
 							'<span class="ge-m3-suggest-sub">' + escapeHtml(p.category || '') + ' · ' + storeCount + (storeCount === 1 ? ' butikk' : ' butikker') + '</span>' +
 						'</span>' +
 						'<span class="ge-m3-suggest-price">' +
@@ -2276,6 +2288,7 @@
 		inferDepartment: inferDepartment,
 		normalizeSearchText: normalizeSearchText,
 		scoreProductForQuery: scoreProductForQuery,
+		formatSuggestProductTitle: formatSuggestProductTitle,
 		scoreArticleForQuery: scoreArticleForQuery,
 		matchGearPickerForProduct: matchGearPickerForProduct,
 		resolveModalStoreMetrics: resolveModalStoreMetrics,

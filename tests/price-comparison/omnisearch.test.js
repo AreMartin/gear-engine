@@ -268,6 +268,12 @@ check('getMerchantFavicon encodes domain safely', function () {
 	assert(fav.includes('domain=butikk%26evil%3D1.no&sz=128'), 'Expected encoded domain, got: ' + fav);
 });
 
+check('formatSuggestProductTitle avoids duplicating brand prefix already in product name', function () {
+	assert.strictEqual(api.formatSuggestProductTitle({ brand: 'Abilica', name: 'Abilica Voyage BT Mosjonssykkel' }), 'Abilica Voyage BT Mosjonssykkel');
+	assert.strictEqual(api.formatSuggestProductTitle({ brand: 'Abilica', name: 'Abilica - Voyage BT Ergometersykkel' }), 'Abilica - Voyage BT Ergometersykkel');
+	assert.strictEqual(api.formatSuggestProductTitle({ brand: 'Abilica', name: 'Trimsykkel Voyage BT' }), 'Abilica Trimsykkel Voyage BT');
+});
+
 // 10. Catalog add-on attaches cleanly on top of omnisearch-core.js
 check('price-comparison.js catalog add-on attaches QUICK_FILTER_DEFS and init on top of omnisearch-core.js', function () {
 	const catalogSource = fs.readFileSync(catalogJsPath, 'utf8');
