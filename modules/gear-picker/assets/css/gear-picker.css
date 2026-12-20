@@ -836,6 +836,7 @@
 	border-radius: 999px;
 	font-size: 14px;
 	font-weight: 600;
+	white-space: nowrap;
 	border: 0;
 	text-decoration: none;
 	cursor: pointer;
@@ -1209,6 +1210,11 @@
 	color: var(--md-sys-color-on-surface-variant, #475467);
 }
 .gear-engine-picker .alt .pricebar { margin-top: 14px; }
+.gear-engine-picker .alt .actions .btn {
+	padding: 0 14px;
+	gap: 6px;
+	font-size: 13.5px;
+}
 
 /* Overlays: Comparison Sheet & Dialog */
 .gear-engine-picker .scrim {

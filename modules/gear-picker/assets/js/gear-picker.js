@@ -397,9 +397,17 @@
 			}
 		}
 
-		function detailBtnLabel( p ) {
+		function detailBtnLabel( p, compact ) {
 			var count = ( p && Array.isArray( p.stores ) ) ? p.stores.length : 0;
-			return count > 1 ? ( 'Detaljer · ' + count + ' butikker' ) : 'Detaljer';
+			if ( count > 1 ) {
+				return compact ? ( count + ' butikker' ) : ( 'Detaljer · ' + count + ' butikker' );
+			}
+			return 'Detaljer';
+		}
+
+		function detailBtnAriaAttr( p ) {
+			var count = ( p && Array.isArray( p.stores ) ) ? p.stores.length : 0;
+			return count > 1 ? ( ' aria-label="Detaljer og sammenlign ' + count + ' butikker"' ) : '';
 		}
 
 		function affiliateDataAttrs( p ) {
@@ -951,7 +959,7 @@
 								( o.old > o.price ? '<s class="num">' + money( o.old, o.cur ) + '</s>' : '' ) +
 								( oSave > 0 ? '<span class="pill tert num" style="margin-left:auto">Spar ' + money( oSave, o.cur ) + '</span>' : '' ) +
 							'</div>' +
-							'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '">' + ic( 'info', 18 ) + esc( detailBtnLabel( o ) ) + '</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( o ) + '>Butikk' + ic( 'ext', 16 ) + '</a></div>' +
+							'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '"' + detailBtnAriaAttr( o ) + '>' + ic( 'info', 18 ) + esc( detailBtnLabel( o, true ) ) + '</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( o ) + '>Butikk' + ic( 'ext', 16 ) + '</a></div>' +
 						'</div></div>';
 				} );
 				h += '</div>';
@@ -1066,7 +1074,7 @@
 						( o.note ? '<p class="alt-reason">' + esc( o.note ) + '</p>' : '' ) +
 						'<div class="specs">' + renderProductPills( config, o, true ) + '</div></div>' +
 						'<div class="pricebar"><div class="price"><b class="num" style="font-size:21px;line-height:26px">' + money( o.price, o.cur ) + '</b>' + ( o.old > o.price ? '<s class="num">' + money( o.old, o.cur ) + '</s>' : '' ) + '</div>' +
-						'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '">' + ic( 'info', 18 ) + esc( detailBtnLabel( o ) ) + '</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( o ) + '>Butikk' + ic( 'ext', 16 ) + '</a></div></div></div>';
+						'<div class="actions"><button type="button" class="btn outlined sl" data-action="detail" data-id="' + esc( o.id ) + '"' + detailBtnAriaAttr( o ) + '>' + ic( 'info', 18 ) + esc( detailBtnLabel( o, true ) ) + '</button><a class="btn filled sl" href="' + safeUrl( o.url ) + '" target="_blank" rel="noopener nofollow sponsored"' + affiliateDataAttrs( o ) + '>Butikk' + ic( 'ext', 16 ) + '</a></div></div></div>';
 				} );
 				h += '</div>';
 			}
