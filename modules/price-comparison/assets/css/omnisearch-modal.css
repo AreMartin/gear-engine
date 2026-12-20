@@ -1044,6 +1044,17 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	white-space: nowrap;
 }
 
+.ge-m3-ldrow-price.is-check-price {
+	font-size: 14px;
+	font-weight: 600;
+	color: #475569;
+}
+
+.ge-m3-price-check {
+	color: #475569;
+	font-weight: 600;
+}
+
 .ge-m3-ldrow .ge-m3-store-btn {
 	display: inline-flex;
 	align-items: center;

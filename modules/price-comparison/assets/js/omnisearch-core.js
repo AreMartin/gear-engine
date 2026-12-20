@@ -859,7 +859,7 @@
 							'<span class="ge-m3-suggest-sub">' + escapeHtml(p.category || '') + ' · ' + storeCount + (storeCount === 1 ? ' butikk' : ' butikker') + '</span>' +
 						'</span>' +
 						'<span class="ge-m3-suggest-price">' +
-							'<strong>' + formatPrice(p.currentPrice) + '</strong>' +
+							'<strong>' + (formatPrice(p.currentPrice) || 'Sjekk pris') + '</strong>' +
 							'<span>Se detaljer</span>' +
 						'</span>' +
 					'</a>';
@@ -1292,6 +1292,7 @@
 		'treningspartner':  'treningspartner.no',
 		'gymgrossisten':    'gymgrossisten.no',
 		'sportgymbutikken': 'sportgymbutikken.no',
+		'maxa':             'maxa.no',
 		'bandasjeshop':     'bandasjeshop.no',
 		'loepeshop':        'loepeshop.no',
 		'fjellsport':       'fjellsport.no',
@@ -1547,6 +1548,7 @@
 		var minPositive = Infinity;
 		var minInStock = Infinity;
 		var maxPrice = 0;
+		var positiveCount = 0;
 		var hasInStockPositive = false;
 		var i, st, pVal;
 
@@ -1555,6 +1557,7 @@
 			if (!st) continue;
 			pVal = Number(st.price || 0);
 			if (pVal > 0) {
+				positiveCount++;
 				if (pVal < minPositive) {
 					minPositive = pVal;
 				}
@@ -1574,7 +1577,7 @@
 			? minInStock
 			: (minPositive < Infinity ? minPositive : baseLowest);
 		var hasPriceSpread = targetBestPrice > 0 && maxPrice > targetBestPrice;
-		var samePrice = list.length > 1 && minPositive < Infinity && maxPrice === minPositive;
+		var samePrice = list.length > 1 && positiveCount === list.length && minPositive < Infinity && maxPrice === minPositive;
 
 		var markedStores = list.map(function (st) {
 			var p = Number(st.price || 0);
@@ -1686,7 +1689,7 @@
 				(p.originalPrice && p.originalPrice > lowestPrice ? '<span class="ge-m3-price-original">' + formatPrice(p.originalPrice) + '</span>' : '') +
 				(save > 0 ? '<span class="ge-m3-savings-chip ge-savings-chip">Spar ' + formatPrice(save) + '</span>' : '') +
 			'</div>'
-			: '';
+			: '<div class="ge-m3-price-row"><span class="ge-m3-price-current ge-m3-price-check">Sjekk pris</span></div>';
 
 		var offerPanelHtml = '';
 		if (normalizedStores.length <= 1) {
@@ -1710,7 +1713,11 @@
 				var isBest = !!st.isBest;
 				var rowClass = 'ge-m3-ldrow ge-m3-ldrow-link' + (isBest ? ' is-best-deal' : '');
 				var hasStOrig = !!(st.originalPrice && st.originalPrice > st.price);
-				return '<a href="' + escapeHtml(safeUrl(st.url)) + '" target="_blank" rel="noopener sponsored" aria-label="Kjøp hos ' + escapeHtml(st.shop) + ' for ' + formatPrice(st.price) + (hasStOrig ? ', før ' + formatPrice(st.originalPrice) : '') + (st.inStock ? ', på lager' : ', utsolgt') + '" class="' + rowClass + '">' +
+				var hasStPrice = st.price > 0;
+				var stAria = hasStPrice
+					? 'Kjøp hos ' + escapeHtml(st.shop) + ' for ' + formatPrice(st.price) + (hasStOrig ? ', før ' + formatPrice(st.originalPrice) : '') + (st.inStock ? ', på lager' : ', utsolgt')
+					: 'Sjekk pris hos ' + escapeHtml(st.shop) + (st.inStock ? ', på lager' : ', utsolgt');
+				return '<a href="' + escapeHtml(safeUrl(st.url)) + '" target="_blank" rel="noopener sponsored" aria-label="' + stAria + '" class="' + rowClass + '">' +
 					(isBest ? '<span class="ge-m3-store-tag">Best pris</span>' : '') +
 					'<span class="ge-m3-ldrow-name">' +
 						renderMerchantLogoHtml(st.shop) +
@@ -1720,8 +1727,10 @@
 					'</span>' +
 					'<span class="ge-m3-ldrow-right">' +
 						'<span class="ge-m3-ldrow-price-wrap">' +
-							(hasStOrig ? '<span class="ge-m3-ldrow-original">' + formatPrice(st.originalPrice) + '</span>' : '') +
-							'<span class="ge-m3-ldrow-price">' + formatPrice(st.price) + '</span>' +
+							(hasStPrice && hasStOrig ? '<span class="ge-m3-ldrow-original">' + formatPrice(st.originalPrice) + '</span>' : '') +
+							(hasStPrice
+								? '<span class="ge-m3-ldrow-price">' + formatPrice(st.price) + '</span>'
+								: '<span class="ge-m3-ldrow-price is-check-price">Sjekk pris</span>') +
 						'</span>' +
 						'<span class="ge-m3-store-btn ge-m3-btn ge-m3-btn--filled m3-sl" aria-hidden="true">Til butikk ' + ic('ext') + '</span>' +
 					'</span>' +
@@ -1733,7 +1742,9 @@
 					'<div class="ge-prod-modal-stores-head">' +
 						'<div>' +
 							'<div class="ge-prod-modal-multi-price">' +
-								'<span class="ge-prod-modal-multi-from">' + (storeMetrics.samePrice ? formatPrice(lowestPrice) : ('Fra ' + formatPrice(lowestPrice))) + '</span>' +
+								(lowestPrice > 0
+									? '<span class="ge-prod-modal-multi-from">' + (storeMetrics.samePrice ? formatPrice(lowestPrice) : ('Fra ' + formatPrice(lowestPrice))) + '</span>'
+									: '<span class="ge-prod-modal-multi-from ge-m3-price-check">Sjekk pris</span>') +
 								(save > 0 ? '<span class="ge-m3-savings-chip ge-savings-chip">Spar ' + formatPrice(save) + '</span>' : '') +
 							'</div>' +
 							'<p class="ge-prod-modal-stores-sub">Tilgjengelig hos ' + normalizedStores.length + ' butikker' +

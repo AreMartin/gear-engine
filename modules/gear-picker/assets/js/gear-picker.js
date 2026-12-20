@@ -164,7 +164,11 @@
 	}
 
 	function money( n, cur ) {
-		return Math.round( Number( n ) || 0 ).toLocaleString( 'nb-NO' ) + ' ' + ( cur || 'kr' );
+		var val = Number( n ) || 0;
+		if ( val <= 0 ) {
+			return 'Sjekk pris';
+		}
+		return Math.round( val ).toLocaleString( 'nb-NO' ) + ' ' + ( cur || 'kr' );
 	}
 
 	function cleanShopName( raw ) {
@@ -188,6 +192,7 @@
 		'treningspartner':  'treningspartner.no',
 		'gymgrossisten':    'gymgrossisten.no',
 		'sportgymbutikken': 'sportgymbutikken.no',
+		'maxa':             'maxa.no',
 		'bandasjeshop':     'bandasjeshop.no',
 		'loepeshop':        'loepeshop.no',
 		'løpeshop':         'loepeshop.no',
@@ -1207,7 +1212,7 @@
 								'<span class="ge-detail-stock ' + ( inStock ? 'in-stock' : 'out-of-stock' ) + '">' + ( inStock ? 'På lager' : 'Utsolgt' ) + '</span>' +
 							'</div>' +
 							'<div class="ge-detail-store-right">' +
-								'<span class="num ge-detail-store-price">' + ( stPrice > 0 ? money( stPrice, prod.cur ) : 'Se pris' ) + '</span>' +
+								'<span class="num ge-detail-store-price">' + ( stPrice > 0 ? money( stPrice, prod.cur ) : 'Sjekk pris' ) + '</span>' +
 								'<a class="btn ' + ( idx === 0 ? 'filled' : 'outlined' ) + ' sl ge-detail-store-btn" href="' + safeUrl( st.url ) + '" target="_blank" rel="noopener nofollow sponsored" data-product-id="' + esc( prod.id ) + '" data-shop="' + esc( stShop ) + '" data-price="' + esc( Math.round( stPrice ) ) + '">Til butikk' + ic( 'ext', 14 ) + '</a>' +
 							'</div>' +
 						'</div>';

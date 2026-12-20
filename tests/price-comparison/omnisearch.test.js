@@ -208,6 +208,28 @@ check('resolveModalStoreMetrics clears isBest for tied in-stock stores when only
 	assert.strictEqual(metrics.stores[2].isBest, false);
 });
 
+check('resolveModalStoreMetrics handles manual zero-price store without false samePrice or BEST PRIS', function () {
+	const mixed = api.resolveModalStoreMetrics([
+		{ shop: 'Gymgrossisten', price: 14990, inStock: true },
+		{ shop: 'Maxa', price: 0, inStock: true }
+	], 14990);
+	assert.strictEqual(mixed.samePrice, false);
+	assert.strictEqual(mixed.hasPriceSpread, false);
+	assert.strictEqual(mixed.lowestPrice, 14990);
+	assert.strictEqual(mixed.maxPrice, 14990);
+	assert.strictEqual(mixed.stores[0].isBest, false);
+	assert.strictEqual(mixed.stores[1].isBest, false);
+
+	const solo = api.resolveModalStoreMetrics([
+		{ shop: 'Maxa', price: 0, inStock: true }
+	], 0);
+	assert.strictEqual(solo.lowestPrice, 0);
+	assert.strictEqual(solo.samePrice, false);
+	assert.strictEqual(solo.stores[0].isBest, false);
+
+	assert(api.getMerchantFavicon('Maxa').includes('domain=maxa.no&sz=128'));
+});
+
 // 7. AP3: trackSearchEvent pushes to dataLayer and dispatches CustomEvent with query truncation
 check('trackSearchEvent pushes to dataLayer, dispatches CustomEvent, and caps query length', function () {
 	sandbox.dataLayer.length = 0;
