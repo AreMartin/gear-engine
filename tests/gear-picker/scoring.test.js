@@ -734,4 +734,62 @@ test( 'rehab-guide: typo fixed and personalized note, whyPoints, and alt_compare
 	assert.ok( r.items[ 1 ].note && ! /\{|\}/.test( r.items[ 1 ].note ) );
 } );
 
+test( 'profile-normalized matchPercentage scores ideal normal-profile treadmill >= 93 and sparse lower (84..89)', () => {
+	const ideal = item( 1, 14000, { speed: 20, weight: 160, incline: 12, motor_incline: true, foldable: true, cushion: true, app: true, screen: false }, { est: [] } );
+	const sparse = item( 2, 14000, { speed: 16, weight: 120, foldable: true }, { est: [ 'speed', 'weight', 'foldable' ] } );
+	const normalAns = answers( { goal: 'run', freq: 'active', cushion: 'standard', space: 'foldable', incline: 'no', tech: 'none', w: 80, b: 18000 } );
+	const r = Scoring.rank( config, [ ideal, sparse ], normalAns );
+	assert.strictEqual( r.items[ 0 ].id, 1 );
+	assert.ok( r.items[ 0 ].matchPercentage >= 93 && r.items[ 0 ].matchPercentage <= 99, 'Expected ideal >= 93, got ' + r.items[ 0 ].matchPercentage );
+	assert.ok( r.items[ 1 ].matchPercentage >= 84 && r.items[ 1 ].matchPercentage <= 89, 'Expected sparse 84..89, got ' + r.items[ 1 ].matchPercentage );
+	assert.ok( r.items[ 0 ].matchPercentage > r.items[ 1 ].matchPercentage );
+} );
+
+test( 'sparse item without verified reasons keeps personalized context and budget note', () => {
+	const sparse = item( 1, 14000, {}, { est: [ 'speed', 'weight' ] } );
+	const r = Scoring.rank( config, [ sparse ], answers( { goal: 'run', freq: 'active', space: 'any', incline: 'no', tech: 'none', b: 18000 } ) );
+	assert.strictEqual( r.isFallback, false );
+	assert.ok( r.items[ 0 ].note.includes( 'regelmessig løping' ), 'Expected context in sparse note: ' + r.items[ 0 ].note );
+	assert.ok( r.items[ 0 ].note.includes( '4 000 kr' ), 'Expected budget tail in sparse note: ' + r.items[ 0 ].note );
+} );
+
+test( 'alt_compare deduplicates repeated rules across runner-up cards', () => {
+	const list = [
+		item( 1, 59999, { speed: 25, weight: 180, incline: 10, motor_incline: true, foldable: false, app: true, screen: true }, { est: [] } ),
+		item( 2, 39999, { speed: 22, weight: 170, incline: 15, motor_incline: true, foldable: true, app: true, screen: true }, { est: [] } ),
+		item( 3, 29999, { speed: 20, weight: 160, incline: 12, motor_incline: true, foldable: true, app: true, screen: true }, { est: [] } ),
+	];
+	const r = Scoring.rank( config, list, { goal: 'interval', freq: 'heavy', cushion: 'standard', space: 'any', incline: 'yes', tech: 'screen', w: 90, b: 80000 } );
+	assert.strictEqual( r.items.length, 3 );
+	assert.ok( r.items[ 1 ].note.includes( 'Rimeligere alternativ' ) );
+	assert.ok( ! r.items[ 2 ].note.includes( 'Rimeligere alternativ' ), 'Expected distinct alt_compare on #3, got: ' + r.items[ 2 ].note );
+} );
+
+test( 'all 14 configs have zero context/reason echoes and zero robotic "vektmargin for" strings', () => {
+	const dir = path.join( __dirname, '../../modules/gear-picker/configs' );
+	const files = fs.readdirSync( dir ).filter( ( f ) => f.endsWith( '.json' ) && ! f.endsWith( '_enriched.json' ) );
+	files.forEach( ( f ) => {
+		const raw = fs.readFileSync( path.join( dir, f ), 'utf8' );
+		assert.ok( ! raw.includes( 'vektmargin for' ), f + ' still contains robotic "vektmargin for"' );
+		const cfg = JSON.parse( raw );
+		const p = ( cfg.notes && cfg.notes.personalize ) || {};
+		( p.context_parts || [] ).forEach( ( c ) => {
+			( p.reasons || [] ).forEach( ( r ) => {
+				const ct = c.text.toLowerCase();
+				const rt = r.text.toLowerCase();
+				const overlap = ct === rt || ( ct.length > 10 && rt.includes( ct ) ) || ( rt.length > 10 && ct.includes( rt ) );
+				assert.ok( ! overlap, f + ' echo: "' + c.text + '" <-> "' + r.text + '"' );
+			} );
+		} );
+	} );
+} );
+
+test( 'ankelstotte achilles profile never claims inversion sprain protection', () => {
+	const ankleCfg = require( '../../modules/gear-picker/configs/ankelstotte.json' );
+	const ankle = { id: 1, name: 'Ankel', shop: 'Test', price: 699, old: 0, specs: { shell: false, straps: true, inversion: true, sleeve: true }, est: [] };
+	const r = Scoring.rank( ankleCfg, [ ankle ], { problem: 'achilles', strength: 'any', situation: 'everyday', b: 1000 } );
+	assert.strictEqual( r.isFallback, false );
+	assert.ok( ! r.items[ 0 ].note.includes( 'sikring mot nye vridninger' ), 'Achilles note should not mention sprain protection: ' + r.items[ 0 ].note );
+} );
+
 console.log( n + ' passed' );

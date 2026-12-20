@@ -543,13 +543,13 @@
 			"max_context": 2,
 			"max_reasons": 3,
 			"context_parts": [
-				{ "when": { "step": "goal", "op": "is", "value": "intervals" }, "text": "tøffe intervaller og kraft" },
+				{ "when": { "step": "goal", "op": "is", "value": "intervals" }, "text": "tøffe intervaller" },
 				{ "when": { "step": "goal", "op": "is", "value": "rehab" }, "text": "skånsom opptrening" },
 				{ "when": { "step": "goal", "op": "is", "value": "cardio" }, "text": "kondisjon og forbrenning" },
-				{ "when": { "step": "resistance", "op": "is", "value": "water" }, "text": "naturlig vannmotstand" },
+				{ "when": { "step": "resistance", "op": "is", "value": "water" }, "text": "autentisk vannfølelse" },
 				{ "when": { "step": "resistance", "op": "is", "value": "air" }, "text": "dynamisk luftmotstand" },
-				{ "when": { "step": "resistance", "op": "is", "value": "magnetic" }, "text": "stillegående magnetmotstand" },
-				{ "when": { "step": "noise", "op": "is", "value": "quiet" }, "text": "lavt støynivå" },
+				{ "when": { "step": "resistance", "op": "is", "value": "magnetic" }, "text": "jevn og stille motstand" },
+				{ "when": { "step": "noise", "op": "is", "value": "quiet" }, "text": "roing i leilighet" },
 				{ "when": { "step": "space", "op": "is", "value": "foldable" }, "text": "plassbesparende lagring" }
 			],
 			"reasons": [
@@ -562,7 +562,7 @@
 				{ "group": "quiet", "when": { "field": "quiet", "op": "is", "value": true }, "text": "lavt støynivå for leilighet" },
 				{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "plassbesparende oppbevaring" },
 				{ "group": "tech", "when": { "all": [ { "step": "tech", "op": "is", "value": "app" }, { "field": "app", "op": "is", "value": true } ] }, "text": "Bluetooth for Kinomap og Zwift" },
-				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 25 }, "text": "{weight_margin} kg vektmargin for {filter.w} kg" }
+				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 25 }, "text": "kapasitet på {spec.weight} kg ({weight_margin} kg over din vekt)" }
 			],
 			"tail": [
 				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },

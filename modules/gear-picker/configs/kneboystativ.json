@@ -360,7 +360,7 @@
 			"context_parts": [
 				{ "when": { "step": "rack_type", "op": "is", "value": "power" }, "text": "fullt Power Rack" },
 				{ "when": { "step": "rack_type", "op": "is", "value": "foldable" }, "text": "veggmontert/foldbart stativ" },
-				{ "when": { "step": "features", "op": "is", "value": "pullup" }, "text": "pull-up stang" },
+				{ "when": { "step": "features", "op": "is", "value": "pullup" }, "text": "kroppsvektøvelser i stativet" },
 				{ "when": { "step": "features", "op": "is", "value": "pulley" }, "text": "kabeltrekk" },
 				{ "when": { "step": "safety", "op": "is", "value": "yes" }, "text": "trygg trening alene" }
 			],

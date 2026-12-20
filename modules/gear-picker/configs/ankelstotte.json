@@ -612,9 +612,32 @@
 				{
 					"group": "structure",
 					"when": {
-						"field": "inversion",
-						"op": "is",
-						"value": true
+						"all": [
+							{
+								"field": "inversion",
+								"op": "is",
+								"value": true
+							},
+							{
+								"any": [
+									{
+										"step": "problem",
+										"op": "is",
+										"value": "sprain"
+									},
+									{
+										"step": "problem",
+										"op": "is",
+										"value": "chronic"
+									},
+									{
+										"step": "problem",
+										"op": "is",
+										"value": "prevention"
+									}
+								]
+							}
+						]
 					},
 					"text": "målrettet sikring mot nye vridninger"
 				},

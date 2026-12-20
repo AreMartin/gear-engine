@@ -791,7 +791,7 @@
 						"op": "is",
 						"value": "low"
 					},
-					"text": "lavt innsteg"
+					"text": "enkel og trygg påstigning"
 				},
 				{
 					"when": {
@@ -815,7 +815,7 @@
 						"op": "is",
 						"value": "magnetic"
 					},
-					"text": "stillegående magnetmotstand"
+					"text": "stille hjemmetrening"
 				},
 				{
 					"when": {
@@ -983,7 +983,7 @@
 						"ref": "w",
 						"add": 25
 					},
-					"text": "{weight_margin} kg vektmargin for {filter.w} kg"
+					"text": "kapasitet på {spec.weight} kg ({weight_margin} kg over din vekt)"
 				},
 				{
 					"group": "weight",

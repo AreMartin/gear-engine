@@ -568,7 +568,7 @@
 				{ "group": "magnetic", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "stillegående magnetmotstand" },
 				{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "sammenleggbar ramme" },
 				{ "group": "app", "when": { "all": [ { "step": "tech", "op": "is", "value": "app" }, { "field": "app", "op": "is", "value": true } ] }, "text": "Bluetooth for Kinomap og Zwift" },
-				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 20 }, "text": "{weight_margin} kg vektmargin for {filter.w} kg" }
+				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 20 }, "text": "kapasitet på {spec.weight} kg ({weight_margin} kg over din vekt)" }
 			],
 			"tail": [
 				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },

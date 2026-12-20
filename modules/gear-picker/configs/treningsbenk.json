@@ -350,14 +350,14 @@
 			"max_reasons": 3,
 			"context_parts": [
 				{ "when": { "step": "bench_type", "op": "is", "value": "adjustable" }, "text": "justerbar skråbenk" },
-				{ "when": { "step": "bench_type", "op": "is", "value": "decline" }, "text": "negativ vinkel (decline)" },
+				{ "when": { "step": "bench_type", "op": "is", "value": "decline" }, "text": "variert brysttrening (decline)" },
 				{ "when": { "step": "load", "op": "is", "value": "pro" }, "text": "maksimal stabilitet (300+ kg)" },
 				{ "when": { "step": "load", "op": "is", "value": "heavy" }, "text": "tung belastning (250+ kg)" },
 				{ "when": { "step": "space", "op": "is", "value": "foldable" }, "text": "sammenleggbar oppbevaring" }
 			],
 			"reasons": [
 				{ "group": "adjustable", "when": { "field": "adjustable", "op": "is", "value": true }, "text": "justerbar rygg og sete" },
-				{ "group": "decline", "when": { "field": "decline", "op": "is", "value": true }, "text": "negativ vinkel (decline)" },
+				{ "group": "decline", "when": { "field": "decline", "op": "is", "value": true }, "text": "justerbar decline-vinkel" },
 				{ "group": "max_load", "when": { "field": "max_load", "op": "gte", "value": 100 }, "text": "maks belastning på {spec.max_load} kg" },
 				{ "group": "foldable", "when": { "field": "foldable", "op": "is", "value": true }, "text": "sammenleggbar ramme" },
 				{ "group": "wheels", "when": { "field": "wheels", "op": "is", "value": true }, "text": "transporthjul for enkel flytting" }

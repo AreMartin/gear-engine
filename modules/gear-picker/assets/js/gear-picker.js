@@ -881,7 +881,9 @@
 			h += '<article class="card elevated xl result-card-featured">' +
 				'<div class="head-row">' +
 					'<div class="shop">' + renderShopAvatar( best ) + '<div><b>' + esc( cleanShopName( best.shop ) ) + '</b></div></div>' +
-					'<span class="pill tert num">' + best.matchPercentage + '% Match</span>' +
+					( ranked.isFallback
+						? '<span class="pill deal">Nærmeste alternativ</span>'
+						: '<span class="pill tert num">' + best.matchPercentage + '% Match</span>' ) +
 				'</div>' +
 				'<div class="best-grid">' +
 					'<div class="art">' +
@@ -922,7 +924,9 @@
 					h += '<div class="card elevated alt"><div>' +
 						'<div class="head-row">' +
 							'<div class="shop">' + renderShopAvatar( o, true ) + '<div><b>' + esc( cleanShopName( o.shop ) ) + '</b></div></div>' +
-							'<span class="pill tert num">' + o.matchPercentage + '% Match</span>' +
+							( ranked.isFallback
+								? '<span class="pill deal">Nærmeste alternativ</span>'
+								: '<span class="pill tert num">' + o.matchPercentage + '% Match</span>' ) +
 						'</div>' +
 						'<div class="art" style="height:155px">' +
 							( o.isBestOffer ? '<span class="pill deal badge-top-left">Beste tilbud</span>' : '' ) +

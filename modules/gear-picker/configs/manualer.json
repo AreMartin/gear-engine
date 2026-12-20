@@ -355,8 +355,8 @@
 				{ "when": { "step": "level", "op": "is", "value": "heavy" }, "text": "tung styrke (30+ kg)" },
 				{ "when": { "step": "level", "op": "is", "value": "medium" }, "text": "allsidig hjemmestyrke" },
 				{ "when": { "step": "level", "op": "is", "value": "light" }, "text": "lett og kompakt trening" },
-				{ "when": { "step": "adjust", "op": "is", "value": "quick" }, "text": "rask hurtigjustering" },
-				{ "when": { "step": "set_type", "op": "is", "value": "pair" }, "text": "komplett par" }
+				{ "when": { "step": "adjust", "op": "is", "value": "quick" }, "text": "raske vektbytter mellom sett" },
+				{ "when": { "step": "set_type", "op": "is", "value": "pair" }, "text": "trening med begge hender" }
 			],
 			"reasons": [
 				{ "group": "max_weight", "when": { "field": "max_weight", "op": "gte", "value": 2 }, "text": "opptil {spec.max_weight} kg per manual" },

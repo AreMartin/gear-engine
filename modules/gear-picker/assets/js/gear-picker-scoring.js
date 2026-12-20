@@ -183,6 +183,78 @@
 		return total;
 	}
 
+	function maxAchievableGain( config, filters ) {
+		var s = ( config && config.scoring ) || {};
+		var maxGain = 0;
+
+		if ( s.price_margin && s.price_margin.factor ) {
+			maxGain += Number( s.price_margin.factor ) * 0.5;
+		}
+
+		( s.margins || [] ).forEach( function ( m ) {
+			if ( m[ 'if' ] && evaluate( m[ 'if' ], {}, filters, true ) === false ) {
+				return;
+			}
+			maxGain += Number( m.cap ) || 0;
+		} );
+
+		( config.steps || [] ).forEach( function ( step ) {
+			var opt = step.type === 'choice' ? selectedOption( step, filters ) : null;
+			var bonuses = ( opt && opt.bonus ) || [];
+			var byField = {};
+			var unkeyed = 0;
+
+			bonuses.forEach( function ( b ) {
+				var pts = Number( b && b.points ) || 0;
+				if ( pts <= 0 ) {
+					return;
+				}
+				if ( b[ 'if' ] && evaluate( b[ 'if' ], {}, filters, true ) === false ) {
+					return;
+				}
+				if ( b.field && b.op === 'is' ) {
+					if ( ! byField[ b.field ] ) {
+						byField[ b.field ] = {};
+					}
+					var valKey = String( b.value );
+					byField[ b.field ][ valKey ] = Math.max( byField[ b.field ][ valKey ] || 0, pts );
+				} else {
+					unkeyed += pts;
+				}
+			} );
+
+			Object.keys( byField ).forEach( function ( field ) {
+				var maxFieldPts = 0;
+				Object.keys( byField[ field ] ).forEach( function ( valKey ) {
+					if ( byField[ field ][ valKey ] > maxFieldPts ) {
+						maxFieldPts = byField[ field ][ valKey ];
+					}
+				} );
+				maxGain += maxFieldPts;
+			} );
+
+			maxGain += unkeyed;
+		} );
+
+		return maxGain;
+	}
+
+	function toMatchPercentage( config, rawScore, filters ) {
+		var s = ( config && config.scoring ) || {};
+		var base = Number( s.base ) || 70;
+		var floor = Number( s.fallback_score ) || 70;
+		var gain = Math.max( 0, rawScore - base );
+		var maxGain = maxAchievableGain( config, filters );
+
+		if ( maxGain <= 0 ) {
+			return Math.max( floor, Math.min( 99, Math.round( rawScore ) ) );
+		}
+
+		var ratio = Math.min( 1.08, gain / maxGain );
+		var calibrated = Math.round( 84 + Math.min( 1, ratio ) * 14 + ( ratio > 1 ? 1 : 0 ) );
+		return Math.max( floor, Math.min( 99, calibrated ) );
+	}
+
 	function formatNum( n ) {
 		var num = Number( n );
 		if ( Math.abs( num - Math.round( num ) ) < 1e-9 ) {
@@ -203,9 +275,11 @@
 			return parts[ 0 ];
 		}
 		if ( parts.length === 2 ) {
-			return parts[ 0 ] + ' og ' + parts[ 1 ];
+			var twoConj = ( /\bog\b/i.test( parts[ 0 ] ) || /\bog\b/i.test( parts[ 1 ] ) ) ? ', samt ' : ' og ';
+			return parts[ 0 ] + twoConj + parts[ 1 ];
 		}
-		return parts.slice( 0, -1 ).join( ', ' ) + ' og ' + parts[ parts.length - 1 ];
+		var lastConj = /\bog\b/i.test( parts[ parts.length - 1 ] ) ? ', samt ' : ' og ';
+		return parts.slice( 0, -1 ).join( ', ' ) + lastConj + parts[ parts.length - 1 ];
 	}
 
 	function factValue( item, field ) {
@@ -448,7 +522,31 @@
 			}
 		}
 
+		var tailText = '';
+		var tails = pers.tail || [];
+		for ( var ti = 0; ti < tails.length; ti++ ) {
+			var t = tails[ ti ];
+			if ( t && t.text && ( ! t.when || evaluate( t.when, item, filters, true ) === true ) ) {
+				tailText = formatTemplate( t.text, item, filters, best );
+				if ( tailText ) {
+					break;
+				}
+			}
+		}
+
 		if ( ! reasonParts.length ) {
+			if ( ! isFallback && ctxParts.length ) {
+				var ctxOnly = 'Passer godt for deg som prioriterer ' + joinNorwegian( ctxParts );
+				if ( tailText ) {
+					ctxOnly += '. ' + tailText;
+				} else {
+					ctxOnly += ' innenfor dine kriterier.';
+				}
+				if ( ! /[.!?]$/.test( ctxOnly ) ) {
+					ctxOnly += '.';
+				}
+				return ctxOnly;
+			}
 			return '';
 		}
 
@@ -463,18 +561,6 @@
 
 		var out = tpl.replace( '{context}', joinNorwegian( ctxParts ) ).replace( '{reasons}', joinNorwegian( reasonParts ) );
 
-		var tailText = '';
-		var tails = pers.tail || [];
-		for ( var ti = 0; ti < tails.length; ti++ ) {
-			var t = tails[ ti ];
-			if ( t && t.text && ( ! t.when || evaluate( t.when, item, filters, true ) === true ) ) {
-				tailText = formatTemplate( t.text, item, filters, best );
-				if ( tailText ) {
-					break;
-				}
-			}
-		}
-
 		if ( tailText ) {
 			if ( ! /[.!?]$/.test( out ) ) {
 				out += '.';
@@ -487,7 +573,8 @@
 		return out;
 	}
 
-	function expertNote( config, item, index, filters, best, isFallback ) {
+	function expertNote( config, item, index, filters, best, isFallback, usedAltIdx ) {
+		usedAltIdx = usedAltIdx || {};
 		var notes = config.notes || {};
 		if ( item.isBestMatch ) {
 			if ( notes.personalize && typeof notes.personalize === 'object' ) {
@@ -513,15 +600,36 @@
 			}
 		}
 		if ( item.isBestOffer && notes.best_offer ) {
-			if ( notes.best_offer.indexOf( '{' ) !== -1 ) {
-				var offerTxt = formatTemplate( notes.best_offer, item, filters, best );
-				if ( offerTxt ) {
-					return offerTxt;
+			var offerTxt = notes.best_offer;
+			var isDynamicOffer = offerTxt.indexOf( '{' ) !== -1;
+			if ( isDynamicOffer ) {
+				var formattedOffer = formatTemplate( offerTxt, item, filters, best );
+				offerTxt = formattedOffer || notes.best_offer;
+			}
+			if ( isDynamicOffer && notes.personalize && typeof notes.personalize === 'object' ) {
+				var offerReasons = notes.personalize.reasons || [];
+				for ( var ori = 0; ori < offerReasons.length; ori++ ) {
+					var or = offerReasons[ ori ];
+					if ( ! or || ! or.text ) {
+						continue;
+					}
+					if ( or.when && evaluate( or.when, item, filters, true ) !== true ) {
+						continue;
+					}
+					var reasonTxt = formatTemplate( or.text, item, filters, best );
+					if ( reasonTxt && offerTxt.toLowerCase().indexOf( reasonTxt.toLowerCase() ) === -1 ) {
+						if ( ! /[.!?]$/.test( offerTxt ) ) {
+							offerTxt += '.';
+						}
+						offerTxt += ' Gir deg ' + reasonTxt + '.';
+						break;
+					}
 				}
 			}
-			return notes.best_offer;
+			return offerTxt;
 		}
 		if ( ! item.isBestMatch && best && Array.isArray( notes.alt_compare ) ) {
+			var firstMatchingAlt = '';
 			for ( var ai = 0; ai < notes.alt_compare.length; ai++ ) {
 				var alt = notes.alt_compare[ ai ];
 				if ( ! alt || ! alt.text ) {
@@ -534,9 +642,19 @@
 					continue;
 				}
 				var altTxt = formatTemplate( alt.text, item, filters, best );
-				if ( altTxt ) {
+				if ( ! altTxt ) {
+					continue;
+				}
+				if ( ! firstMatchingAlt ) {
+					firstMatchingAlt = altTxt;
+				}
+				if ( ! usedAltIdx[ ai ] ) {
+					usedAltIdx[ ai ] = true;
 					return altTxt;
 				}
+			}
+			if ( firstMatchingAlt ) {
+				return firstMatchingAlt;
 			}
 		}
 		var pool = ( notes.pool || [] ).filter( function ( n ) {
@@ -826,7 +944,7 @@
 				matchedRules: matchedCount,
 				isFallback: isFallback,
 				discount: item.old > item.price ? Math.round( ( ( item.old - item.price ) / item.old ) * 100 ) : 0,
-				matchPercentage: isFallback ? fallbackScore : Math.max( fallbackScore, Math.min( 99, Math.round( raw ) ) )
+				matchPercentage: isFallback ? fallbackScore : toMatchPercentage( config, fullScore, filters )
 			} );
 		} );
 		scored.sort( function ( a, b ) {
@@ -861,9 +979,10 @@
 			}
 		} );
 
+		var usedAltIdx = {};
 		results.forEach( function ( p, i ) {
 			p.unmetGaps = isFallback ? collectGaps( config, p, filters ) : [];
-			p.note = expertNote( config, p, i, filters, best, isFallback );
+			p.note = expertNote( config, p, i, filters, best, isFallback, usedAltIdx );
 		} );
 
 		return { items: results, isFallback: isFallback, totalMatched: pool.length };

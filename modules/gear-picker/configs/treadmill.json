@@ -875,7 +875,7 @@
 						"op": "is",
 						"value": "screen"
 					},
-					"text": "integrert touchskjerm"
+					"text": "stor innebygd skjerm"
 				}
 			],
 			"reasons": [
@@ -1145,7 +1145,7 @@
 						"ref": "w",
 						"add": 20
 					},
-					"text": "{weight_margin} kg vektmargin for {filter.w} kg"
+					"text": "kapasitet på {spec.weight} kg ({weight_margin} kg over din vekt)"
 				},
 				{
 					"group": "weight",

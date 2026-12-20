@@ -381,7 +381,7 @@
 				{ "group": "low_step", "when": { "field": "low_step", "op": "is", "value": true }, "text": "lavt og trygt innsteg" },
 				{ "group": "whole_body", "when": { "field": "whole_body", "op": "is", "value": true }, "text": "skånsom helkroppsbevegelse uten støt" },
 				{ "group": "magnetic", "when": { "field": "magnetic", "op": "is", "value": true }, "text": "myk og stillegående magnetmotstand" },
-				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 20 }, "text": "{weight_margin} kg vektmargin for {filter.w} kg" }
+				{ "group": "weight", "when": { "field": "weight", "op": "gte", "ref": "w", "add": 20 }, "text": "kapasitet på {spec.weight} kg ({weight_margin} kg over din vekt)" }
 			],
 			"tail": [
 				{ "when": { "field": "price", "op": "lte", "ref": "b", "mul": 0.85 }, "text": "Du ligger også {budget_diff_kr} under maksbudsjettet ditt." },
