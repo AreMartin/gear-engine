@@ -933,8 +933,8 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	min-height: 60px;
-	padding: 12px 18px;
+	min-height: 52px;
+	padding: 10px 16px;
 	border-radius: 12px;
 	border: 1px solid transparent;
 	background: transparent;
@@ -1282,7 +1282,7 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 .ge-product-modal-card {
 	max-width: 840px;
 	width: 100%;
-	max-height: min(88dvh, 800px);
+	max-height: min(92dvh, 860px);
 }
 
 #ge-product-modal-content {
@@ -1298,7 +1298,7 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	flex-shrink: 0;
 	align-items: flex-start;
 	gap: 16px;
-	padding: 18px 20px 14px 24px;
+	padding: 14px 20px 12px 22px;
 }
 
 .ge-prod-modal-head-text {
@@ -1322,14 +1322,14 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	overscroll-behavior: contain;
 	display: flex;
 	flex-direction: column;
-	gap: 18px;
-	padding: 20px 24px 24px;
+	gap: 12px;
+	padding: 14px 22px 18px;
 }
 
 .ge-prod-modal-hero {
 	display: grid;
 	grid-template-columns: minmax(200px, 0.78fr) minmax(0, 1.22fr);
-	gap: 20px;
+	gap: 16px;
 	align-items: stretch;
 }
 
@@ -1340,14 +1340,14 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 
 .ge-prod-modal-img-card {
 	position: relative;
-	height: 200px;
+	height: 168px;
 	border-radius: 14px;
 	background: #ffffff;
 	border: 1px solid rgba(12, 35, 64, 0.08);
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: 16px;
+	padding: 12px;
 	overflow: hidden;
 }
 
@@ -1373,9 +1373,9 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
-	gap: 14px;
+	gap: 10px;
 	flex: 1 1 auto;
-	padding: 18px;
+	padding: 14px 16px;
 	border-radius: 14px;
 	background: #f8fafc;
 	border: 1px solid rgba(12, 35, 64, 0.1);
@@ -1417,12 +1417,12 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 .ge-prod-modal-multi-offers {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 8px;
 	flex: 1 1 auto;
 	background: #ffffff;
 	border: 1px solid rgba(12, 35, 64, 0.1);
 	border-radius: 14px;
-	padding: 16px;
+	padding: 12px 14px;
 }
 
 .ge-prod-modal-stores-head {
@@ -1772,7 +1772,7 @@ body:has(.ge-m3-standalone-search) #fysionett-prissok-root:not([data-show-search
 	align-items: baseline;
 	justify-content: space-between;
 	gap: 12px;
-	padding: 6px 0;
+	padding: 5px 0;
 	border-bottom: 1px solid rgba(12, 35, 64, 0.06);
 }
 

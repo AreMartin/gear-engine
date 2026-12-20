@@ -1679,11 +1679,14 @@
 				}
 			});
 		} else if (p.specs && typeof p.specs === 'object') {
+			var hasResistanceSpec = !!p.specs.Motstand;
 			Object.keys(p.specs).forEach(function (k) {
 				var v = String(p.specs[k] || '').trim();
 				if (!v) return;
 				if (k === 'Kvalitet' && v === 'Testet og godkjent') return;
 				if (k === 'Garanti' && v === 'Norsk forbrukergaranti') return;
+				if (v === 'Nei' && k !== 'Sammenleggbar' && k !== 'Plassbesparende') return;
+				if (hasResistanceSpec && (k === 'Luftmotstand' || k === 'Vannmotstand' || k === 'Magnetisk motstand')) return;
 				specEntries.push({ key: k, val: v });
 			});
 			var onlyMeta = specEntries.length > 0 && specEntries.every(function (e) {

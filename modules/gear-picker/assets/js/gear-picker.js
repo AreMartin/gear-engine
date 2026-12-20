@@ -1130,6 +1130,13 @@
 		function buildDetailSpecs( prod ) {
 			var rows = [];
 			var seenCanonical = {};
+			var resistTypes = [];
+			var resistMap = {
+				air: 'Luftmotstand',
+				water: 'Vannmotstand',
+				magnetic: 'Magnetisk motstand'
+			};
+			var keepFalseCanonical = { foldable: true };
 			if ( ! prod ) { return rows; }
 
 			// 1. Primary source: prod.specs (manual meta -> curated *_enriched.json -> verified regex).
@@ -1138,8 +1145,21 @@
 				if ( val === null || val === undefined || val === '' ) { return; }
 				var guessed = isEst( prod, pDef.field );
 				if ( guessed ) { return; }
+				if ( Object.prototype.hasOwnProperty.call( resistMap, pDef.field ) ) {
+					if ( val === true ) {
+						resistTypes.push( resistMap[ pDef.field ] );
+					}
+					seenCanonical[ pDef.field ] = true;
+					return;
+				}
 				var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
 				var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
+				var canon = canonicalSpecKey( label );
+				if ( typeof val === 'boolean' && val === false && ! keepFalseCanonical[ pDef.field ] && ! keepFalseCanonical[ canon ] ) {
+					seenCanonical[ pDef.field ] = true;
+					seenCanonical[ canon ] = true;
+					return;
+				}
 				var txt;
 				if ( typeof val === 'boolean' ) {
 					txt = val ? 'Ja' : 'Nei';
@@ -1157,8 +1177,19 @@
 				}
 				rows.push( { label: label, value: txt } );
 				seenCanonical[ pDef.field ] = true;
-				seenCanonical[ canonicalSpecKey( label ) ] = true;
+				seenCanonical[ canon ] = true;
 			} );
+
+			if ( resistTypes.length > 0 ) {
+				var resistLabel = resistTypes.length === 1
+					? resistTypes[ 0 ]
+					: resistTypes.map( function ( r ) { return r.replace( /\s*motstand$/i, '' ); } ).join( ' / ' ) + 'motstand';
+				rows.unshift( { label: 'Motstand', value: resistLabel } );
+				seenCanonical.motstand = true;
+				seenCanonical.air = true;
+				seenCanonical.water = true;
+				seenCanonical.magnetic = true;
+			}
 
 			// 2. Append only non-duplicate extra fields from prod.modal_specs.
 			if ( prod.modal_specs && typeof prod.modal_specs === 'object' ) {
@@ -1171,6 +1202,7 @@
 					if ( label === 'Kvalitet' && txt === 'Testet og godkjent' ) { return; }
 					if ( label === 'Garanti' && txt === 'Norsk forbrukergaranti' ) { return; }
 					var canon = canonicalSpecKey( label );
+					if ( txt === 'Nei' && ! keepFalseCanonical[ canon ] ) { return; }
 					if ( seenCanonical[ canon ] ) { return; }
 					if ( prod.enriched && prod.specs && Object.prototype.hasOwnProperty.call( prod.specs, canon ) && ( prod.specs[ canon ] === null || prod.specs[ canon ] === false ) ) {
 						return;
