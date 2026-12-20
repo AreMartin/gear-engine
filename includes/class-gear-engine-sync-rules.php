@@ -122,10 +122,11 @@ class Gear_Engine_Sync_Rules {
 		}
 
 		// Normalize text for category and keyword checks.
-		$item_title = mb_strtolower( (string) $item['title'], 'UTF-8' );
-		$item_cat   = mb_strtolower( (string) ( $item['category'] ?? '' ), 'UTF-8' );
-		$item_desc  = mb_strtolower( (string) ( $item['description'] ?? '' ), 'UTF-8' );
-		$searchable = $item_title . ' ' . $item_cat . ' ' . $item_desc;
+		$item_title    = mb_strtolower( (string) $item['title'], 'UTF-8' );
+		$item_cat      = mb_strtolower( (string) ( $item['category'] ?? '' ), 'UTF-8' );
+		$item_desc     = mb_strtolower( (string) ( $item['description'] ?? '' ), 'UTF-8' );
+		$title_and_cat = $item_title . ' ' . $item_cat;
+		$searchable    = $title_and_cat . ' ' . $item_desc;
 
 		// 8. Allowed categories filter.
 		$allowed_categories = $filter_rules['allowed_categories'] ?? array();
@@ -144,13 +145,15 @@ class Gear_Engine_Sync_Rules {
 		}
 
 		// 9. Blacklisted keywords filter.
+		// Match against title + category only so descriptions mentioning maintenance or
+		// accessories (e.g. "smøremiddel", "underlagsmatte", "kabel") do not falsely reject machines.
 		$excluded_keywords = $filter_rules['excluded_keywords'] ?? array();
 		if ( ! empty( $excluded_keywords ) ) {
 			foreach ( $excluded_keywords as $keyword ) {
 				if ( '' !== $keyword ) {
 					// Use word boundary regex so keywords like 'manual' do not match 'manualer' (dumbbells).
 					$pattern = '/(?:\b|_)' . preg_quote( $keyword, '/' ) . '(?:\b|_)/iu';
-					if ( preg_match( $pattern, $searchable ) ) {
+					if ( preg_match( $pattern, $title_and_cat ) ) {
 						$reason = sprintf( 'Matched blacklisted keyword "%s"', $keyword );
 						return false;
 					}

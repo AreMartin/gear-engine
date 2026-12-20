@@ -1337,6 +1337,44 @@ $dumbbell_rules = array_merge( $filter_rules, array(
 $dumbbell_reason = '';
 assert_test( $sync_engine->passes_pre_filters( $dumbbell_item, $dumbbell_rules, $dumbbell_reason ) === true, 'pre_filters: Word-boundary blacklist does not falsely reject "Manualer" (dumbbells) when "manual" is blacklisted' );
 
+// 13.7 Verify excluded_keywords matches title + category only (not description).
+$excl_desc_rules = array_merge( $filter_rules, array(
+	'allowed_categories' => array(),
+	'excluded_keywords'  => array( 'smøremiddel', 'underlagsmatte', 'kabel' ),
+) );
+$sole_item = array(
+	'ean'         => '374664',
+	'title'       => 'Sole - F65 Tredemølle',
+	'price'       => 29999,
+	'category'    => 'Tredemøller',
+	'description' => 'Solid løpemaskin. Husk smøremiddel, vi anbefaler underlagsmatte og har sterk kabel.',
+	'in_stock'    => true,
+);
+$sole_reason = '';
+assert_test( $sync_engine->passes_pre_filters( $sole_item, $excl_desc_rules, $sole_reason ) === true, 'pre_filters: Blacklisted keywords in description only do not falsely reject treadmill' );
+
+$mat_title_item = array(
+	'ean'         => '7770000000002',
+	'title'       => 'Abilica - Underlagsmatte tredemølle',
+	'price'       => 999,
+	'category'    => 'Tilbehør',
+	'description' => 'Beskytter gulvet under tredemøllen.',
+	'in_stock'    => true,
+);
+$mat_title_reason = '';
+assert_test( $sync_engine->passes_pre_filters( $mat_title_item, $excl_desc_rules, $mat_title_reason ) === false, 'pre_filters: Blacklisted keyword "underlagsmatte" in title is still rejected' );
+
+$lube_cat_item = array(
+	'ean'         => '7770000000003',
+	'title'       => 'Silikonolje spray 400ml',
+	'price'       => 299,
+	'category'    => 'Smøremiddel',
+	'description' => 'Vedlikehold av løpebånd.',
+	'in_stock'    => true,
+);
+$lube_cat_reason = '';
+assert_test( $sync_engine->passes_pre_filters( $lube_cat_item, $excl_desc_rules, $lube_cat_reason ) === false, 'pre_filters: Blacklisted keyword "smøremiddel" in category is still rejected' );
+
 // TEST 14: 5-Slot Feed Table Configuration, Migration & Selective Sync
 // 14.1 Verify legacy migration fallback to 5 slots
 delete_option( 'gae_feeds' );
