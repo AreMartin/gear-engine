@@ -43,6 +43,16 @@ class Gear_Engine_Triage {
 	public const DEFAULT_BASE_PATH = 'symptomsjekker';
 
 	/**
+	 * Option holding a version token used to invalidate cached region cards and program links.
+	 */
+	public const OPTION_CACHE_VERSION = 'gear_engine_triage_cache_version';
+
+	/**
+	 * Transient TTL in seconds (15 minutes).
+	 */
+	private const CACHE_TTL = 900;
+
+	/**
 	 * Decoded configs cache, keyed by region.
 	 *
 	 * @var array<string, array|null>
@@ -59,6 +69,35 @@ class Gear_Engine_Triage {
 		add_action( 'admin_menu', array( $this, 'register_settings_page' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_post_gear_engine_create_triage_pages', array( $this, 'handle_create_pages' ) );
+		add_action( 'save_post_page', array( __CLASS__, 'flush_caches' ) );
+		add_action( 'deleted_post', array( __CLASS__, 'flush_caches' ) );
+		add_action( 'update_option_' . self::OPTION_BASE_PATH, array( __CLASS__, 'flush_caches' ) );
+		add_action( 'save_post_gear_engine_exercise', array( __CLASS__, 'flush_caches' ) );
+		add_action( 'edited_gear_engine_protocol', array( __CLASS__, 'flush_caches' ) );
+		add_action( 'created_gear_engine_protocol', array( __CLASS__, 'flush_caches' ) );
+		add_action( 'delete_gear_engine_protocol', array( __CLASS__, 'flush_caches' ) );
+	}
+
+	/**
+	 * Bump the cache version token so region cards and program link transients are refreshed.
+	 *
+	 * @return void
+	 */
+	public static function flush_caches(): void {
+		if ( function_exists( 'update_option' ) ) {
+			update_option( self::OPTION_CACHE_VERSION, (string) time(), false );
+		}
+	}
+
+	/**
+	 * Current cache version token.
+	 *
+	 * @return string
+	 */
+	private static function get_cache_version(): string {
+		return function_exists( 'get_option' )
+			? (string) get_option( self::OPTION_CACHE_VERSION, '1' )
+			: '1';
 	}
 
 	/**
@@ -158,15 +197,13 @@ class Gear_Engine_Triage {
 	}
 
 	/**
-	 * Public URL of a region quiz page.
+	 * Build a region URL from a pre-resolved page ID.
 	 *
-	 * @param string $region Region slug.
+	 * @param string   $region  Sanitized region slug.
+	 * @param int|null $page_id Resolved page ID, or null when not found.
 	 * @return string
 	 */
-	public static function get_region_url( string $region ): string {
-		$region  = sanitize_key( $region );
-		$page_id = self::get_region_page_id( $region );
-
+	private static function build_region_url( string $region, ?int $page_id ): string {
 		if ( $page_id && function_exists( 'get_permalink' ) ) {
 			$url = (string) get_permalink( $page_id );
 		} else {
@@ -183,6 +220,17 @@ class Gear_Engine_Triage {
 	}
 
 	/**
+	 * Public URL of a region quiz page.
+	 *
+	 * @param string $region Region slug.
+	 * @return string
+	 */
+	public static function get_region_url( string $region ): string {
+		$region = sanitize_key( $region );
+		return self::build_region_url( $region, self::get_region_page_id( $region ) );
+	}
+
+	/**
 	 * Regions with display metadata, sorted by "order" then label. Invalid configs are skipped.
 	 *
 	 * @param bool|null $show_images Whether to resolve and attach image URLs. When null, uses the 'gear_engine_triage_show_images' filter (defaults to false for pure typography).
@@ -196,6 +244,16 @@ class Gear_Engine_Triage {
 			 * @param bool $show Default true (photo thumbnail cards).
 			 */
 			$show_images = (bool) apply_filters( 'gear_engine_triage_show_images', true );
+		}
+
+		$use_transients = function_exists( 'get_transient' ) && function_exists( 'set_transient' );
+		$cache_key      = '';
+		if ( $use_transients ) {
+			$cache_key = 'gear_engine_triage_cards_' . md5( self::get_cache_version() . '|' . self::get_base_path() . '|' . ( $show_images ? '1' : '0' ) );
+			$cached    = get_transient( $cache_key );
+			if ( is_array( $cached ) ) {
+				return $cached;
+			}
 		}
 
 		$default_subtitles = array(
@@ -279,7 +337,7 @@ class Gear_Engine_Triage {
 				'icon'           => isset( $config['icon'] ) ? sanitize_key( $config['icon'] ) : 'activity',
 				'image_url'      => $image_url,
 				'image_position' => $image_pos,
-				'url'            => self::get_region_url( $region ),
+				'url'            => self::build_region_url( $region, $page_id ),
 			);
 		}
 		usort(
@@ -288,6 +346,9 @@ class Gear_Engine_Triage {
 				return array( $a['order'], $a['label'] ) <=> array( $b['order'], $b['label'] );
 			}
 		);
+		if ( $use_transients && '' !== $cache_key ) {
+			set_transient( $cache_key, $cards, self::CACHE_TTL );
+		}
 		return $cards;
 	}
 
@@ -693,6 +754,21 @@ class Gear_Engine_Triage {
 				return false;
 			}
 		}
+		if ( isset( $config['scoring'] ) ) {
+			if ( ! is_array( $config['scoring'] ) ) {
+				return false;
+			}
+			foreach ( $config['scoring'] as $entry ) {
+				if ( ! is_array( $entry ) || ! isset( $entry['diagnosis'], $entry['criteria'], $config['diagnoses'][ $entry['diagnosis'] ] ) || ! is_array( $entry['criteria'] ) ) {
+					return false;
+				}
+				foreach ( $entry['criteria'] as $criterion ) {
+					if ( ! is_array( $criterion ) || ! isset( $criterion['when'], $criterion['weight'] ) || ! is_numeric( $criterion['weight'] ) ) {
+						return false;
+					}
+				}
+			}
+		}
 		return true;
 	}
 
@@ -856,6 +932,37 @@ class Gear_Engine_Triage {
 			return $config;
 		}
 
+		$use_transients = '' !== $region && function_exists( 'get_transient' ) && function_exists( 'set_transient' );
+		$cache_key      = '';
+		$cached_links   = null;
+		if ( $use_transients ) {
+			$cache_key = 'gear_engine_triage_progs_' . sanitize_key( $region ) . '_' . md5( self::get_cache_version() . '|' . Gear_Engine_Protocol_Viewer::get_page_path() );
+			$raw_cache = get_transient( $cache_key );
+			if ( is_array( $raw_cache ) ) {
+				$cached_links = $raw_cache;
+			}
+		}
+
+		if ( null !== $cached_links ) {
+			foreach ( $config['diagnoses'] as $id => $diagnosis ) {
+				$program = isset( $diagnosis['trainingProgram'] ) && is_array( $diagnosis['trainingProgram'] ) ? $diagnosis['trainingProgram'] : array();
+				unset( $config['diagnoses'][ $id ]['trainingProgram'] );
+
+				if ( ! empty( $program['url'] ) ) {
+					$config['diagnoses'][ $id ]['trainingProgram'] = $program;
+					continue;
+				}
+				if ( isset( $cached_links[ $id ] ) && is_array( $cached_links[ $id ] ) ) {
+					$config['diagnoses'][ $id ]['trainingProgram'] = $cached_links[ $id ];
+				}
+			}
+			return $config;
+		}
+
+		$area_has_auto        = null;
+		$exercise_check_cache = array();
+		$resolved_links       = array();
+
 		foreach ( $config['diagnoses'] as $id => $diagnosis ) {
 			$program = isset( $diagnosis['trainingProgram'] ) && is_array( $diagnosis['trainingProgram'] ) ? $diagnosis['trainingProgram'] : array();
 			unset( $config['diagnoses'][ $id ]['trainingProgram'] );
@@ -868,22 +975,66 @@ class Gear_Engine_Triage {
 				continue;
 			}
 
-			$slug = self::find_program_slug( $diagnosis );
+			$slug = self::find_program_slug_cached( $diagnosis, $exercise_check_cache );
 			if ( '' !== $slug ) {
 				$url = Gear_Engine_Protocol_Viewer::get_program_url( $slug );
-			} elseif ( '' !== $region && Gear_Engine_Protocol_Viewer::area_has_auto_exercises( Gear_Engine_Protocol_Viewer::get_region_area( $region, $config ) ) ) {
+			} elseif ( '' !== $region ) {
+				if ( null === $area_has_auto ) {
+					$area_has_auto = Gear_Engine_Protocol_Viewer::area_has_auto_exercises(
+						Gear_Engine_Protocol_Viewer::get_region_area( $region, $config )
+					);
+				}
+				if ( ! $area_has_auto ) {
+					continue;
+				}
 				$url = Gear_Engine_Protocol_Viewer::get_auto_program_url( $region, (string) $id );
 			} else {
 				continue;
 			}
 
-			$config['diagnoses'][ $id ]['trainingProgram'] = array(
+			$entry = array(
 				'title' => isset( $program['title'] ) && '' !== $program['title'] ? (string) $program['title'] : __( 'Åpne treningsprogrammet', 'gear-engine' ),
 				'url'   => $url,
 			);
+			$config['diagnoses'][ $id ]['trainingProgram'] = $entry;
+			$resolved_links[ $id ]                         = $entry;
+		}
+
+		if ( $use_transients && '' !== $cache_key ) {
+			set_transient( $cache_key, $resolved_links, self::CACHE_TTL );
 		}
 
 		return $config;
+	}
+
+	/**
+	 * Memoized helper for resolving a diagnosis protocol slug within a single attach_programs() call.
+	 *
+	 * @param array<string, mixed> $diagnosis            Diagnosis definition.
+	 * @param array<string, bool>  $exercise_check_cache Map of protocol slug => has exercises.
+	 * @return string
+	 */
+	private static function find_program_slug_cached( array $diagnosis, array &$exercise_check_cache ): string {
+		$has_exercises = static function ( string $slug ) use ( &$exercise_check_cache ): bool {
+			if ( ! array_key_exists( $slug, $exercise_check_cache ) ) {
+				$exercise_check_cache[ $slug ] = (bool) Gear_Engine_Exercise_Service::search_exercises( array( 'protocol' => $slug, 'limit' => 1 ) );
+			}
+			return $exercise_check_cache[ $slug ];
+		};
+
+		if ( ! empty( $diagnosis['protocol'] ) ) {
+			$slug = sanitize_title( (string) $diagnosis['protocol'] );
+			return Gear_Engine_Protocol_Viewer::get_approved_protocol( $slug ) && $has_exercises( $slug ) ? $slug : '';
+		}
+
+		$codes = array_filter( array( $diagnosis['icd10'] ?? '', $diagnosis['icpc2'] ?? '' ) );
+		foreach ( Gear_Engine_Protocols::find_approved_by_codes( $codes ) as $protocol ) {
+			$proto_slug = (string) $protocol['slug'];
+			if ( $has_exercises( $proto_slug ) ) {
+				return $proto_slug;
+			}
+		}
+		return '';
 	}
 
 	/**
@@ -896,21 +1047,7 @@ class Gear_Engine_Triage {
 	 * @return string
 	 */
 	public static function find_program_slug( array $diagnosis ): string {
-		$has_exercises = static function ( string $slug ): bool {
-			return (bool) Gear_Engine_Exercise_Service::search_exercises( array( 'protocol' => $slug, 'limit' => 1 ) );
-		};
-
-		if ( ! empty( $diagnosis['protocol'] ) ) {
-			$slug = sanitize_title( (string) $diagnosis['protocol'] );
-			return Gear_Engine_Protocol_Viewer::get_approved_protocol( $slug ) && $has_exercises( $slug ) ? $slug : '';
-		}
-
-		$codes = array_filter( array( $diagnosis['icd10'] ?? '', $diagnosis['icpc2'] ?? '' ) );
-		foreach ( Gear_Engine_Protocols::find_approved_by_codes( $codes ) as $protocol ) {
-			if ( $has_exercises( (string) $protocol['slug'] ) ) {
-				return (string) $protocol['slug'];
-			}
-		}
-		return '';
+		$exercise_check_cache = array();
+		return self::find_program_slug_cached( $diagnosis, $exercise_check_cache );
 	}
 }

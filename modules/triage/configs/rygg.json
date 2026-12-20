@@ -13,32 +13,10 @@
     "radiation": null,
     "pain_behavior": [],
     "redFlags": [],
-    "pain_level": 5
+    "pain_level": 5,
+    "duration": null
   },
   "steps": [
-    {
-      "id": "age",
-      "title": "Hvor gammel er du?",
-      "description": "Alderen din hjelper oss å skille mellom for eksempel kink, skiveplager og slitasjeforandringer.",
-      "type": "single",
-      "options": [
-        {
-          "id": "under20",
-          "icon": "User",
-          "title": "Under 20 år"
-        },
-        {
-          "id": "20-55",
-          "icon": "Flame",
-          "title": "20 til 55 år"
-        },
-        {
-          "id": "over55",
-          "icon": "Clock",
-          "title": "Over 55 år"
-        }
-      ]
-    },
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
@@ -61,6 +39,86 @@
           "icon": "Activity",
           "title": "Kom gradvis",
           "subtitle": "Snikende debut over tid"
+        }
+      ]
+    },
+    {
+      "id": "redFlags",
+      "title": "Sikkerhetssjekk (Viktig!)",
+      "description": "Ryggsmerter er sjelden farlig, men vi må utelukke \"røde flagg\". Har du noen av disse symptomene?",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "cauda",
+          "icon": "AlertTriangle",
+          "title": "Jeg har mistet kontroll på blære eller tarm (uhell med urin/avføring) eller er nummen i skrittet"
+        },
+        {
+          "id": "drop_foot",
+          "icon": "ShieldAlert",
+          "title": "Foten svikter eller henger når jeg går (droppfot)"
+        },
+        {
+          "id": "fever_cancer",
+          "icon": "Activity",
+          "title": "Jeg har uforklarlig feber, vekttap eller tidligere kreftdiagnose"
+        },
+        {
+          "id": "ingen",
+          "icon": "Check",
+          "title": "Nei, ingen av delene"
+        }
+      ],
+      "flags": true
+    },
+    {
+      "id": "duration",
+      "title": "Hvor lenge har du hatt plagene?",
+      "description": "Varigheten hjelper oss å skille mellom ferske irritasjoner og mer langvarige overbelastninger.",
+      "type": "single",
+      "visibleIf": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradvis"
+      },
+      "options": [
+        {
+          "id": "ultra_acute",
+          "title": "Under 2 uker",
+          "subtitle": "Nylig oppstått eller akutt forverring"
+        },
+        {
+          "id": "sub_acute",
+          "title": "2 til 12 uker",
+          "subtitle": "Har vart en stund uten å gå helt over"
+        },
+        {
+          "id": "chronic",
+          "title": "Over 3 måneder",
+          "subtitle": "Langvarige eller tilbakevendende plager"
+        }
+      ]
+    },
+    {
+      "id": "age",
+      "title": "Hvor gammel er du?",
+      "description": "Alderen din hjelper oss å skille mellom for eksempel kink, skiveplager og slitasjeforandringer.",
+      "type": "single",
+      "options": [
+        {
+          "id": "under20",
+          "icon": "User",
+          "title": "Under 20 år"
+        },
+        {
+          "id": "20-55",
+          "icon": "Flame",
+          "title": "20 til 55 år"
+        },
+        {
+          "id": "over55",
+          "icon": "Clock",
+          "title": "Over 55 år"
         }
       ]
     },
@@ -122,34 +180,6 @@
       "id": "pain_level",
       "title": "Smerteintensitet",
       "type": "slider"
-    },
-    {
-      "id": "redFlags",
-      "title": "Sikkerhetssjekk (Viktig!)",
-      "description": "Ryggsmerter er sjelden farlig, men vi må utelukke \"røde flagg\". Har du noen av disse symptomene?",
-      "type": "multiple",
-      "options": [
-        {
-          "id": "cauda",
-          "icon": "AlertTriangle",
-          "title": "Jeg har mistet kontroll på blære eller tarm (uhell med urin/avføring) eller er nummen i skrittet"
-        },
-        {
-          "id": "drop_foot",
-          "icon": "ShieldAlert",
-          "title": "Foten svikter eller henger når jeg går (droppfot)"
-        },
-        {
-          "id": "fever_cancer",
-          "icon": "Activity",
-          "title": "Jeg har uforklarlig feber, vekttap eller tidligere kreftdiagnose"
-        },
-        {
-          "id": "ingen",
-          "icon": "Check",
-          "title": "Nei, ingen av delene"
-        }
-      ]
     }
   ],
   "rules": [
@@ -192,69 +222,6 @@
         "field": "onset",
         "op": "eq",
         "value": "akutt_traume"
-      }
-    },
-    {
-      "diagnosis": "sciatica",
-      "when": {
-        "field": "radiation",
-        "op": "eq",
-        "value": "forbi_kneet"
-      }
-    },
-    {
-      "diagnosis": "spinal_stenosis",
-      "when": {
-        "all": [
-          {
-            "field": "age",
-            "op": "eq",
-            "value": "over55"
-          },
-          {
-            "field": "pain_behavior",
-            "op": "includes",
-            "value": "staa_gaa"
-          },
-          {
-            "field": "radiation",
-            "op": "neq",
-            "value": "ingen"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "inflammatory_back_pain",
-      "when": {
-        "all": [
-          {
-            "field": "age",
-            "op": "in",
-            "value": [
-              "under20",
-              "20-55"
-            ]
-          },
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradvis"
-          },
-          {
-            "field": "pain_behavior",
-            "op": "includes",
-            "value": "morgen"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "acute_lumbago",
-      "when": {
-        "field": "onset",
-        "op": "eq",
-        "value": "akutt_loft"
       }
     }
   ],
@@ -311,7 +278,7 @@
         "Ligg på ryggen med leggene oppå en stol (90 grader i hofter og knær)."
       ],
       "clinicalHypothesis": "Lumbal radikulopati (Isjias) antatt sekundært til skiveprolaps.",
-      "icpc2": "N86",
+      "icpc2": "L86",
       "icd10": "M51.1"
     },
     "spinal_stenosis": {
@@ -326,7 +293,7 @@
         "Sykling på ergometersykkel (fremoverlent)."
       ],
       "clinicalHypothesis": "Lumbal spinal stenose (Nevrogen claudicatio).",
-      "icpc2": "L84",
+      "icpc2": "L86",
       "icd10": "M48.0"
     },
     "inflammatory_back_pain": {
@@ -341,7 +308,7 @@
         "Varm dusj og lett tøying av ryggen om morgenen."
       ],
       "clinicalHypothesis": "Obs inflammatorisk rygglidelse (eks. Ankyloserende spondylitt).",
-      "icpc2": "L84",
+      "icpc2": "L88",
       "icd10": "M45"
     },
     "acute_lumbago": {
@@ -375,5 +342,209 @@
       "icpc2": "L84",
       "icd10": "M54.5"
     }
-  }
+  },
+  "scoring": [
+    {
+      "diagnosis": "spinal_stenosis",
+      "minScore": 5,
+      "required": {
+        "field": "age",
+        "op": "eq",
+        "value": "over55"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "pain_behavior",
+            "op": "includes",
+            "value": "staa_gaa"
+          },
+          "weight": 3,
+          "label": "Verst ved ståing og gange"
+        },
+        {
+          "when": {
+            "field": "radiation",
+            "op": "neq",
+            "value": "ingen"
+          },
+          "weight": 2,
+          "label": "Utstråling ned i bein"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "over55"
+          },
+          "weight": 2,
+          "label": "Alder over 55 år"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradvis"
+          },
+          "weight": 1,
+          "label": "Gradvis debut"
+        },
+        {
+          "when": {
+            "field": "pain_behavior",
+            "op": "includes",
+            "value": "sitte_boye"
+          },
+          "weight": -2,
+          "label": "Forverring ved sitting/fremoverbøying"
+        }
+      ]
+    },
+    {
+      "diagnosis": "sciatica",
+      "minScore": 4,
+      "required": {
+        "field": "radiation",
+        "op": "eq",
+        "value": "forbi_kneet"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "radiation",
+            "op": "eq",
+            "value": "forbi_kneet"
+          },
+          "weight": 4,
+          "label": "Utstråling forbi kneet"
+        },
+        {
+          "when": {
+            "field": "pain_behavior",
+            "op": "includes",
+            "value": "sitte_boye"
+          },
+          "weight": 2,
+          "label": "Verst ved sitting eller fremoverbøying"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "under20",
+              "20-55"
+            ]
+          },
+          "weight": 1,
+          "label": "Typisk aldersgruppe for skiveprolaps"
+        }
+      ]
+    },
+    {
+      "diagnosis": "inflammatory_back_pain",
+      "minScore": 6,
+      "required": {
+        "all": [
+          {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "under20",
+              "20-55"
+            ]
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradvis"
+          },
+          {
+            "field": "pain_behavior",
+            "op": "includes",
+            "value": "morgen"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "pain_behavior",
+            "op": "includes",
+            "value": "morgen"
+          },
+          "weight": 3,
+          "label": "Morgenstivhet over 1 time"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "eq",
+            "value": "chronic"
+          },
+          "weight": 3,
+          "label": "Varighet over 3 måneder"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "eq",
+            "value": "sub_acute"
+          },
+          "weight": 1,
+          "label": "Varighet 2–12 uker"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "under20",
+              "20-55"
+            ]
+          },
+          "weight": 1,
+          "label": "Debut under 55 år"
+        }
+      ]
+    },
+    {
+      "diagnosis": "acute_lumbago",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "akutt_loft"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "akutt_loft"
+          },
+          "weight": 3,
+          "label": "Akutt debut ved løft eller vridning"
+        },
+        {
+          "when": {
+            "field": "radiation",
+            "op": "eq",
+            "value": "ingen"
+          },
+          "weight": 2,
+          "label": "Lokal smerte i korsryggen"
+        },
+        {
+          "when": {
+            "field": "pain_behavior",
+            "op": "includes",
+            "value": "sitte_boye"
+          },
+          "weight": 1,
+          "label": "Fleksjonsprovosert smerte"
+        }
+      ]
+    }
+  ]
 }

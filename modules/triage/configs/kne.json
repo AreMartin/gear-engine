@@ -15,32 +15,10 @@
     "symptoms": [],
     "weight_bearing": null,
     "red_flags": [],
-    "pain_level": 5
+    "pain_level": 5,
+    "duration": null
   },
   "steps": [
-    {
-      "id": "age",
-      "title": "Hvor gammel er du?",
-      "description": "Alderen din gir oss viktige hint om hvilke knesmerter som er mest sannsynlige.",
-      "type": "single",
-      "options": [
-        {
-          "id": "under25",
-          "icon": "User",
-          "title": "Under 25 år"
-        },
-        {
-          "id": "25-50",
-          "icon": "Activity",
-          "title": "25 til 50 år"
-        },
-        {
-          "id": "over50",
-          "icon": "Clock",
-          "title": "Over 50 år"
-        }
-      ]
-    },
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
@@ -63,6 +41,117 @@
           "icon": "Activity",
           "title": "Kom gradvis",
           "subtitle": "Ingen enkelt hendelse du kan peke på"
+        }
+      ]
+    },
+    {
+      "id": "red_flags",
+      "title": "Sikkerhetssjekk (Viktig!)",
+      "description": "Dette spør vi alle om, for å utelukke sjeldne, men alvorlige tilstander.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "hot_swollen",
+          "icon": "AlertTriangle",
+          "title": "Kneet er varmt, rødt og hovent, og jeg har feber eller føler meg syk"
+        },
+        {
+          "id": "calf_swelling",
+          "icon": "AlertTriangle",
+          "title": "Jeg har smerte og hevelse i leggen, for eksempel etter lang reise eller sengeleie"
+        },
+        {
+          "id": "numb_foot",
+          "icon": "ShieldAlert",
+          "title": "Foten er kald, blek eller nummen"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Nei, ingen av delene"
+        }
+      ],
+      "flags": true
+    },
+    {
+      "id": "weight_bearing",
+      "title": "Klarer du å legge vekt på kneet?",
+      "description": "Hjelper oss å vurdere om kneet bør sjekkes for brudd eller større skade.",
+      "type": "single",
+      "options": [
+        {
+          "id": "normal",
+          "icon": "Check",
+          "title": "Ja, jeg går normalt"
+        },
+        {
+          "id": "limp",
+          "icon": "Activity",
+          "title": "Ja, men jeg halter"
+        },
+        {
+          "id": "cannot",
+          "icon": "AlertTriangle",
+          "title": "Nei, jeg klarer ikke å gå fire skritt"
+        }
+      ],
+      "visibleIf": {
+        "field": "onset",
+        "op": "in",
+        "value": [
+          "acute_twist",
+          "acute_impact"
+        ]
+      }
+    },
+    {
+      "id": "duration",
+      "title": "Hvor lenge har du hatt plagene?",
+      "description": "Varigheten hjelper oss å skille mellom ferske irritasjoner og mer langvarige overbelastninger.",
+      "type": "single",
+      "visibleIf": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "options": [
+        {
+          "id": "ultra_acute",
+          "title": "Under 2 uker",
+          "subtitle": "Nylig oppstått eller akutt forverring"
+        },
+        {
+          "id": "sub_acute",
+          "title": "2 til 12 uker",
+          "subtitle": "Har vart en stund uten å gå helt over"
+        },
+        {
+          "id": "chronic",
+          "title": "Over 3 måneder",
+          "subtitle": "Langvarige eller tilbakevendende plager"
+        }
+      ]
+    },
+    {
+      "id": "age",
+      "title": "Hvor gammel er du?",
+      "description": "Alderen din gir oss viktige hint om hvilke knesmerter som er mest sannsynlige.",
+      "type": "single",
+      "options": [
+        {
+          "id": "under18",
+          "icon": "User",
+          "title": "Under 18 år"
+        },
+        {
+          "id": "18-50",
+          "icon": "Activity",
+          "title": "18 til 50 år"
+        },
+        {
+          "id": "over50",
+          "icon": "Clock",
+          "title": "Over 50 år"
         }
       ]
     },
@@ -148,60 +237,9 @@
       ]
     },
     {
-      "id": "weight_bearing",
-      "title": "Klarer du å legge vekt på kneet?",
-      "description": "Hjelper oss å vurdere om kneet bør sjekkes for brudd eller større skade.",
-      "type": "single",
-      "options": [
-        {
-          "id": "normal",
-          "icon": "Check",
-          "title": "Ja, jeg går normalt"
-        },
-        {
-          "id": "limp",
-          "icon": "Activity",
-          "title": "Ja, men jeg halter"
-        },
-        {
-          "id": "cannot",
-          "icon": "AlertTriangle",
-          "title": "Nei, jeg klarer ikke å gå fire skritt"
-        }
-      ]
-    },
-    {
       "id": "pain_level",
       "title": "Smerteintensitet",
       "type": "slider"
-    },
-    {
-      "id": "red_flags",
-      "title": "Sikkerhetssjekk (Viktig!)",
-      "description": "Dette spør vi alle om, for å utelukke sjeldne, men alvorlige tilstander.",
-      "type": "multiple",
-      "options": [
-        {
-          "id": "hot_swollen",
-          "icon": "AlertTriangle",
-          "title": "Kneet er varmt, rødt og hovent, og jeg har feber eller føler meg syk"
-        },
-        {
-          "id": "calf_swelling",
-          "icon": "AlertTriangle",
-          "title": "Jeg har smerte og hevelse i leggen, for eksempel etter lang reise eller sengeleie"
-        },
-        {
-          "id": "numb_foot",
-          "icon": "ShieldAlert",
-          "title": "Foten er kald, blek eller nummen"
-        },
-        {
-          "id": "none",
-          "icon": "Check",
-          "title": "Nei, ingen av delene"
-        }
-      ]
     }
   ],
   "rules": [
@@ -293,182 +331,6 @@
           }
         ]
       }
-    },
-    {
-      "diagnosis": "meniscus_injury",
-      "when": {
-        "field": "symptoms",
-        "op": "includes",
-        "value": "locking"
-      }
-    },
-    {
-      "diagnosis": "knee_sprain",
-      "when": {
-        "field": "onset",
-        "op": "in",
-        "value": [
-          "acute_twist",
-          "acute_impact"
-        ]
-      }
-    },
-    {
-      "diagnosis": "osteoarthritis",
-      "when": {
-        "all": [
-          {
-            "field": "age",
-            "op": "eq",
-            "value": "over50"
-          },
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "morning_stiff"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "apophysitis",
-      "when": {
-        "all": [
-          {
-            "field": "age",
-            "op": "eq",
-            "value": "under25"
-          },
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "jumping"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "patellar_tendinopathy",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "jumping"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "itbs",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "outer"
-          },
-          {
-            "field": "location",
-            "op": "notIncludes",
-            "value": "front"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "bakers_cyst",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "back"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "osteoarthritis",
-      "when": {
-        "all": [
-          {
-            "field": "age",
-            "op": "eq",
-            "value": "over50"
-          },
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "any": [
-              {
-                "field": "symptoms",
-                "op": "includes",
-                "value": "stairs"
-              },
-              {
-                "field": "location",
-                "op": "includes",
-                "value": "front"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "pfps",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "any": [
-              {
-                "field": "symptoms",
-                "op": "includes",
-                "value": "stairs"
-              },
-              {
-                "field": "location",
-                "op": "includes",
-                "value": "front"
-              }
-            ]
-          }
-        ]
-      }
     }
   ],
   "defaultDiagnosis": "non_specific",
@@ -496,7 +358,7 @@
       "phase1": "Avlast kneet, bruk krykker hvis du har det, og legg på is i 15 minutter av gangen. Kontakt legevakt eller fastlege samme dag for vurdering.",
       "exercises": [],
       "clinicalHypothesis": "Mulig fraktur etter traume, manglende evne til å belaste (positivt Ottawa knee rule). Bildediagnostikk indisert.",
-      "icpc2": "L16",
+      "icpc2": "L76",
       "icd10": "S82.9"
     },
     "acl_injury": {
@@ -575,7 +437,7 @@
         "Styrk hofte og sete med sideliggende benløft og bekkenløft.",
         "Lett sykling eller svømming så lenge det er smertefritt."
       ],
-      "clinicalHypothesis": "Traksjonsapofysitt i kne (Osgood-Schlatter / Sinding-Larsen): alder < 25 år, gradvis debut, smerte ved hopp/løp.",
+      "clinicalHypothesis": "Traksjonsapofysitt i kne (Osgood-Schlatter / Sinding-Larsen): alder < 18 år, gradvis debut, smerte ved hopp/løp.",
       "icpc2": "L94",
       "icd10": "M92.5"
     },
@@ -608,7 +470,7 @@
         "Gradvis opptrapping til hopp når styrketreningen går bra."
       ],
       "clinicalHypothesis": "Patellar tendinopati (jumper's knee): lokalisert smerte på distale patellapol, belastningsrelatert.",
-      "icpc2": "L96",
+      "icpc2": "L87",
       "icd10": "M76.5"
     },
     "itbs": {
@@ -624,7 +486,7 @@
         "Rolig tøyning av låret på utsiden."
       ],
       "clinicalHypothesis": "Iliotibialt båndsyndrom (ITBS) med lateral kneplage ved repetitiv belastning.",
-      "icpc2": "L96",
+      "icpc2": "L87",
       "icd10": "M76.3"
     },
     "pfps": {
@@ -640,7 +502,7 @@
         "Trappetrening: gå rolig opp og ned i trapp med kontroll."
       ],
       "clinicalHypothesis": "Patellofemoralt smertesyndrom (PFPS): fremre kneplager ved belastning i bøyd kne.",
-      "icpc2": "L96",
+      "icpc2": "L15",
       "icd10": "M22.2"
     },
     "non_specific": {
@@ -659,5 +521,374 @@
       "icpc2": "L15",
       "icd10": "M25.56"
     }
-  }
+  },
+  "scoring": [
+    {
+      "diagnosis": "meniscus_injury",
+      "minScore": 4,
+      "required": {
+        "field": "symptoms",
+        "op": "includes",
+        "value": "locking"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "locking"
+          },
+          "weight": 4,
+          "label": "Mekanisk låsning / manglende full strekk"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "inner"
+          },
+          "weight": 2,
+          "label": "Smerte på innsiden av kneet"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute_twist"
+          },
+          "weight": 2,
+          "label": "Vridningstraume"
+        }
+      ]
+    },
+    {
+      "diagnosis": "knee_sprain",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "in",
+        "value": [
+          "acute_twist",
+          "acute_impact"
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "onset",
+            "op": "in",
+            "value": [
+              "acute_twist",
+              "acute_impact"
+            ]
+          },
+          "weight": 3,
+          "label": "Akutt kneskade"
+        },
+        {
+          "when": {
+            "field": "weight_bearing",
+            "op": "eq",
+            "value": "limp"
+          },
+          "weight": 1,
+          "label": "Halting etter skaden"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "inner"
+          },
+          "weight": 1,
+          "label": "Ømhet på innsiden av kneet"
+        }
+      ]
+    },
+    {
+      "diagnosis": "osteoarthritis",
+      "minScore": 4,
+      "required": {
+        "all": [
+          {
+            "field": "age",
+            "op": "eq",
+            "value": "over50"
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "morning_stiff"
+          },
+          "weight": 3,
+          "label": "Oppstarts-/morgenstivhet"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "inner"
+          },
+          "weight": 2,
+          "label": "Smerte på innsiden av kneet"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "over50"
+          },
+          "weight": 2,
+          "label": "Alder over 50 år"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "eq",
+            "value": "chronic"
+          },
+          "weight": 1,
+          "label": "Langvarig forløp (> 3 mnd)"
+        }
+      ]
+    },
+    {
+      "diagnosis": "apophysitis",
+      "minScore": 5,
+      "required": {
+        "all": [
+          {
+            "field": "age",
+            "op": "eq",
+            "value": "under18"
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "jumping"
+          },
+          "weight": 3,
+          "label": "Verst ved hopping og løping"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "under18"
+          },
+          "weight": 3,
+          "label": "Vekstalder (< 18 år)"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "front"
+          },
+          "weight": 1,
+          "label": "Smerte foran under kneskålen"
+        }
+      ]
+    },
+    {
+      "diagnosis": "patellar_tendinopathy",
+      "minScore": 4,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "18-50",
+              "over50"
+            ]
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "jumping"
+          },
+          "weight": 4,
+          "label": "Verst ved hopping/løping under kneskålen"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "front"
+          },
+          "weight": 1,
+          "label": "Fremre knesmerte"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "in",
+            "value": [
+              "sub_acute",
+              "chronic"
+            ]
+          },
+          "weight": 1,
+          "label": "Vedvarende senebelastning"
+        }
+      ]
+    },
+    {
+      "diagnosis": "itbs",
+      "minScore": 4,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "outer"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "outer"
+          },
+          "weight": 3,
+          "label": "Smerte på utsiden av kneet"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "notIncludes",
+            "value": "front"
+          },
+          "weight": 1,
+          "label": "Isolert lateral smerte"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "under18",
+              "18-50"
+            ]
+          },
+          "weight": 1,
+          "label": "Typisk løperalder"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "morning_stiff"
+          },
+          "weight": -2,
+          "label": "Morgenstivhet taler mer for artrose"
+        }
+      ]
+    },
+    {
+      "diagnosis": "bakers_cyst",
+      "minScore": 3,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "back"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "back"
+          },
+          "weight": 3,
+          "label": "Spreng eller kul i knehasen"
+        }
+      ]
+    },
+    {
+      "diagnosis": "pfps",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "stairs"
+          },
+          "weight": 3,
+          "label": "Verst i trapper, knebøy eller bøyd kne"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "front"
+          },
+          "weight": 2,
+          "label": "Smerte foran/rundt kneskålen"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "under18",
+              "18-50"
+            ]
+          },
+          "weight": 1,
+          "label": "Typisk aldersgruppe"
+        }
+      ]
+    }
+  ]
 }

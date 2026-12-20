@@ -15,32 +15,10 @@
     "symptoms": [],
     "weight_bearing": null,
     "red_flags": [],
-    "pain_level": 5
+    "pain_level": 5,
+    "duration": null
   },
   "steps": [
-    {
-      "id": "age",
-      "title": "Hvor gammel er du?",
-      "description": "Alderen din hjelper oss å skille mellom for eksempel senesmerter, skade på leddleppe og aldersforandringer.",
-      "type": "single",
-      "options": [
-        {
-          "id": "under40",
-          "icon": "User",
-          "title": "Under 40 år"
-        },
-        {
-          "id": "40-60",
-          "icon": "Activity",
-          "title": "40 til 60 år"
-        },
-        {
-          "id": "over60",
-          "icon": "Clock",
-          "title": "Over 60 år"
-        }
-      ]
-    },
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
@@ -63,6 +41,117 @@
           "icon": "Activity",
           "title": "Kom gradvis",
           "subtitle": "Ingen enkelt hendelse du kan peke på"
+        }
+      ]
+    },
+    {
+      "id": "red_flags",
+      "title": "Sikkerhetssjekk (Viktig!)",
+      "description": "Dette spør vi alle om, for å utelukke sjeldne, men alvorlige tilstander.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "fever",
+          "icon": "AlertTriangle",
+          "title": "Feber, frysninger eller en generell sykdomsfølelse"
+        },
+        {
+          "id": "cancer",
+          "icon": "AlertTriangle",
+          "title": "Tidligere kreft, uforklarlig vekttap, eller konstante dype smerter i hvile og om natten – uansett hvordan du ligger"
+        },
+        {
+          "id": "saddle",
+          "icon": "ShieldAlert",
+          "title": "Nummenhet i skrittet eller tap av kontroll over blære eller tarm"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Nei, ingen av delene"
+        }
+      ],
+      "flags": true
+    },
+    {
+      "id": "weight_bearing",
+      "title": "Klarer du å legge vekt på beinet?",
+      "description": "Om du kan støtte på beinet sier mye om hvor alvorlig skaden er.",
+      "type": "single",
+      "options": [
+        {
+          "id": "normal",
+          "icon": "Check",
+          "title": "Ja, jeg går normalt"
+        },
+        {
+          "id": "limp",
+          "icon": "Activity",
+          "title": "Ja, men jeg halter"
+        },
+        {
+          "id": "cannot",
+          "icon": "AlertTriangle",
+          "title": "Nei, jeg klarer ikke å belaste beinet"
+        }
+      ],
+      "visibleIf": {
+        "field": "onset",
+        "op": "in",
+        "value": [
+          "acute_fall",
+          "acute_sport"
+        ]
+      }
+    },
+    {
+      "id": "duration",
+      "title": "Hvor lenge har du hatt plagene?",
+      "description": "Varigheten hjelper oss å skille mellom ferske irritasjoner og mer langvarige overbelastninger.",
+      "type": "single",
+      "visibleIf": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "options": [
+        {
+          "id": "ultra_acute",
+          "title": "Under 2 uker",
+          "subtitle": "Nylig oppstått eller akutt forverring"
+        },
+        {
+          "id": "sub_acute",
+          "title": "2 til 12 uker",
+          "subtitle": "Har vart en stund uten å gå helt over"
+        },
+        {
+          "id": "chronic",
+          "title": "Over 3 måneder",
+          "subtitle": "Langvarige eller tilbakevendende plager"
+        }
+      ]
+    },
+    {
+      "id": "age",
+      "title": "Hvor gammel er du?",
+      "description": "Alderen din hjelper oss å skille mellom for eksempel senesmerter, skade på leddleppe og aldersforandringer.",
+      "type": "single",
+      "options": [
+        {
+          "id": "under40",
+          "icon": "User",
+          "title": "Under 40 år"
+        },
+        {
+          "id": "40-60",
+          "icon": "Activity",
+          "title": "40 til 60 år"
+        },
+        {
+          "id": "over60",
+          "icon": "Clock",
+          "title": "Over 60 år"
         }
       ]
     },
@@ -128,63 +217,29 @@
       ]
     },
     {
-      "id": "weight_bearing",
-      "title": "Klarer du å legge vekt på beinet?",
-      "description": "Om du kan støtte på beinet sier mye om hvor alvorlig skaden er.",
-      "type": "single",
-      "options": [
-        {
-          "id": "normal",
-          "icon": "Check",
-          "title": "Ja, jeg går normalt"
-        },
-        {
-          "id": "limp",
-          "icon": "Activity",
-          "title": "Ja, men jeg halter"
-        },
-        {
-          "id": "cannot",
-          "icon": "AlertTriangle",
-          "title": "Nei, jeg klarer ikke å belaste beinet"
-        }
-      ]
-    },
-    {
       "id": "pain_level",
       "title": "Smerteintensitet",
       "type": "slider"
-    },
-    {
-      "id": "red_flags",
-      "title": "Sikkerhetssjekk (Viktig!)",
-      "description": "Dette spør vi alle om, for å utelukke sjeldne, men alvorlige tilstander.",
-      "type": "multiple",
-      "options": [
-        {
-          "id": "fever",
-          "icon": "AlertTriangle",
-          "title": "Feber, frysninger eller en generell sykdomsfølelse"
-        },
-        {
-          "id": "cancer",
-          "icon": "AlertTriangle",
-          "title": "Tidligere kreft, uforklarlig vekttap, eller konstante dype smerter i hvile og om natten – uansett hvordan du ligger"
-        },
-        {
-          "id": "saddle",
-          "icon": "ShieldAlert",
-          "title": "Nummenhet i skrittet eller tap av kontroll over blære eller tarm"
-        },
-        {
-          "id": "none",
-          "icon": "Check",
-          "title": "Nei, ingen av delene"
-        }
-      ]
     }
   ],
   "rules": [
+    {
+      "diagnosis": "cauda_equina",
+      "when": {
+        "all": [
+          {
+            "field": "red_flags",
+            "op": "includes",
+            "value": "saddle"
+          },
+          {
+            "field": "red_flags",
+            "op": "notIncludes",
+            "value": "none"
+          }
+        ]
+      }
+    },
     {
       "diagnosis": "medical_referral",
       "when": {
@@ -251,186 +306,32 @@
           }
         ]
       }
-    },
-    {
-      "diagnosis": "muscle_strain",
-      "when": {
-        "field": "onset",
-        "op": "eq",
-        "value": "acute_sport"
-      }
-    },
-    {
-      "diagnosis": "hip_contusion",
-      "when": {
-        "field": "onset",
-        "op": "eq",
-        "value": "acute_fall"
-      }
-    },
-    {
-      "diagnosis": "hip_osteoarthritis",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "groin"
-          },
-          {
-            "any": [
-              {
-                "all": [
-                  {
-                    "field": "age",
-                    "op": "in",
-                    "value": [
-                      "40-60",
-                      "over60"
-                    ]
-                  },
-                  {
-                    "field": "symptoms",
-                    "op": "includes",
-                    "value": "stiff"
-                  }
-                ]
-              },
-              {
-                "all": [
-                  {
-                    "field": "age",
-                    "op": "eq",
-                    "value": "over60"
-                  },
-                  {
-                    "field": "symptoms",
-                    "op": "includes",
-                    "value": "stairs_walk"
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "fai",
-      "when": {
-        "all": [
-          {
-            "field": "age",
-            "op": "in",
-            "value": [
-              "under40",
-              "40-60"
-            ]
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "groin"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "clicking"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "gtps",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "lateral"
-          },
-          {
-            "any": [
-              {
-                "field": "symptoms",
-                "op": "includes",
-                "value": "lateral_lying"
-              },
-              {
-                "field": "symptoms",
-                "op": "includes",
-                "value": "stairs_walk"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "groin_tendinopathy",
-      "when": {
-        "all": [
-          {
-            "field": "age",
-            "op": "in",
-            "value": [
-              "under40",
-              "40-60"
-            ]
-          },
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "groin"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "buttock_referred",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "buttock"
-          }
-        ]
-      }
     }
   ],
   "defaultDiagnosis": "non_specific",
   "diagnoses": {
+    "cauda_equina": {
+      "title": "Øyeblikkelig hjelp",
+      "category": "Kritisk / Nevrologi",
+      "severity": "Kritisk",
+      "patientDesc": "Nummenhet i skrittet eller tap av kontroll over blære eller tarm kan skyldes kraftig trykk på nerverøttene nederst i ryggmargen (Cauda Equina-syndrom). Dette krever akutt vurdering.",
+      "patientDiff": "Ingen – dette skal alltid vurderes akutt.",
+      "phase1": "Ring 113 eller dra direkte til akuttmottak/legevakt nå. Rask vurdering er avgjørende for å beskytte nervefunksjonen.",
+      "exercises": [],
+      "clinicalHypothesis": "Mistenkt Cauda Equina-syndrom (sadelanestesi / blære-tarm-affeksjon). Øyeblikkelig hjelp.",
+      "icpc2": "N94",
+      "icd10": "G83.4"
+    },
     "medical_referral": {
       "title": "Vurdering hos lege anbefales",
       "category": "Medisinsk sjekk",
       "severity": "Høy",
       "actionLabel": "Kontakt lege",
-      "patientDesc": "Svarene dine viser symptomer som bør undersøkes av lege, for eksempel feber, vedvarende hvilesmerter eller nummenhet i skrittet. Selv om hofteplager oftest er ufarlige, må vi være sikre på at det ikke ligger noe annet bak.",
+      "patientDesc": "Svarene dine viser symptomer som bør undersøkes av lege, for eksempel feber eller vedvarende hvilesmerter. Selv om hofteplager oftest er ufarlige, må vi være sikre på at det ikke ligger noe annet bak.",
       "patientDiff": "Infeksjon, leddbetennelse, sykdom i ryggen, sjelden: svulst.",
-      "phase1": "Kontakt fastlegen eller legevakt (116 117) i dag. Ved nummenhet i skrittet eller tap av blære-/tarmkontroll må du kontakte legevakt umiddelbart. Unngå tung trening til du er undersøkt.",
+      "phase1": "Kontakt fastlegen eller legevakt (116 117) i dag. Unngå tung trening til du er undersøkt.",
       "exercises": [],
-      "clinicalHypothesis": "Røde flagg avdekket: differensialdiagnostikk mot infeksjon, malignitet eller cauda equina påkrevet.",
+      "clinicalHypothesis": "Røde flagg avdekket: differensialdiagnostikk mot infeksjon eller malignitet påkrevet.",
       "icpc2": "A99",
       "icd10": "R52.9"
     },
@@ -588,5 +489,333 @@
       "icpc2": "L13",
       "icd10": "M25.55"
     }
-  }
+  },
+  "scoring": [
+    {
+      "diagnosis": "muscle_strain",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "acute_sport"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute_sport"
+          },
+          "weight": 3,
+          "label": "Brå bevegelse eller strekk i aktivitet"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "groin"
+          },
+          "weight": 1,
+          "label": "Smerte i lyske/hoftebøyer"
+        }
+      ]
+    },
+    {
+      "diagnosis": "hip_contusion",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "acute_fall"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute_fall"
+          },
+          "weight": 3,
+          "label": "Fall eller støt mot hoften"
+        }
+      ]
+    },
+    {
+      "diagnosis": "hip_osteoarthritis",
+      "minScore": 4,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "groin"
+          },
+          {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "40-60",
+              "over60"
+            ]
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "stiff"
+          },
+          "weight": 3,
+          "label": "Stiv hofte (vanskelig med sokker/sko)"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "over60"
+          },
+          "weight": 3,
+          "label": "Alder over 60 år"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "40-60"
+          },
+          "weight": 1,
+          "label": "Alder 40–60 år"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "groin"
+          },
+          "weight": 1,
+          "label": "Lyskesmerte / foran i hoften"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "stairs_walk"
+          },
+          "weight": 1,
+          "label": "Verst ved gange og trapper"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "eq",
+            "value": "chronic"
+          },
+          "weight": 1,
+          "label": "Langvarig forløp (> 3 mnd)"
+        }
+      ]
+    },
+    {
+      "diagnosis": "fai",
+      "minScore": 5,
+      "required": {
+        "all": [
+          {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "under40",
+              "40-60"
+            ]
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "groin"
+          },
+          {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "clicking"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "clicking"
+          },
+          "weight": 3,
+          "label": "Hakking, klikking eller låsning i lysken"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "groin"
+          },
+          "weight": 2,
+          "label": "Dyp lyskesmerte"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "under40"
+          },
+          "weight": 2,
+          "label": "Alder under 40 år"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "40-60"
+          },
+          "weight": 1,
+          "label": "Alder 40–60 år"
+        }
+      ]
+    },
+    {
+      "diagnosis": "gtps",
+      "minScore": 4,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "lateral"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "lateral"
+          },
+          "weight": 2,
+          "label": "Smerte på utsiden over hoftekulen"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "lateral_lying"
+          },
+          "weight": 3,
+          "label": "Vondt å ligge på siden"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "stairs_walk"
+          },
+          "weight": 2,
+          "label": "Verst ved gange og trapper"
+        }
+      ]
+    },
+    {
+      "diagnosis": "groin_tendinopathy",
+      "minScore": 3,
+      "required": {
+        "all": [
+          {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "under40",
+              "40-60"
+            ]
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "groin"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "groin"
+          },
+          "weight": 2,
+          "label": "Lyskesmerte"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          "weight": 1,
+          "label": "Gradvis overbelastning"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "under40"
+          },
+          "weight": 1,
+          "label": "Yngre aktiv aldersgruppe"
+        }
+      ]
+    },
+    {
+      "diagnosis": "buttock_referred",
+      "minScore": 3,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "buttock"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "buttock"
+          },
+          "weight": 3,
+          "label": "Smerte bak i sete eller bekken"
+        }
+      ]
+    }
+  ]
 }

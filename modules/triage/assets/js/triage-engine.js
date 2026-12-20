@@ -18,11 +18,6 @@
 
 	var STORAGE_PREFIX = 'gear_engine_triage_';
 	var NONE_IDS = ['ingen', 'none'];
-	var ANALYZING_TEXTS = [
-		'Gjennomgår dine svar...',
-		'Krysssjekker mot kliniske retningslinjer...',
-		'Klargjør skreddersydde tiltak...'
-	];
 
 	function esc(value) {
 		return String(value === null || value === undefined ? '' : value)
@@ -50,13 +45,6 @@
 		return Icons.get(name, size, className);
 	}
 
-	function severityClass(severity) {
-		if (severity === 'Kritisk' || severity === 'Høy') {
-			return 'is-high';
-		}
-		return severity === 'Moderat' ? 'is-moderate' : 'is-low';
-	}
-
 	function TriageApp(el, config, region) {
 		this.el = el;
 		this.config = config;
@@ -75,6 +63,7 @@
 		this.activeSheet = null;
 		this.snackbar = null;
 		this.snackbarTimer = null;
+		this.earlyExitFromStep = null;
 	}
 
 	TriageApp.prototype.init = function () {
@@ -107,6 +96,12 @@
 			}
 		});
 		this.bindSwipe();
+		document.addEventListener('keydown', function (event) {
+			if (event.key === 'Escape' && self.activeSheet) {
+				self.activeSheet = null;
+				self.render();
+			}
+		});
 		this.render();
 	};
 
@@ -155,8 +150,24 @@
 
 	TriageApp.prototype.updateVisibleSteps = function () {
 		var answers = this.answers;
+		var defaults = this.config.defaultAnswers || {};
+		var visibleIds = {};
 		this.visibleSteps = (this.config.steps || []).filter(function (step) {
-			return !step.visibleIf || Rules.matches(step.visibleIf, answers);
+			var show = !step.visibleIf || Rules.matches(step.visibleIf, answers);
+			if (show) {
+				visibleIds[step.id] = true;
+			}
+			return show;
+		});
+		// Clear answers belonging to conditional steps that are no longer visible.
+		(this.config.steps || []).forEach(function (step) {
+			if (step.visibleIf && !visibleIds[step.id]) {
+				if (Object.prototype.hasOwnProperty.call(defaults, step.id)) {
+					answers[step.id] = clone(defaults[step.id]);
+				} else {
+					answers[step.id] = step.type === 'multiple' ? [] : null;
+				}
+			}
 		});
 	};
 
@@ -164,8 +175,7 @@
 		var n = this.visibleSteps.length;
 		if (this.stepIndex === 0) { return 'welcome'; }
 		if (this.stepIndex <= n) { return 'step'; }
-		if (this.stepIndex === n + 1) { return 'analyzing'; }
-		if (this.stepIndex === n + 2) { return 'disclaimer'; }
+		if (this.stepIndex === n + 1) { return 'disclaimer'; }
 		return 'result';
 	};
 
@@ -237,6 +247,7 @@
 		switch (action) {
 			case 'start':
 				this.clearState();
+				this.earlyExitFromStep = null;
 				this.answers = clone(this.config.defaultAnswers || {});
 				this.go(1, 'forward');
 				break;
@@ -256,7 +267,15 @@
 				break;
 			case 'back':
 				if (!this.busy) {
-					if (this.stepIndex > 1) {
+					if (this.stepIndex > this.visibleSteps.length) {
+						if (this.earlyExitFromStep !== null) {
+							var exitStep = this.earlyExitFromStep;
+							this.earlyExitFromStep = null;
+							this.go(exitStep, 'backward');
+						} else {
+							this.go(this.visibleSteps.length, 'backward');
+						}
+					} else if (this.stepIndex > 1) {
 						this.go(this.stepIndex - 1, 'backward');
 					} else {
 						var backLink = this.el.querySelector('.gear-engine-triage__back');
@@ -330,10 +349,18 @@
 	};
 
 	TriageApp.prototype.advance = function () {
-		this.go(this.stepIndex + 1, 'forward');
-		if (this.phase() === 'analyzing') {
+		var curStep = this.visibleSteps[this.stepIndex - 1];
+		var isFlagStep = curStep && (curStep.flags || (curStep.id && curStep.id.toLowerCase().indexOf('flag') !== -1));
+		if (isFlagStep && Rules.hasRedFlag && Rules.hasRedFlag(this.config, this.answers)) {
+			this.earlyExitFromStep = this.stepIndex;
 			this.clearState();
-			this.startAnalyzing();
+			this.go(this.visibleSteps.length + 2, 'forward');
+			return;
+		}
+		this.earlyExitFromStep = null;
+		this.go(this.stepIndex + 1, 'forward');
+		if (this.phase() === 'disclaimer') {
+			this.clearState();
 		}
 	};
 
@@ -361,11 +388,11 @@
 			}
 		}
 
-		// Smooth, deliberate pacing (500ms allows user to see choice register before sliding)
+		// Brief pacing (200ms lets the selection register visually without feeling sluggish)
 		this.later(function () {
 			self.busy = false;
 			self.advance();
-		}, 500);
+		}, 200);
 	};
 
 	TriageApp.prototype.toggleMulti = function (stepId, optionId) {
@@ -413,16 +440,6 @@
 		});
 		var nextBtn = this.el.querySelector('[data-action="next"]');
 		if (nextBtn) { nextBtn.removeAttribute('disabled'); }
-	};
-
-	TriageApp.prototype.startAnalyzing = function () {
-		var self = this;
-		var el = null;
-		this.later(function () {
-			el = self.el.querySelector('[data-role="analyzing-text"]');
-			if (el && ANALYZING_TEXTS[1]) { el.textContent = ANALYZING_TEXTS[1]; }
-		}, 500);
-		this.later(function () { self.go(self.stepIndex + 1, 'forward'); }, 1100);
 	};
 
 	TriageApp.prototype.toggleNote = function () {
@@ -495,6 +512,15 @@
 
 	TriageApp.prototype.renderShareSheet = function () {
 		if (this.activeSheet !== 'share') { return ''; }
+		var res = this.getDiagnosis();
+		var isFlagStep = function (s) { return s.flags || (s.id && s.id.toLowerCase().indexOf('flag') !== -1); };
+		var redFlagStep = this.visibleSteps.filter(isFlagStep)[0];
+		var flagCount = 0;
+		if (redFlagStep && this.answers[redFlagStep.id]) {
+			var flags = Array.isArray(this.answers[redFlagStep.id]) ? this.answers[redFlagStep.id] : [this.answers[redFlagStep.id]];
+			flagCount = flags.filter(function (f) { return NONE_IDS.indexOf(f) === -1; }).length;
+		}
+		var hidePlan = res && (res.severity === 'Kritisk' || res.severity === 'Høy' || flagCount > 0);
 		return '<div class="scrim" data-action="close-sheet"></div>' +
 			'<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="get-share-title">' +
 			'<div class="grabber"></div>' +
@@ -503,10 +529,11 @@
 			'<button type="button" class="ibtn tonal sl" data-action="close-sheet" aria-label="Lukk">' + icon('Close', 18) + '</button>' +
 			'</div>' +
 			'<div class="stack" style="gap:4px">' +
-			'<button type="button" class="opt sl" style="border:0;background:transparent;padding:12px 8px" data-action="action-print-plan">' +
-			'<span class="oi">' + icon('Share', 20) + '</span>' +
-			'<span class="ot"><b>Skriv ut min plan</b><small>Råd og tiltak, for deg selv</small></span>' +
-			'</button>' +
+			(hidePlan ? '' :
+				'<button type="button" class="opt sl" style="border:0;background:transparent;padding:12px 8px" data-action="action-print-plan">' +
+				'<span class="oi">' + icon('Share', 20) + '</span>' +
+				'<span class="ot"><b>Skriv ut min plan</b><small>Råd og tiltak, for deg selv</small></span>' +
+				'</button>') +
 			'<button type="button" class="opt sl" style="border:0;background:transparent;padding:12px 8px" data-action="action-print-note">' +
 			'<span class="oi">' + icon('Medical', 20) + '</span>' +
 			'<span class="ot"><b>Skriv ut klinisk notat</b><small>Ta med til fysioterapeut eller lege</small></span>' +
@@ -534,16 +561,42 @@
 		this.activeSheet = null;
 		this.snackbar = null;
 		this.noteId = '';
+		this.earlyExitFromStep = null;
 		this.clearState();
 		this.go(1, 'backward');
 	};
 
 	/* ---------- Result helpers ---------- */
 
-	TriageApp.prototype.getDiagnosis = function () {
+	TriageApp.prototype.getEvaluation = function () {
 		var diagnoses = this.config.diagnoses || {};
-		var id = Rules.resolveDiagnosis(this.config, this.answers);
-		return diagnoses[id] || diagnoses[this.config.defaultDiagnosis] || null;
+		var ev = Rules.evaluate
+			? Rules.evaluate(this.config, this.answers)
+			: { diagnosis: Rules.resolveDiagnosis(this.config, this.answers), source: 'rule', confidence: 'low', score: 0, matchedCriteria: [], differentials: [] };
+		return {
+			eval: ev,
+			diagnosis: diagnoses[ev.diagnosis] || diagnoses[this.config.defaultDiagnosis] || null
+		};
+	};
+
+	TriageApp.prototype.getDiagnosis = function () {
+		return this.getEvaluation().diagnosis;
+	};
+
+	TriageApp.prototype.getClinicalGuidance = function (painVal) {
+		var notes = [];
+		var duration = this.answers.duration || null;
+		if (typeof painVal === 'number' && painVal >= 7) {
+			notes.push('Høy smerteintensitet (' + painVal + '/10): Prioriter ro, avlastning og skånsomme bevegelser innenfor smertegrensen de første dagene.');
+		} else if (typeof painVal === 'number' && painVal <= 3 && duration !== 'ultra_acute') {
+			notes.push('Lav smerteintensitet (' + painVal + '/10): Gode forutsetninger for å komme i gang med gradert opptrening.');
+		}
+		if (duration === 'ultra_acute') {
+			notes.push('Fersk plage (under 2 uker): Unngå brå belastningstopper nå, men hold i gang rolig sirkulasjon – de fleste akutte plager roer seg merkbart i løpet av 1–2 uker.');
+		} else if (duration === 'chronic') {
+			notes.push('Langvarig plage (over 3 måneder): Systematisk, gradvis styrketrening over 8–12 uker er dokumentert mest effektivt. Vurder gjerne en fysisk vurdering hos fysioterapeut for tilpasset progresjon.');
+		}
+		return notes;
 	};
 
 	TriageApp.prototype.readableAnswer = function (step, value) {
@@ -574,7 +627,6 @@
 		if (phase === 'step') { html += this.renderProgress(); }
 		if (phase === 'welcome') { html += this.renderWelcome(); }
 		else if (phase === 'step') { html += this.renderStep(this.visibleSteps[this.stepIndex - 1]); }
-		else if (phase === 'analyzing') { html += this.renderAnalyzing(); }
 		else if (phase === 'disclaimer') { html += this.renderDisclaimer(); }
 		else { html += this.renderResult(); }
 		html += '</div>';
@@ -734,18 +786,14 @@
 		return html;
 	};
 
-	TriageApp.prototype.renderAnalyzing = function () {
-		return '<div style="text-align:center;padding:80px 20px" role="status" aria-live="polite">' +
-			'<svg class="cpi" viewBox="0 0 48 48">' +
-			'<circle cx="24" cy="24" r="20"/>' +
-			'</svg>' +
-			'<h2 class="headline-s" style="margin-bottom:8px">Analyserer svarene dine...</h2>' +
-			'<p class="body-m muted" data-role="analyzing-text">' + esc(ANALYZING_TEXTS[0]) + '</p>' +
-			'</div>';
-	};
-
 	TriageApp.prototype.renderDisclaimer = function () {
-		return '<div class="card xl" style="background:#FFFFFF;border:none;border-radius:24px;padding:32px 28px;box-shadow:0 2px 10px rgba(12,35,64,0.04);margin-top:20px">' +
+		return '<div class="appbar">' +
+			'<button type="button" class="ibtn sl" data-action="back" title="Endre svar" aria-label="Endre svar">' +
+			icon('ChevronLeft', 22) +
+			'</button>' +
+			'<span class="title-l">' + esc(this.config.title || this.config.label || 'Symptomsjekker') + '</span>' +
+			'</div>' +
+			'<div class="card xl" style="background:#FFFFFF;border:none;border-radius:24px;padding:32px 28px;box-shadow:0 2px 10px rgba(12,35,64,0.04);margin-top:8px">' +
 			'<div style="display:flex;align-items:center;gap:14px;margin-bottom:16px">' +
 			'<div style="width:44px;height:44px;border-radius:50%;background:#FEF3C7;color:#78350F;display:grid;place-items:center;flex:none">' +
 			icon('AlertTriangle', 22) +
@@ -759,17 +807,25 @@
 			'<input type="checkbox" data-role="disclaimer"' + (this.disclaimerAccepted ? ' checked' : '') + ' style="width:20px;height:20px;accent-color:var(--md-sys-color-primary,#0C2340);cursor:pointer">' +
 			'<span class="body-m" style="font-weight:600;color:var(--md-sys-color-on-surface,#0C2340)">Jeg forstår og aksepterer dette.</span>' +
 			'</label>' +
-			'<button type="button" class="btn filled primary block sl" data-action="accept"' + (this.disclaimerAccepted ? '' : ' disabled') + ' style="height:48px;font-size:15px;font-weight:600">' +
+			'<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+			'<button type="button" class="btn outlined sl" data-action="back" style="height:48px;font-size:14.5px;font-weight:600">' +
+			icon('ChevronLeft', 18) + ' Endre svar' +
+			'</button>' +
+			'<button type="button" class="btn filled primary sl" data-action="accept"' + (this.disclaimerAccepted ? '' : ' disabled') + ' style="flex:1;height:48px;font-size:15px;font-weight:600">' +
 			'Vis resultat ' + icon('ChevronRight', 18) +
 			'</button>' +
+			'</div>' +
 			'</div>';
 	};
 
 	TriageApp.prototype.renderResult = function () {
-		var res = this.getDiagnosis();
+		var resultObj = this.getEvaluation();
+		var ev = resultObj.eval;
+		var res = resultObj.diagnosis;
 		if (!res) { return ''; }
 
-		var isHigh = res.severity === 'Kritisk' || res.severity === 'Høy';
+		var isCritical = res.severity === 'Kritisk';
+		var isHigh = isCritical || res.severity === 'Høy';
 		var isMod = res.severity === 'Moderat';
 
 		var isFlagStep = function (s) { return s.flags || (s.id && s.id.toLowerCase().indexOf('flag') !== -1); };
@@ -779,69 +835,103 @@
 			var flags = Array.isArray(this.answers[redFlagStep.id]) ? this.answers[redFlagStep.id] : [this.answers[redFlagStep.id]];
 			flagCount = flags.filter(function (f) { return NONE_IDS.indexOf(f) === -1; }).length;
 		}
+		var hasAlert = isHigh || flagCount > 0;
+		var earlyExit = this.earlyExitFromStep !== null;
 
 		var painStep = this.visibleSteps.filter(function (s) { return s.type === 'slider' || s.id === 'pain'; })[0];
 		var painVal = painStep && this.answers[painStep.id] !== undefined ? this.answers[painStep.id] : this.sliderValue;
 
-		var sevPill = isHigh
-			? '<span class="pill err">Bør undersøkes</span>'
-			: (isMod ? '<span class="pill warn">Moderat</span>' : '<span class="pill tert">Lav alvorlighet</span>');
+		var sevPill = isCritical
+			? '<span class="pill err">Øyeblikkelig hjelp</span>'
+			: (isHigh ? '<span class="pill err">Bør undersøkes</span>'
+				: (isMod ? '<span class="pill warn">Moderat</span>' : '<span class="pill tert">Lav alvorlighet</span>'));
 
 		var flagPill = flagCount > 0
 			? '<span class="pill err">' + flagCount + ' røde flagg</span>'
 			: '<span class="pill tert">Ingen røde flagg</span>';
 
-		var painPill = typeof painVal === 'number'
+		var painPill = (!earlyExit && typeof painVal === 'number')
 			? '<span class="pill sec num">Smerte: ' + painVal + ' / 10</span>'
 			: '';
+
+		var confLabel = '';
+		if (!hasAlert && ev && ev.source === 'scoring') {
+			if (ev.confidence === 'high') { confLabel = 'Tydelig mønster'; }
+			else if (ev.confidence === 'moderate') { confLabel = 'Mest sannsynlig'; }
+			else { confLabel = 'Sammensatt bilde'; }
+		}
+		var confPill = confLabel ? '<span class="pill sec">' + esc(confLabel) + '</span>' : '';
+
+		var diffHtml = '';
+		if (!hasAlert && ev && ev.differentials && ev.differentials.length) {
+			var diagnosesMap = this.config.diagnoses || {};
+			var diffNames = ev.differentials.map(function (d) {
+				var dx = diagnosesMap[d.id];
+				return dx && dx.title ? dx.title : '';
+			}).filter(Boolean);
+			if (diffNames.length) {
+				diffHtml = '<div style="margin-top:16px;padding-top:14px;border-top:1px solid #EEF2F6;font-size:13.5px;color:var(--md-sys-color-on-surface-variant,#475467)"><strong style="color:var(--md-sys-color-primary,#0C2340)">Aktuelle alternativer ut fra svarene dine:</strong> ' + esc(diffNames.join(', ')) + '</div>';
+			}
+		} else if (res.patientDiff) {
+			diffHtml = '<div style="margin-top:16px;padding-top:14px;border-top:1px solid #EEF2F6;font-size:13.5px;color:var(--md-sys-color-on-surface-variant,#475467)"><strong style="color:var(--md-sys-color-primary,#0C2340)">Kan også ligne på:</strong> ' + esc(res.patientDiff) + '</div>';
+		}
 
 		var html = '<div class="get-result">';
 
 		// Top App bar
 		html += '<div class="appbar get-noprint">' +
-			'<button type="button" class="ibtn sl" data-action="back" title="Tilbake til kartlegging" aria-label="Tilbake">' + icon('ChevronLeft', 22) + '</button>' +
+			'<button type="button" class="ibtn sl" data-action="back" title="Endre svar" aria-label="Endre svar">' + icon('ChevronLeft', 22) + '</button>' +
 			'<h1 class="title-l" style="flex:1">Ditt resultat</h1>' +
 			'<button type="button" class="btn text sl" data-action="open-share" style="height:36px;padding:0 12px;font-size:13px;font-weight:600;color:var(--md-sys-color-on-surface-variant,#475467)">' + icon('Share', 16) + '<span>Del / skriv ut</span></button>' +
 			'<button type="button" class="btn text sl" data-action="reset" style="height:36px;padding:0 12px;font-size:13px;font-weight:600;color:var(--md-sys-color-on-surface-variant,#475467)">' + icon('RotateCcw', 16) + '<span>Start på nytt</span></button>' +
 			'</div>';
 
-		// Main Diagnosis Card (Clean white M3 surface with status pills & optional differential row)
-		html += '<div class="hero' + (isHigh ? ' high' : '') + '" style="background:#FFFFFF;box-shadow:0 2px 10px rgba(12,35,64,0.04);border-radius:24px;padding:28px">' +
+		// Main Diagnosis Card (styled via CSS .hero / .hero.high so high severity shows semantic tint)
+		html += '<div class="hero get-plan-printable' + (hasAlert ? ' high' : '') + '">' +
 			'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
 			sevPill +
 			flagPill +
+			confPill +
 			painPill +
 			'<span class="pill sec">' + esc(res.category) + '</span>' +
 			'</div>' +
 			'<h2 style="margin:14px 0 8px;font-size:24px;font-weight:700;line-height:1.25;color:var(--md-sys-color-primary,#0C2340)">' + esc(res.title) + '</h2>' +
 			'<p style="font-size:15px;line-height:1.6;color:var(--md-sys-color-on-surface-variant,#475467)">' + esc(res.patientDesc) + '</p>' +
-			(res.patientDiff
-				? '<div style="margin-top:16px;padding-top:14px;border-top:1px solid #EEF2F6;font-size:13.5px;color:var(--md-sys-color-on-surface-variant,#475467)"><strong style="color:var(--md-sys-color-primary,#0C2340)">Kan også ligne på:</strong> ' + esc(res.patientDiff) + '</div>'
-				: '') +
+			diffHtml +
 			'</div>';
 
 		// High severity or red flags alert (Legevakt 116 117 and Nødnummer 113)
-		if (isHigh || flagCount > 0) {
+		if (hasAlert) {
+			var alertTitle = isCritical ? 'Øyeblikkelig medisinsk vurdering' : 'Bli undersøkt av lege';
+			var ctaButtons = isCritical
+				? '<a class="btn err sl" href="tel:113" style="display:flex;background:#B42318;color:#FFFFFF;text-decoration:none;height:44px;font-size:14.5px;font-weight:600">' +
+					icon('Phone', 18) + ' Ring 113 nå (Øyeblikkelig hjelp)' +
+					'</a>' +
+					'<a class="btn outlined sl" href="tel:116117" style="display:flex;background:#FFFFFF;color:#991B1B;border:1.5px solid #991B1B;text-decoration:none;height:44px;font-size:14.5px;font-weight:600">' +
+					icon('Phone', 18) + ' Legevakt 116 117' +
+					'</a>'
+				: '<a class="btn err sl" href="tel:116117" style="display:flex;background:#B42318;color:#FFFFFF;text-decoration:none;height:44px;font-size:14.5px;font-weight:600">' +
+					icon('Phone', 18) + ' Ring Legevakt 116 117' +
+					'</a>' +
+					'<a class="btn outlined sl" href="tel:113" style="display:flex;background:#FFFFFF;color:#991B1B;border:1.5px solid #991B1B;text-decoration:none;height:44px;font-size:14.5px;font-weight:600">' +
+					icon('Phone', 18) + ' Nødnummer 113 (Akutt)' +
+					'</a>';
+
 			html += '<div style="margin-top:14px;padding:22px 24px;border-radius:22px;background:var(--md-sys-color-error-container,#FEE2E2);color:var(--md-sys-color-on-error-container,#991B1B);border:1px solid #FCA5A5">' +
 				'<h3 class="title-m" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">' +
-				icon('AlertTriangle', 20) + ' Bli undersøkt av lege' +
+				icon('AlertTriangle', 20) + ' ' + alertTitle +
 				'</h3>' +
 				'<p class="body-m" style="margin-bottom:16px;line-height:22px">' +
 				esc(res.phase1 || 'Ved akutte eller vedvarende sterke smerter bør du oppsøke lege eller legevakt for en fysisk undersøkelse.') +
 				'</p>' +
 				'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">' +
-				'<a class="btn err sl" href="tel:116117" style="display:flex;background:#B42318;color:#FFFFFF;text-decoration:none;height:44px;font-size:14.5px;font-weight:600">' +
-				icon('Phone', 18) + ' Ring Legevakt 116 117' +
-				'</a>' +
-				'<a class="btn outlined sl" href="tel:113" style="display:flex;background:#FFFFFF;color:#991B1B;border:1.5px solid #991B1B;text-decoration:none;height:44px;font-size:14.5px;font-weight:600">' +
-				icon('Phone', 18) + ' Nødnummer 113 (Akutt)' +
-				'</a>' +
+				ctaButtons +
 				'</div>' +
 				'</div>';
+		} else {
+			// Action plan (only for non-high, red-flag-free assessments)
+			html += this.renderPlan(res, painVal);
 		}
-
-		// Action plan
-		html += this.renderPlan(res);
 
 		// Secondary utility row: Helsepersonell (clinical note toggle)
 		html += '<div class="get-noprint" style="margin-top:18px;display:flex;justify-content:center">' +
@@ -851,7 +941,7 @@
 			'</div>';
 
 		// Clinical note (initially hidden, expands on click)
-		html += this.renderNote(res);
+		html += this.renderNote(res, ev, painVal);
 
 		// Training program (only shown when a matching program actually exists)
 		if (!isHigh && res.trainingProgram && res.trainingProgram.url) {
@@ -882,6 +972,10 @@
 			html += this.renderGearLink(res);
 		}
 
+		if (earlyExit) {
+			html += '<p class="body-s muted get-noprint" style="margin-top:16px;text-align:center">Merk: Dette er et veiledende kartleggingsverktøy og erstatter ikke medisinsk vurdering.</p>';
+		}
+
 		html += '</div>';
 		return html;
 	};
@@ -898,7 +992,7 @@
 		window.print();
 	};
 
-	TriageApp.prototype.renderPlan = function (res) {
+	TriageApp.prototype.renderPlan = function (res, painVal) {
 		var n = 0;
 		var step = function (title, body) {
 			n++;
@@ -908,12 +1002,17 @@
 				'</li>';
 		};
 
-		var html = '<div class="card elevated" style="margin-top:16px;padding:24px 28px;border:none;border-radius:24px;background:#FFFFFF;box-shadow:0 2px 10px rgba(12,35,64,0.04)">' +
+		var html = '<div class="card elevated get-plan-printable" style="margin-top:16px;padding:24px 28px;border:none;border-radius:24px;background:#FFFFFF;box-shadow:0 2px 10px rgba(12,35,64,0.04)">' +
 			'<h3 class="title-l">Din plan</h3>' +
 			'<ol class="timeline">';
 
-		if (res.phase1) {
-			html += step('Dette bør du gjøre nå', '<p style="margin-top:4px">' + esc(res.phase1) + '</p>');
+		var guidance = this.getClinicalGuidance(painVal);
+		var guidanceHtml = guidance.length
+			? '<div class="get-guidance-box">' + guidance.map(function (g) { return '<p>' + esc(g) + '</p>'; }).join('') + '</div>'
+			: '';
+
+		if (res.phase1 || guidanceHtml) {
+			html += step('Dette bør du gjøre nå', (res.phase1 ? '<p style="margin-top:4px">' + esc(res.phase1) + '</p>' : '') + guidanceHtml);
 		}
 		if (res.exercises && res.exercises.length) {
 			html += step('Anbefalte tiltak', '<div class="tiltak-chips">' +
@@ -949,7 +1048,7 @@
 			'</div>';
 	};
 
-	TriageApp.prototype.renderNote = function (res) {
+	TriageApp.prototype.renderNote = function (res, ev, painVal) {
 		var self = this;
 		if (!this.noteId) {
 			this.noteId = 'GE-' + String(Date.now()).slice(-6);
@@ -957,6 +1056,7 @@
 		var date = new Date().toLocaleDateString('no-NO');
 		var isFlagStep = function (s) { return s.flags || (s.id && s.id.toLowerCase().indexOf('flag') !== -1); };
 		var redFlagStep = this.visibleSteps.filter(isFlagStep)[0];
+		var earlyExit = this.earlyExitFromStep !== null;
 
 		var html = '<div id="get-note-' + esc(this.region) + '" class="doc-box" data-role="note" style="display:none">' +
 			'<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:1px solid var(--md-sys-color-outline-variant,#E4E7EC);padding-bottom:12px;margin-bottom:16px">' +
@@ -968,9 +1068,15 @@
 			'<strong style="color:var(--md-sys-color-primary,#0C2340)">' + esc(date) + '</strong><br><span>Autogenerert</span>' +
 			'</div></div>';
 
+		var anamnesisSteps = this.visibleSteps.filter(function (s, idx) {
+			if (isFlagStep(s)) { return false; }
+			if (earlyExit && idx >= self.earlyExitFromStep) { return false; }
+			return true;
+		});
+
 		html += '<div class="overline" style="margin-bottom:6px">1. Anamnese (pasientrapportert)</div>' +
 			'<table class="get-table"><tbody>';
-		this.visibleSteps.filter(function (s) { return !isFlagStep(s); }).forEach(function (step) {
+		anamnesisSteps.forEach(function (step) {
 			html += '<tr><th scope="row">' + esc(step.title) + '</th><td>' + esc(self.readableAnswer(step, self.answers[step.id])) + '</td></tr>';
 		});
 		html += '</tbody></table>';
@@ -990,11 +1096,35 @@
 		html += '<div class="overline" style="margin:20px 0 6px">' + next + '. Klinisk vurdering (arbeidshypotese)</div>' +
 			'<p class="body-m" style="font-weight:600;color:var(--md-sys-color-primary,#0C2340);line-height:22px;margin-bottom:12px">' +
 			esc(res.clinicalHypothesis || res.patientDesc) +
-			'</p>' +
-			'<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+			'</p>';
+
+		if (ev && ev.matchedCriteria && ev.matchedCriteria.length) {
+			html += '<div class="get-note-meta"><strong>Støttende funn:</strong> ' + esc(ev.matchedCriteria.join(' · ')) + '</div>';
+		}
+		if (ev && ev.differentials && ev.differentials.length) {
+			var diagnosesMap = this.config.diagnoses || {};
+			var diffItems = ev.differentials.map(function (d) {
+				var dx = diagnosesMap[d.id];
+				if (!dx) { return ''; }
+				var codes = [dx.icpc2 ? 'ICPC-2: ' + dx.icpc2 : '', dx.icd10 ? 'ICD-10: ' + dx.icd10 : ''].filter(Boolean).join(', ');
+				return '<li>' + esc(dx.title) + (codes ? ' (' + esc(codes) + ')' : '') + '</li>';
+			}).filter(Boolean);
+			if (diffItems.length) {
+				html += '<div class="get-note-meta"><strong>Differensialdiagnoser (rangert etter svar):</strong><ul>' + diffItems.join('') + '</ul></div>';
+			}
+		}
+
+		var irrBadge = '';
+		if (!earlyExit && typeof painVal === 'number') {
+			var irrLabel = painVal >= 7 ? 'Høy' : (painVal >= 4 ? 'Moderat' : 'Lav');
+			irrBadge = '<span class="code-badge">Irritabilitet: ' + esc(irrLabel) + ' (' + painVal + '/10)</span>';
+		}
+
+		html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
 			(res.icpc2 ? '<span class="code-badge">ICPC-2: ' + esc(res.icpc2) + '</span>' : '') +
 			(res.icd10 ? '<span class="code-badge">ICD-10: ' + esc(res.icd10) + '</span>' : '') +
 			'<span class="code-badge">Kategori: ' + esc(res.category) + '</span>' +
+			irrBadge +
 			'</div>' +
 			'<div class="get-noprint" style="display:flex;justify-content:flex-end;margin-top:16px">' +
 			'<button type="button" class="btn outlined sl" data-action="print" style="height:36px;font-size:13px;padding:0 16px">' +

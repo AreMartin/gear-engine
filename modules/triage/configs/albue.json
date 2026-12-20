@@ -4,6 +4,7 @@
   "area": "arm-albue",
   "order": 25,
   "icon": "elbow",
+  "image": "elbow.webp",
   "version": "0.1.0",
   "reviewStatus": "reviewed",
   "title": "Symptomsjekk: Albue og underarm",
@@ -15,9 +16,93 @@
     "triggers": [],
     "symptoms": [],
     "red_flags": [],
-    "pain_level": 5
+    "pain_level": 5,
+    "duration": null
   },
   "steps": [
+    {
+      "id": "onset",
+      "title": "Hvordan og når startet plagene?",
+      "description": "Startet smertene brått ved et konkret uhell, eller har de bygget seg opp over tid etter gjentatt bruk?",
+      "type": "single",
+      "helpText": "Akutt betyr at smerten kom plutselig etter et fall, løft eller slag. Gradvis betyr at plagene kom snikende etter arbeid, trening eller tastaturbruk.",
+      "options": [
+        {
+          "id": "acute",
+          "icon": "Zap",
+          "title": "Akutt skade eller plutselig rykk",
+          "subtitle": "Oppsto brått ved fall, tungt løft eller et slag"
+        },
+        {
+          "id": "gradual",
+          "icon": "Activity",
+          "title": "Kom snikende over tid",
+          "subtitle": "Bygget seg opp gradvis ved arbeid, tastatur eller trening"
+        }
+      ]
+    },
+    {
+      "id": "red_flags",
+      "title": "Sikkerhetsspørsmål",
+      "description": "Standard sjekk for å utelukke akutte brudd, avrivninger eller infeksjon før vi gir videre råd.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "deformity",
+          "icon": "AlertTriangle",
+          "title": "Synlig feilstilling eller helt umulig å bevege leddet etter fall"
+        },
+        {
+          "id": "acute_pop",
+          "icon": "AlertTriangle",
+          "title": "Hørte/kjente et tydelig smell med blåmerke og søkk i muskelen"
+        },
+        {
+          "id": "infection",
+          "icon": "AlertTriangle",
+          "title": "Kraftig varme, rødhet og feber rundt albuen"
+        },
+        {
+          "id": "constant_night",
+          "icon": "AlertTriangle",
+          "title": "Konstant hvilesmerte om natten og nedsatt allmenntilstand"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Nei, ingen av disse gjelder for meg"
+        }
+      ],
+      "flags": true
+    },
+    {
+      "id": "duration",
+      "title": "Hvor lenge har du hatt plagene?",
+      "description": "Varigheten hjelper oss å skille mellom ferske irritasjoner og mer langvarige overbelastninger.",
+      "type": "single",
+      "visibleIf": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "options": [
+        {
+          "id": "ultra_acute",
+          "title": "Under 2 uker",
+          "subtitle": "Nylig oppstått eller akutt forverring"
+        },
+        {
+          "id": "sub_acute",
+          "title": "2 til 12 uker",
+          "subtitle": "Har vart en stund uten å gå helt over"
+        },
+        {
+          "id": "chronic",
+          "title": "Over 3 måneder",
+          "subtitle": "Langvarige eller tilbakevendende plager"
+        }
+      ]
+    },
     {
       "id": "age",
       "title": "Hvilken aldersgruppe tilhører du?",
@@ -41,27 +126,6 @@
           "icon": "Clock",
           "title": "Over 55 år",
           "subtitle": "Mer vanlig med seneirritasjon og naturlig leddstivhet"
-        }
-      ]
-    },
-    {
-      "id": "onset",
-      "title": "Hvordan og når startet plagene?",
-      "description": "Startet smertene brått ved et konkret uhell, eller har de bygget seg opp over tid etter gjentatt bruk?",
-      "type": "single",
-      "helpText": "Akutt betyr at smerten kom plutselig etter et fall, løft eller slag. Gradvis betyr at plagene kom snikende etter arbeid, trening eller tastaturbruk.",
-      "options": [
-        {
-          "id": "acute",
-          "icon": "Zap",
-          "title": "Akutt skade eller plutselig rykk",
-          "subtitle": "Oppsto brått ved fall, tungt løft eller et slag"
-        },
-        {
-          "id": "gradual",
-          "icon": "Activity",
-          "title": "Kom snikende over tid",
-          "subtitle": "Bygget seg opp gradvis ved arbeid, tastatur eller trening"
         }
       ]
     },
@@ -155,7 +219,7 @@
         {
           "id": "tingling",
           "icon": "Zap",
-          "title": "Prikking, strømstøt eller nummenhet ut i fingrene"
+          "title": "Prikking, strømstøt eller nummenhet ut i ringfinger og lillefinger"
         },
         {
           "id": "weak_grip",
@@ -166,39 +230,6 @@
           "id": "none",
           "icon": "Check",
           "title": "Ingen av disse, kun lokal smerte/ømhet"
-        }
-      ]
-    },
-    {
-      "id": "red_flags",
-      "title": "Sikkerhetsspørsmål",
-      "description": "Standard sjekk for å utelukke akutte brudd, avrivninger eller infeksjon før vi gir videre råd.",
-      "type": "multiple",
-      "options": [
-        {
-          "id": "deformity",
-          "icon": "AlertTriangle",
-          "title": "Synlig feilstilling eller helt umulig å bevege leddet etter fall"
-        },
-        {
-          "id": "acute_pop",
-          "icon": "AlertTriangle",
-          "title": "Hørte/kjente et tydelig smell med blåmerke og søkk i muskelen"
-        },
-        {
-          "id": "infection",
-          "icon": "AlertTriangle",
-          "title": "Kraftig varme, rødhet og feber rundt albuen"
-        },
-        {
-          "id": "constant_night",
-          "icon": "AlertTriangle",
-          "title": "Konstant hvilesmerte om natten og nedsatt allmenntilstand"
-        },
-        {
-          "id": "none",
-          "icon": "Check",
-          "title": "Nei, ingen av disse gjelder for meg"
         }
       ]
     },
@@ -251,82 +282,6 @@
           }
         ]
       }
-    },
-    {
-      "diagnosis": "cubital_tunnel",
-      "when": {
-        "any": [
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "radiating"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "tingling"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "olecranon_bursitis",
-      "when": {
-        "all": [
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "posterior"
-          },
-          {
-            "any": [
-              {
-                "field": "symptoms",
-                "op": "includes",
-                "value": "swelling_bump"
-              },
-              {
-                "field": "triggers",
-                "op": "includes",
-                "value": "leaning"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "tennis_elbow",
-      "when": {
-        "field": "location",
-        "op": "includes",
-        "value": "lateral"
-      }
-    },
-    {
-      "diagnosis": "golfers_elbow",
-      "when": {
-        "field": "location",
-        "op": "includes",
-        "value": "medial"
-      }
-    },
-    {
-      "diagnosis": "forearm_overload",
-      "when": {
-        "any": [
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "forearm_wrist"
-          },
-          {
-            "field": "triggers",
-            "op": "includes",
-            "value": "desk_work"
-          }
-        ]
-      }
     }
   ],
   "defaultDiagnosis": "non_specific_elbow",
@@ -358,7 +313,7 @@
       ],
       "clinicalHypothesis": "Akutt traumatisk albueskade med bevegelsesinnskrenkning eller styrketap; behov for bildediagnostikk/ortopedisk vurdering.",
       "icpc2": "L76",
-      "icd10": "S56.0"
+      "icd10": "S53.4"
     },
     "cubital_tunnel": {
       "title": "Nerveirritasjon i albuen (Ulnaris / Kubitaltunnel)",
@@ -474,5 +429,201 @@
       "icpc2": "L10",
       "icd10": "M25.52"
     }
-  }
+  },
+  "scoring": [
+    {
+      "diagnosis": "cubital_tunnel",
+      "minScore": 3,
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "radiating"
+          },
+          "weight": 3,
+          "label": "Utstråling ned mot ring- og lillefinger"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "tingling"
+          },
+          "weight": 3,
+          "label": "Prikking/nummenhet i ring- og lillefinger"
+        },
+        {
+          "when": {
+            "field": "triggers",
+            "op": "includes",
+            "value": "leaning"
+          },
+          "weight": 1,
+          "label": "Forverres ved trykk mot albuen"
+        }
+      ]
+    },
+    {
+      "diagnosis": "olecranon_bursitis",
+      "minScore": 4,
+      "required": {
+        "field": "location",
+        "op": "includes",
+        "value": "posterior"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "posterior"
+          },
+          "weight": 2,
+          "label": "Smerte på spissen/baksiden av albuen"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "swelling_bump"
+          },
+          "weight": 4,
+          "label": "Myk hevelse/pute på baksiden"
+        },
+        {
+          "when": {
+            "field": "triggers",
+            "op": "includes",
+            "value": "leaning"
+          },
+          "weight": 2,
+          "label": "Verst ved å hvile albuen mot bord/armlene"
+        }
+      ]
+    },
+    {
+      "diagnosis": "tennis_elbow",
+      "minScore": 3,
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "lateral"
+          },
+          "weight": 3,
+          "label": "Smerte på utsiden av albuen"
+        },
+        {
+          "when": {
+            "field": "triggers",
+            "op": "includes",
+            "value": "gripping"
+          },
+          "weight": 3,
+          "label": "Verst ved klemming/løft av kopp/vridning"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "30-55"
+          },
+          "weight": 1,
+          "label": "Typisk aldersgruppe (30–55 år)"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "in",
+            "value": [
+              "sub_acute",
+              "chronic"
+            ]
+          },
+          "weight": 1,
+          "label": "Vedvarende senebelastning"
+        }
+      ]
+    },
+    {
+      "diagnosis": "golfers_elbow",
+      "minScore": 3,
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "medial"
+          },
+          "weight": 3,
+          "label": "Smerte på innsiden av albuen"
+        },
+        {
+          "when": {
+            "field": "triggers",
+            "op": "includes",
+            "value": "wrist_flex"
+          },
+          "weight": 3,
+          "label": "Verst ved håndleddsbøy eller tunge drag"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "30-55"
+          },
+          "weight": 1,
+          "label": "Typisk aldersgruppe (30–55 år)"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "in",
+            "value": [
+              "sub_acute",
+              "chronic"
+            ]
+          },
+          "weight": 1,
+          "label": "Vedvarende senebelastning"
+        }
+      ]
+    },
+    {
+      "diagnosis": "forearm_overload",
+      "minScore": 3,
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "forearm_wrist"
+          },
+          "weight": 3,
+          "label": "Smerte bredt nedover underarmen"
+        },
+        {
+          "when": {
+            "field": "triggers",
+            "op": "includes",
+            "value": "desk_work"
+          },
+          "weight": 3,
+          "label": "Verst ved PC-mus og tastatur"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          "weight": 1,
+          "label": "Gradvis overbelastning"
+        }
+      ]
+    }
+  ]
 }

@@ -14,32 +14,10 @@
     "radiation": null,
     "symptoms": [],
     "red_flags": [],
-    "pain_level": 5
+    "pain_level": 5,
+    "duration": null
   },
   "steps": [
-    {
-      "id": "age",
-      "title": "Hvor gammel er du?",
-      "description": "Alderen din påvirker hvilke nakkeplager som er vanligst.",
-      "type": "single",
-      "options": [
-        {
-          "id": "under30",
-          "icon": "User",
-          "title": "Under 30 år"
-        },
-        {
-          "id": "30-50",
-          "icon": "Activity",
-          "title": "30 til 50 år"
-        },
-        {
-          "id": "over50",
-          "icon": "Clock",
-          "title": "Over 50 år"
-        }
-      ]
-    },
     {
       "id": "onset",
       "title": "Hvordan startet plagene?",
@@ -63,6 +41,91 @@
           "icon": "Activity",
           "title": "Kom gradvis",
           "subtitle": "Snikende over dager eller uker"
+        }
+      ]
+    },
+    {
+      "id": "red_flags",
+      "title": "Sikkerhetssjekk (Viktig!)",
+      "description": "Dette spør vi alle om, for å utelukke sjeldne, men alvorlige tilstander.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "thunderclap",
+          "icon": "AlertTriangle",
+          "title": "Plutselig, voldsom hodepine, som den verste jeg har hatt"
+        },
+        {
+          "id": "meningitis",
+          "icon": "AlertTriangle",
+          "title": "Feber sammen med stiv nakke, lysskyhet eller sykdomsfølelse"
+        },
+        {
+          "id": "neuro",
+          "icon": "ShieldAlert",
+          "title": "Plutselig ustøhet/svekket balanse, tale- eller synsforstyrrelser, nummenhet i begge armer eller bein, eller tap av kontroll over blære eller tarm"
+        },
+        {
+          "id": "cancer",
+          "icon": "AlertTriangle",
+          "title": "Tidligere kreft, uforklarlig vekttap eller konstante nattsmerter som ikke gir seg"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Nei, ingen av delene"
+        }
+      ],
+      "flags": true
+    },
+    {
+      "id": "duration",
+      "title": "Hvor lenge har du hatt plagene?",
+      "description": "Varigheten hjelper oss å skille mellom ferske irritasjoner og mer langvarige overbelastninger.",
+      "type": "single",
+      "visibleIf": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "options": [
+        {
+          "id": "ultra_acute",
+          "title": "Under 2 uker",
+          "subtitle": "Nylig oppstått eller akutt forverring"
+        },
+        {
+          "id": "sub_acute",
+          "title": "2 til 12 uker",
+          "subtitle": "Har vart en stund uten å gå helt over"
+        },
+        {
+          "id": "chronic",
+          "title": "Over 3 måneder",
+          "subtitle": "Langvarige eller tilbakevendende plager"
+        }
+      ]
+    },
+    {
+      "id": "age",
+      "title": "Hvor gammel er du?",
+      "description": "Alderen din påvirker hvilke nakkeplager som er vanligst.",
+      "type": "single",
+      "options": [
+        {
+          "id": "under30",
+          "icon": "User",
+          "title": "Under 30 år"
+        },
+        {
+          "id": "30-50",
+          "icon": "Activity",
+          "title": "30 til 50 år"
+        },
+        {
+          "id": "over50",
+          "icon": "Clock",
+          "title": "Over 50 år"
         }
       ]
     },
@@ -128,39 +191,6 @@
       "id": "pain_level",
       "title": "Smerteintensitet",
       "type": "slider"
-    },
-    {
-      "id": "red_flags",
-      "title": "Sikkerhetssjekk (Viktig!)",
-      "description": "Dette spør vi alle om, for å utelukke sjeldne, men alvorlige tilstander.",
-      "type": "multiple",
-      "options": [
-        {
-          "id": "thunderclap",
-          "icon": "AlertTriangle",
-          "title": "Plutselig, voldsom hodepine, som den verste jeg har hatt"
-        },
-        {
-          "id": "meningitis",
-          "icon": "AlertTriangle",
-          "title": "Feber sammen med stiv nakke, lysskyhet eller sykdomsfølelse"
-        },
-        {
-          "id": "neuro",
-          "icon": "ShieldAlert",
-          "title": "Plutselig ustøhet/svekket balanse, tale- eller synsforstyrrelser, nummenhet i begge armer eller bein, eller tap av kontroll over blære eller tarm"
-        },
-        {
-          "id": "cancer",
-          "icon": "AlertTriangle",
-          "title": "Tidligere kreft, uforklarlig vekttap eller konstante nattsmerter som ikke gir seg"
-        },
-        {
-          "id": "none",
-          "icon": "Check",
-          "title": "Nei, ingen av delene"
-        }
-      ]
     }
   ],
   "rules": [
@@ -235,106 +265,11 @@
       }
     },
     {
-      "diagnosis": "whiplash",
-      "when": {
-        "field": "onset",
-        "op": "eq",
-        "value": "acute_trauma"
-      }
-    },
-    {
       "diagnosis": "radiculopathy_deficit",
       "when": {
-        "all": [
-          {
-            "field": "radiation",
-            "op": "in",
-            "value": [
-              "arm",
-              "hand"
-            ]
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "arm_weakness"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "radiculopathy",
-      "when": {
-        "field": "radiation",
-        "op": "in",
-        "value": [
-          "arm",
-          "hand"
-        ]
-      }
-    },
-    {
-      "diagnosis": "torticollis",
-      "when": {
-        "field": "onset",
-        "op": "eq",
-        "value": "acute_wakeup"
-      }
-    },
-    {
-      "diagnosis": "cervical_osteoarthritis",
-      "when": {
-        "all": [
-          {
-            "field": "age",
-            "op": "eq",
-            "value": "over50"
-          },
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "stiffness"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "cervicogenic_headache",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "headache"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "postural_neck",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "screen"
-          }
-        ]
+        "field": "symptoms",
+        "op": "includes",
+        "value": "arm_weakness"
       }
     }
   ],
@@ -425,7 +360,7 @@
       ],
       "clinicalHypothesis": "Cervikobrakialgi / cervikal radikulopati uten motoriske utfall.",
       "icpc2": "L83",
-      "icd10": "M54.12"
+      "icd10": "M54.1"
     },
     "torticollis": {
       "title": "Akutt nakkelås",
@@ -473,7 +408,7 @@
       ],
       "clinicalHypothesis": "Cervikogen hodepine uten røde flagg: nakke-/bakhodesmerte med bevegelsesutløsning.",
       "icpc2": "N01",
-      "icd10": "G44.841"
+      "icd10": "G44.8"
     },
     "postural_neck": {
       "title": "Belastningsplager i nakken (skjermarbeid)",
@@ -507,5 +442,234 @@
       "icpc2": "L01",
       "icd10": "M54.2"
     }
-  }
+  },
+  "scoring": [
+    {
+      "diagnosis": "whiplash",
+      "minScore": 4,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "acute_trauma"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute_trauma"
+          },
+          "weight": 4,
+          "label": "Akutt nakketraume/ulykke"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "stiffness"
+          },
+          "weight": 1,
+          "label": "Stivhet etter skaden"
+        }
+      ]
+    },
+    {
+      "diagnosis": "radiculopathy",
+      "minScore": 3,
+      "required": {
+        "field": "radiation",
+        "op": "in",
+        "value": [
+          "arm",
+          "hand"
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "radiation",
+            "op": "eq",
+            "value": "hand"
+          },
+          "weight": 4,
+          "label": "Utstråling helt ned til hånden"
+        },
+        {
+          "when": {
+            "field": "radiation",
+            "op": "eq",
+            "value": "arm"
+          },
+          "weight": 3,
+          "label": "Utstråling ned i armen"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          "weight": 1,
+          "label": "Gradvis nerveirritasjon"
+        }
+      ]
+    },
+    {
+      "diagnosis": "torticollis",
+      "minScore": 4,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "acute_wakeup"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute_wakeup"
+          },
+          "weight": 4,
+          "label": "Plutselig stivhet ved oppvåkning"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "stiffness"
+          },
+          "weight": 1,
+          "label": "Uttalt nakkestivhet"
+        }
+      ]
+    },
+    {
+      "diagnosis": "cervical_osteoarthritis",
+      "minScore": 5,
+      "required": {
+        "all": [
+          {
+            "field": "age",
+            "op": "eq",
+            "value": "over50"
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "stiffness"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "stiffness"
+          },
+          "weight": 3,
+          "label": "Gradvis nakkestivhet"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "over50"
+          },
+          "weight": 2,
+          "label": "Alder over 50 år"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "eq",
+            "value": "chronic"
+          },
+          "weight": 2,
+          "label": "Langvarig forløp"
+        }
+      ]
+    },
+    {
+      "diagnosis": "cervicogenic_headache",
+      "minScore": 4,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "headache"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "headache"
+          },
+          "weight": 3,
+          "label": "Hodepine fra nakken/bakhodet"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          "weight": 1,
+          "label": "Gradvis utvikling"
+        }
+      ]
+    },
+    {
+      "diagnosis": "postural_neck",
+      "minScore": 4,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "screen"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "screen"
+          },
+          "weight": 3,
+          "label": "Verst ved langvarig skjermarbeid"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          "weight": 1,
+          "label": "Gradvis belastning"
+        }
+      ]
+    }
+  ]
 }

@@ -1,5 +1,5 @@
 {
-  "label": "Fot",
+  "label": "Fot og ankel",
   "summary": "Ankelskader, hælsmerter og akillessene",
   "order": 60,
   "icon": "foot",
@@ -14,7 +14,8 @@
     "symptoms": [],
     "weight_bearing": null,
     "red_flags": [],
-    "pain_level": 5
+    "pain_level": 5,
+    "duration": null
   },
   "steps": [
     {
@@ -45,6 +46,99 @@
           "icon": "Activity",
           "title": "Kom gradvis",
           "subtitle": "Ingen enkelt hendelse du kan peke på"
+        }
+      ]
+    },
+    {
+      "id": "red_flags",
+      "title": "Sikkerhetssjekk (Viktig!)",
+      "description": "Dette spør vi alle om, for å utelukke sjeldne, men alvorlige tilstander.",
+      "type": "multiple",
+      "options": [
+        {
+          "id": "hot_swollen",
+          "icon": "AlertTriangle",
+          "title": "Foten eller ankelen er varm, rød og hoven, og jeg har feber eller føler meg syk"
+        },
+        {
+          "id": "calf_swelling",
+          "icon": "AlertTriangle",
+          "title": "Jeg har smerte og hevelse i leggen"
+        },
+        {
+          "id": "cold_numb",
+          "icon": "ShieldAlert",
+          "title": "Foten er kald, blek eller nummen"
+        },
+        {
+          "id": "wound",
+          "icon": "AlertTriangle",
+          "title": "Jeg har et sår på foten som ikke gror, og har diabetes eller dårlig sirkulasjon"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Nei, ingen av delene"
+        }
+      ],
+      "flags": true
+    },
+    {
+      "id": "weight_bearing",
+      "title": "Klarer du å legge vekt på foten?",
+      "description": "Om du kan støtte på foten hjelper oss å vurdere risikoen for brudd.",
+      "type": "single",
+      "options": [
+        {
+          "id": "normal",
+          "icon": "Check",
+          "title": "Ja, jeg går normalt"
+        },
+        {
+          "id": "limp",
+          "icon": "Activity",
+          "title": "Ja, men jeg halter"
+        },
+        {
+          "id": "cannot",
+          "icon": "AlertTriangle",
+          "title": "Nei, jeg klarer ikke å gå fire skritt"
+        }
+      ],
+      "visibleIf": {
+        "field": "onset",
+        "op": "in",
+        "value": [
+          "acute_twist",
+          "acute_impact"
+        ]
+      }
+    },
+    {
+      "id": "duration",
+      "title": "Hvor lenge har du hatt plagene?",
+      "description": "Varigheten hjelper oss å skille mellom ferske irritasjoner og mer langvarige overbelastninger.",
+      "type": "single",
+      "visibleIf": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "options": [
+        {
+          "id": "ultra_acute",
+          "title": "Under 2 uker",
+          "subtitle": "Nylig oppstått eller akutt forverring"
+        },
+        {
+          "id": "sub_acute",
+          "title": "2 til 12 uker",
+          "subtitle": "Har vart en stund uten å gå helt over"
+        },
+        {
+          "id": "chronic",
+          "title": "Over 3 måneder",
+          "subtitle": "Langvarige eller tilbakevendende plager"
         }
       ]
     },
@@ -130,65 +224,9 @@
       ]
     },
     {
-      "id": "weight_bearing",
-      "title": "Klarer du å legge vekt på foten?",
-      "description": "Om du kan støtte på foten hjelper oss å vurdere risikoen for brudd.",
-      "type": "single",
-      "options": [
-        {
-          "id": "normal",
-          "icon": "Check",
-          "title": "Ja, jeg går normalt"
-        },
-        {
-          "id": "limp",
-          "icon": "Activity",
-          "title": "Ja, men jeg halter"
-        },
-        {
-          "id": "cannot",
-          "icon": "AlertTriangle",
-          "title": "Nei, jeg klarer ikke å gå fire skritt"
-        }
-      ]
-    },
-    {
       "id": "pain_level",
       "title": "Smerteintensitet",
       "type": "slider"
-    },
-    {
-      "id": "red_flags",
-      "title": "Sikkerhetssjekk (Viktig!)",
-      "description": "Dette spør vi alle om, for å utelukke sjeldne, men alvorlige tilstander.",
-      "type": "multiple",
-      "options": [
-        {
-          "id": "hot_swollen",
-          "icon": "AlertTriangle",
-          "title": "Foten eller ankelen er varm, rød og hoven, og jeg har feber eller føler meg syk"
-        },
-        {
-          "id": "calf_swelling",
-          "icon": "AlertTriangle",
-          "title": "Jeg har smerte og hevelse i leggen"
-        },
-        {
-          "id": "cold_numb",
-          "icon": "ShieldAlert",
-          "title": "Foten er kald, blek eller nummen"
-        },
-        {
-          "id": "wound",
-          "icon": "AlertTriangle",
-          "title": "Jeg har et sår på foten som ikke gror, og har diabetes eller dårlig sirkulasjon"
-        },
-        {
-          "id": "none",
-          "icon": "Check",
-          "title": "Nei, ingen av delene"
-        }
-      ]
     }
   ],
   "rules": [
@@ -261,120 +299,6 @@
           }
         ]
       }
-    },
-    {
-      "diagnosis": "ankle_sprain",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "acute_twist"
-          },
-          {
-            "any": [
-              {
-                "field": "location",
-                "op": "includes",
-                "value": "ankle_outer"
-              },
-              {
-                "field": "location",
-                "op": "includes",
-                "value": "ankle_inner"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "foot_injury",
-      "when": {
-        "field": "onset",
-        "op": "in",
-        "value": [
-          "acute_twist",
-          "acute_impact"
-        ]
-      }
-    },
-    {
-      "diagnosis": "gout_suspected",
-      "when": {
-        "all": [
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "big_toe_attack"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "forefoot"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "achilles_tendinopathy",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "achilles"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "plantar_fasciitis",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          },
-          {
-            "any": [
-              {
-                "field": "location",
-                "op": "includes",
-                "value": "heel"
-              },
-              {
-                "field": "symptoms",
-                "op": "includes",
-                "value": "first_steps"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "mortons_neuroma",
-      "when": {
-        "all": [
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "forefoot"
-          },
-          {
-            "field": "symptoms",
-            "op": "includes",
-            "value": "tingling"
-          }
-        ]
-      }
     }
   ],
   "defaultDiagnosis": "non_specific",
@@ -415,7 +339,7 @@
       "phase1": "Avlast og høyleie foten, bruk is i 15 minutter av gangen og kontakt legevakt eller fastlege samme dag.",
       "exercises": [],
       "clinicalHypothesis": "Mulig fraktur i ankel/fot etter traume: manglende evne til å belaste (Ottawa ankle rules). Bildediagnostikk indisert.",
-      "icpc2": "L16",
+      "icpc2": "L73",
       "icd10": "S82.8"
     },
     "ankle_sprain": {
@@ -525,5 +449,247 @@
       "icpc2": "L17",
       "icd10": "M79.67"
     }
-  }
+  },
+  "scoring": [
+    {
+      "diagnosis": "gout_suspected",
+      "minScore": 5,
+      "required": {
+        "field": "symptoms",
+        "op": "includes",
+        "value": "big_toe_attack"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "big_toe_attack"
+          },
+          "weight": 3,
+          "label": "Plutselig intens smerte/rødhet i stortåleddet"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute_spontaneous"
+          },
+          "weight": 3,
+          "label": "Akutt debut uten skade"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "forefoot"
+          },
+          "weight": 2,
+          "label": "Lokalisert i fremfot/tær"
+        }
+      ]
+    },
+    {
+      "diagnosis": "ankle_sprain",
+      "minScore": 4,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "acute_twist"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "acute_twist"
+          },
+          "weight": 2,
+          "label": "Vrikking eller feiltrinn"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "ankle_outer"
+          },
+          "weight": 2,
+          "label": "Smerte på utsiden av ankelen"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "ankle_inner"
+          },
+          "weight": 2,
+          "label": "Smerte på innsiden av ankelen"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "swelling_bruise"
+          },
+          "weight": 1,
+          "label": "Rask hevelse og blåmerke"
+        }
+      ]
+    },
+    {
+      "diagnosis": "foot_injury",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "in",
+        "value": [
+          "acute_twist",
+          "acute_impact"
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "onset",
+            "op": "in",
+            "value": [
+              "acute_twist",
+              "acute_impact"
+            ]
+          },
+          "weight": 3,
+          "label": "Akutt skade mot foten"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "swelling_bruise"
+          },
+          "weight": 1,
+          "label": "Hevelse og blåmerke"
+        }
+      ]
+    },
+    {
+      "diagnosis": "achilles_tendinopathy",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "achilles"
+          },
+          "weight": 3,
+          "label": "Smerte i akillessenen"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "tendon_morning"
+          },
+          "weight": 3,
+          "label": "Morgenstivhet i akillessenen"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "in",
+            "value": [
+              "sub_acute",
+              "chronic"
+            ]
+          },
+          "weight": 1,
+          "label": "Vedvarende senebelastning"
+        }
+      ]
+    },
+    {
+      "diagnosis": "plantar_fasciitis",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "heel"
+          },
+          "weight": 3,
+          "label": "Smerte under hælen/fotbuen"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "first_steps"
+          },
+          "weight": 3,
+          "label": "Verst de første skrittene om morgenen"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "in",
+            "value": [
+              "sub_acute",
+              "chronic"
+            ]
+          },
+          "weight": 1,
+          "label": "Vedvarende belastning"
+        }
+      ]
+    },
+    {
+      "diagnosis": "mortons_neuroma",
+      "minScore": 5,
+      "required": {
+        "all": [
+          {
+            "field": "location",
+            "op": "includes",
+            "value": "forefoot"
+          },
+          {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "tingling"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "forefoot"
+          },
+          "weight": 2,
+          "label": "Smerte i fremfoten"
+        },
+        {
+          "when": {
+            "field": "symptoms",
+            "op": "includes",
+            "value": "tingling"
+          },
+          "weight": 3,
+          "label": "Brennende smerte eller «småstein i skoen»"
+        }
+      ]
+    }
+  ]
 }

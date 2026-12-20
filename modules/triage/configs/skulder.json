@@ -20,32 +20,6 @@
   },
   "steps": [
     {
-      "id": "age",
-      "title": "Hvilken aldersgruppe tilhører du?",
-      "description": "Skuldre forandrer seg naturlig gjennom livet. Alderen din gir oss viktige hint om hva som er den mest sannsynlige årsaken til plagene dine.",
-      "type": "single",
-      "options": [
-        {
-          "id": "under30",
-          "icon": "User",
-          "title": "Under 30 år",
-          "subtitle": "Høyere sjanse for idrettsskader og ustabilitet"
-        },
-        {
-          "id": "30-55",
-          "icon": "Activity",
-          "title": "30 til 55 år",
-          "subtitle": "Høyere sjanse for seneirritasjon og stivhet"
-        },
-        {
-          "id": "over55",
-          "icon": "Clock",
-          "title": "Over 55 år",
-          "subtitle": "Høyere sjanse for naturlig slitasje i sener og ledd"
-        }
-      ]
-    },
-    {
       "id": "onset",
       "title": "Hvordan og når startet plagene?",
       "description": "Startet smerten brått ved et uhell, eller har den kommet snikende over tid? Dette er viktig for å forstå hva som har skjedd inne i skulderen.",
@@ -65,6 +39,41 @@
           "subtitle": "Startet gradvis, gjerne etter perioder med mye bruk"
         }
       ]
+    },
+    {
+      "id": "red_flags",
+      "title": "Sikkerhetsspørsmål",
+      "description": "Dette er standard spørsmål vi alltid stiller for å være på den sikre siden, og sjekke at smertene ikke skyldes andre sykdommer.",
+      "type": "multiple",
+      "helpText": "Disse symptomene hjelper oss å utelukke feber, infeksjoner eller andre mer uvanlige årsaker til skuldersmerter.",
+      "options": [
+        {
+          "id": "fever",
+          "icon": "AlertTriangle",
+          "title": "Generell sykdomsfølelse, feber eller frysninger"
+        },
+        {
+          "id": "weight_loss",
+          "icon": "AlertTriangle",
+          "title": "Uforklarlig vekttap i det siste"
+        },
+        {
+          "id": "constant_pain",
+          "icon": "AlertTriangle",
+          "title": "Konstant, uutholdelig smerte som ikke blir bedre av å hvile"
+        },
+        {
+          "id": "deformity",
+          "icon": "AlertTriangle",
+          "title": "Skulderen min har en veldig tydelig, unaturlig feilstilling"
+        },
+        {
+          "id": "none",
+          "icon": "Check",
+          "title": "Nei, ingen av disse gjelder for meg"
+        }
+      ],
+      "flags": true
     },
     {
       "id": "trauma_details",
@@ -127,6 +136,37 @@
           "icon": "Clock",
           "title": "Over 3 måneder (Langvarig)",
           "subtitle": "Krever ofte litt mer tålmodig styrketrening"
+        }
+      ],
+      "visibleIf": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      }
+    },
+    {
+      "id": "age",
+      "title": "Hvilken aldersgruppe tilhører du?",
+      "description": "Skuldre forandrer seg naturlig gjennom livet. Alderen din gir oss viktige hint om hva som er den mest sannsynlige årsaken til plagene dine.",
+      "type": "single",
+      "options": [
+        {
+          "id": "under30",
+          "icon": "User",
+          "title": "Under 30 år",
+          "subtitle": "Høyere sjanse for idrettsskader og ustabilitet"
+        },
+        {
+          "id": "30-55",
+          "icon": "Activity",
+          "title": "30 til 55 år",
+          "subtitle": "Høyere sjanse for seneirritasjon og stivhet"
+        },
+        {
+          "id": "over55",
+          "icon": "Clock",
+          "title": "Over 55 år",
+          "subtitle": "Høyere sjanse for naturlig slitasje i sener og ledd"
         }
       ]
     },
@@ -227,40 +267,6 @@
       ]
     },
     {
-      "id": "red_flags",
-      "title": "Sikkerhetsspørsmål",
-      "description": "Dette er standard spørsmål vi alltid stiller for å være på den sikre siden, og sjekke at smertene ikke skyldes andre sykdommer.",
-      "type": "multiple",
-      "helpText": "Disse symptomene hjelper oss å utelukke feber, infeksjoner eller andre mer uvanlige årsaker til skuldersmerter.",
-      "options": [
-        {
-          "id": "fever",
-          "icon": "AlertTriangle",
-          "title": "Generell sykdomsfølelse, feber eller frysninger"
-        },
-        {
-          "id": "weight_loss",
-          "icon": "AlertTriangle",
-          "title": "Uforklarlig vekttap i det siste"
-        },
-        {
-          "id": "constant_pain",
-          "icon": "AlertTriangle",
-          "title": "Konstant, uutholdelig smerte som ikke blir bedre av å hvile"
-        },
-        {
-          "id": "deformity",
-          "icon": "AlertTriangle",
-          "title": "Skulderen min har en veldig tydelig, unaturlig feilstilling"
-        },
-        {
-          "id": "none",
-          "icon": "Check",
-          "title": "Nei, ingen av disse gjelder for meg"
-        }
-      ]
-    },
-    {
       "id": "pain_level",
       "title": "Hvor vondt har du det?",
       "helpText": "Skalaen går fra 0 til 10. 0 betyr at du er helt smertefri. 10 betyr den verste smerten du kan forestille deg (som krever at du drar på sykehuset).",
@@ -285,32 +291,6 @@
       }
     },
     {
-      "diagnosis": "instability",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "acute"
-          },
-          {
-            "any": [
-              {
-                "field": "trauma_details",
-                "op": "includes",
-                "value": "out_of_socket"
-              },
-              {
-                "field": "functional_loss",
-                "op": "includes",
-                "value": "instability"
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
       "diagnosis": "acute_cuff_tear",
       "when": {
         "all": [
@@ -323,110 +303,6 @@
             "field": "functional_loss",
             "op": "includes",
             "value": "weakness"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "ac_joint_trauma",
-      "when": {
-        "all": [
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "acute"
-          },
-          {
-            "field": "trauma_details",
-            "op": "includes",
-            "value": "direct_blow"
-          },
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "superior"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "osteoarthritis",
-      "when": {
-        "all": [
-          {
-            "field": "functional_loss",
-            "op": "includes",
-            "value": "stiffness"
-          },
-          {
-            "field": "age",
-            "op": "eq",
-            "value": "over55"
-          },
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "frozen_shoulder",
-      "when": {
-        "field": "functional_loss",
-        "op": "includes",
-        "value": "stiffness"
-      }
-    },
-    {
-      "diagnosis": "cervical_referred",
-      "when": {
-        "field": "location",
-        "op": "includes",
-        "value": "radiating"
-      }
-    },
-    {
-      "diagnosis": "ac_joint_degeneration",
-      "when": {
-        "all": [
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "superior"
-          },
-          {
-            "field": "pain_pattern",
-            "op": "includes",
-            "value": "cross_body"
-          },
-          {
-            "field": "onset",
-            "op": "eq",
-            "value": "gradual"
-          }
-        ]
-      }
-    },
-    {
-      "diagnosis": "saps",
-      "when": {
-        "any": [
-          {
-            "field": "location",
-            "op": "includes",
-            "value": "lateral"
-          },
-          {
-            "field": "pain_pattern",
-            "op": "includes",
-            "value": "arc"
-          },
-          {
-            "field": "pain_pattern",
-            "op": "includes",
-            "value": "overhead"
           }
         ]
       }
@@ -585,7 +461,7 @@
         "title": "Styrketrening for skulderartrose"
       },
       "clinicalHypothesis": "Symptomatisk glenohumeral artrose.",
-      "icpc2": "L90",
+      "icpc2": "L91",
       "icd10": "M19.0"
     },
     "non_specific": {
@@ -607,5 +483,346 @@
       "icpc2": "L08",
       "icd10": "M25.5"
     }
-  }
+  },
+  "scoring": [
+    {
+      "diagnosis": "instability",
+      "minScore": 3,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "acute"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "trauma_details",
+            "op": "includes",
+            "value": "out_of_socket"
+          },
+          "weight": 4,
+          "label": "Skulderen var ute av ledd"
+        },
+        {
+          "when": {
+            "field": "functional_loss",
+            "op": "includes",
+            "value": "instability"
+          },
+          "weight": 3,
+          "label": "Opplevelse av ustabilitet/glipping"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "under30"
+          },
+          "weight": 2,
+          "label": "Alder under 30 år"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "deep_front"
+          },
+          "weight": 1,
+          "label": "Dyp fremre skuldersmerte"
+        }
+      ]
+    },
+    {
+      "diagnosis": "ac_joint_trauma",
+      "minScore": 4,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "acute"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "trauma_details",
+            "op": "includes",
+            "value": "direct_blow"
+          },
+          "weight": 3,
+          "label": "Direkte slag mot skulderen"
+        },
+        {
+          "when": {
+            "field": "trauma_details",
+            "op": "includes",
+            "value": "fall_arm"
+          },
+          "weight": 1,
+          "label": "Fall på utstrakt arm"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "superior"
+          },
+          "weight": 2,
+          "label": "Smerte på toppen ved kragebeinet"
+        },
+        {
+          "when": {
+            "field": "pain_pattern",
+            "op": "includes",
+            "value": "cross_body"
+          },
+          "weight": 2,
+          "label": "Smerte ved kryssing over brystet"
+        }
+      ]
+    },
+    {
+      "diagnosis": "osteoarthritis",
+      "minScore": 5,
+      "required": {
+        "all": [
+          {
+            "field": "age",
+            "op": "eq",
+            "value": "over55"
+          },
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "functional_loss",
+            "op": "includes",
+            "value": "stiffness"
+          },
+          "weight": 3,
+          "label": "Markant stivhet i skulderleddet"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "over55"
+          },
+          "weight": 2,
+          "label": "Alder over 55 år"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "eq",
+            "value": "chronic"
+          },
+          "weight": 2,
+          "label": "Langvarig forløp (> 3 mnd)"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "deep_front"
+          },
+          "weight": 1,
+          "label": "Dyp fremre leddsmerte"
+        },
+        {
+          "when": {
+            "field": "pain_pattern",
+            "op": "includes",
+            "value": "behind_back"
+          },
+          "weight": 1,
+          "label": "Redusert bevegelse bak på ryggen"
+        }
+      ]
+    },
+    {
+      "diagnosis": "frozen_shoulder",
+      "minScore": 5,
+      "required": {
+        "all": [
+          {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          {
+            "field": "functional_loss",
+            "op": "includes",
+            "value": "stiffness"
+          }
+        ]
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "functional_loss",
+            "op": "includes",
+            "value": "stiffness"
+          },
+          "weight": 3,
+          "label": "Uttalt stivhet/låst bevegelse"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "30-55"
+          },
+          "weight": 2,
+          "label": "Typisk alder (30–55 år)"
+        },
+        {
+          "when": {
+            "field": "pain_pattern",
+            "op": "includes",
+            "value": "behind_back"
+          },
+          "weight": 2,
+          "label": "Vanskelig å ta armen bak på ryggen"
+        },
+        {
+          "when": {
+            "field": "duration",
+            "op": "in",
+            "value": [
+              "sub_acute",
+              "chronic"
+            ]
+          },
+          "weight": 1,
+          "label": "Vedvarende forløp"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "eq",
+            "value": "over55"
+          },
+          "weight": -1,
+          "label": "Høyere sannsynlighet for artrose over 55 år"
+        }
+      ]
+    },
+    {
+      "diagnosis": "cervical_referred",
+      "minScore": 4,
+      "required": {
+        "field": "location",
+        "op": "includes",
+        "value": "radiating"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "radiating"
+          },
+          "weight": 4,
+          "label": "Utstråling forbi albuen til fingrene"
+        }
+      ]
+    },
+    {
+      "diagnosis": "ac_joint_degeneration",
+      "minScore": 4,
+      "required": {
+        "field": "onset",
+        "op": "eq",
+        "value": "gradual"
+      },
+      "criteria": [
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "superior"
+          },
+          "weight": 2,
+          "label": "Smerte på toppen av skulderen"
+        },
+        {
+          "when": {
+            "field": "pain_pattern",
+            "op": "includes",
+            "value": "cross_body"
+          },
+          "weight": 2,
+          "label": "Smerte ved arm over brystet"
+        },
+        {
+          "when": {
+            "field": "age",
+            "op": "in",
+            "value": [
+              "30-55",
+              "over55"
+            ]
+          },
+          "weight": 1,
+          "label": "Voksen alder"
+        }
+      ]
+    },
+    {
+      "diagnosis": "saps",
+      "minScore": 3,
+      "criteria": [
+        {
+          "when": {
+            "field": "pain_pattern",
+            "op": "includes",
+            "value": "arc"
+          },
+          "weight": 3,
+          "label": "Smertebue ved løft ut til siden"
+        },
+        {
+          "when": {
+            "field": "location",
+            "op": "includes",
+            "value": "lateral"
+          },
+          "weight": 2,
+          "label": "Smerte på utsiden av overarmen"
+        },
+        {
+          "when": {
+            "field": "pain_pattern",
+            "op": "includes",
+            "value": "overhead"
+          },
+          "weight": 2,
+          "label": "Smerte over hodehøyde"
+        },
+        {
+          "when": {
+            "field": "onset",
+            "op": "eq",
+            "value": "gradual"
+          },
+          "weight": 1,
+          "label": "Gradvis overbelastning"
+        },
+        {
+          "when": {
+            "field": "trauma_details",
+            "op": "includes",
+            "value": "heavy_jerk"
+          },
+          "weight": 1,
+          "label": "Kraftig rykk mot senen"
+        }
+      ]
+    }
+  ]
 }
