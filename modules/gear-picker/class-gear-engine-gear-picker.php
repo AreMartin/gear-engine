@@ -1250,7 +1250,7 @@ class Gear_Engine_Gear_Picker {
 			: (string) json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) );
 		$config_sig = md5( $encoded . '|' . self::get_enriched_signature( $type ) );
 		$cache_ver  = function_exists( 'get_option' ) ? get_option( self::OPTION_CACHE_VERSION, 0 ) : 0;
-		return 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . $cache_ver . '|' . $config_sig . '|modal_v3' );
+		return 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . $cache_ver . '|' . $config_sig . '|modal_v4' );
 	}
 
 	/**
@@ -1435,6 +1435,38 @@ class Gear_Engine_Gear_Picker {
 						break;
 					}
 				}
+			}
+
+			// Pool verified (non-estimated) specs from sibling offers sharing the same EAN.
+			$winner_specs = isset( $winner['specs'] ) && is_array( $winner['specs'] ) ? $winner['specs'] : array();
+			$winner_est   = isset( $winner['est'] ) && is_array( $winner['est'] ) ? $winner['est'] : array();
+			$is_curated   = ! empty( $winner['enriched'] );
+			foreach ( $group as $idx => $entry ) {
+				if ( 0 === $idx || empty( $entry['specs'] ) || ! is_array( $entry['specs'] ) ) {
+					continue;
+				}
+				$entry_est = isset( $entry['est'] ) && is_array( $entry['est'] ) ? $entry['est'] : array();
+				foreach ( $entry['specs'] as $spec_key => $spec_val ) {
+					if ( null === $spec_val || false === $spec_val || '' === $spec_val ) {
+						continue;
+					}
+					if ( in_array( $spec_key, $entry_est, true ) ) {
+						continue; // Never copy an estimated guess from a sibling.
+					}
+					$winner_is_est     = in_array( $spec_key, $winner_est, true );
+					$winner_is_missing = ! array_key_exists( $spec_key, $winner_specs ) || null === $winner_specs[ $spec_key ] || false === $winner_specs[ $spec_key ] || '' === $winner_specs[ $spec_key ];
+					// For curated winners, never overwrite an explicit curated null/false; only fill if estimated or absent key.
+					if ( $winner_is_est || ( ! $is_curated && $winner_is_missing ) ) {
+						$winner_specs[ $spec_key ] = $spec_val;
+						$winner_est                = array_values( array_diff( $winner_est, array( $spec_key ) ) );
+					}
+				}
+			}
+			if ( ! empty( $winner_specs ) || isset( $winner['specs'] ) ) {
+				$winner['specs'] = $winner_specs;
+			}
+			if ( isset( $winner['est'] ) || ! empty( $winner_est ) ) {
+				$winner['est'] = array_values( $winner_est );
 			}
 
 			$collapsed[] = $winner;

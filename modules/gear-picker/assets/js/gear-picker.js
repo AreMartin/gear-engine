@@ -270,7 +270,7 @@
 		return item.specs[ key ];
 	}
 
-	// Guessed values (item.est, e.g. from price) are not facts: flags are hidden, numbers are shown as "ca.".
+	// Guessed values (item.est, e.g. from price) are used for internal scoring only, never displayed as facts.
 	function isEst( item, key ) {
 		return !! ( item && item.est && item.est.indexOf( key ) !== -1 );
 	}
@@ -294,23 +294,23 @@
 				return;
 			}
 			var guessed = isEst( item, p.field );
-			if ( guessed && typeof val === 'boolean' ) {
+			if ( guessed ) {
 				return;
 			}
 			activeFields[ p.field ] = true;
 			var text = p.text || String( val );
 			if ( typeof val === 'number' || typeof val === 'string' ) {
-				text = text.replace( '{v}', guessed ? 'ca. ' + val : val );
+				text = text.replace( '{v}', val );
 			}
 			pills.push( text );
 		} );
 
 		if ( ! pills.length ) {
-			var sp = getSpec( item, 'speed' );
-			var wt = getSpec( item, 'weight' );
+			var sp = getFact( item, 'speed' );
+			var wt = getFact( item, 'weight' );
 			var fd = getFact( item, 'foldable' );
-			if ( sp ) { pills.push( 'Toppfart: ' + ( isEst( item, 'speed' ) ? 'ca. ' : '' ) + sp + ' km/t' ); }
-			if ( wt ) { pills.push( 'Maks brukervekt: ' + ( isEst( item, 'weight' ) ? 'ca. ' : '' ) + wt + ' kg' ); }
+			if ( sp ) { pills.push( 'Toppfart: ' + sp + ' km/t' ); }
+			if ( wt ) { pills.push( 'Maks brukervekt: ' + wt + ' kg' ); }
 			if ( fd ) { pills.push( 'Sammenleggbar' ); }
 		}
 
@@ -1111,7 +1111,7 @@
 				var val = getSpec( prod, pDef.field );
 				if ( val === null || val === undefined || val === '' ) { return; }
 				var guessed = isEst( prod, pDef.field );
-				if ( guessed && typeof val === 'boolean' ) { return; }
+				if ( guessed ) { return; }
 				var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
 				var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
 				var txt;
@@ -1123,7 +1123,7 @@
 					if ( colonIdx !== -1 && tpl.indexOf( '{v}' ) > colonIdx ) {
 						tpl = tpl.slice( colonIdx + 1 ).trim();
 					}
-					txt = tpl.replace( '{v}', guessed ? ( 'ca. ' + val ) : String( val ) );
+					txt = tpl.replace( '{v}', String( val ) );
 					var suffix = ' ' + rawLabel.trim();
 					if ( suffix.length > 1 && txt.toLowerCase().slice( -suffix.length ) === suffix.toLowerCase() ) {
 						txt = txt.slice( 0, txt.length - suffix.length ).trim();

@@ -662,6 +662,86 @@ $mock_query_posts = $prev_query_posts;
 unset( $mock_post_meta[9001], $mock_post_meta[9002], $mock_post_meta[9003], $mock_post_meta[9004], $mock_post_meta[9005], $mock_post_meta[9006] );
 unset( $mock_terms[9001], $mock_terms[9002], $mock_terms[9003], $mock_terms[9004], $mock_terms[9005], $mock_terms[9006] );
 
+// Test 27: EAN text/spec & enriched-title pooling across sibling merchant listings
+$p_pool_cheap               = new WP_Post();
+$p_pool_cheap->ID           = 9101;
+$p_pool_cheap->post_title   = 'Titan Test Tredemølle';
+$p_pool_cheap->post_content = '';
+$mock_post_meta[9101]       = array(
+	Gear_Engine_CPT::META_PRICE         => 9990,
+	Gear_Engine_CPT::META_MERCHANT      => 'CheapShop',
+	Gear_Engine_CPT::META_EAN           => '7099777',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/pool-cheap',
+);
+$mock_terms[9101][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$p_pool_rich               = new WP_Post();
+$p_pool_rich->ID           = 9102;
+$p_pool_rich->post_title   = 'Titan Test Tredemølle';
+$p_pool_rich->post_content = 'Toppfart 20 km/t, maks brukervekt 155 kg, sammenleggbar.';
+$mock_post_meta[9102]      = array(
+	Gear_Engine_CPT::META_PRICE         => 11990,
+	Gear_Engine_CPT::META_MERCHANT      => 'RichShop',
+	Gear_Engine_CPT::META_EAN           => '7099777',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/pool-rich',
+);
+$mock_terms[9102][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$p_enr_cheap               = new WP_Post();
+$p_enr_cheap->ID           = 9103;
+$p_enr_cheap->post_title   = 'NT Pro 1750';
+$p_enr_cheap->post_content = '';
+$mock_post_meta[9103]      = array(
+	Gear_Engine_CPT::META_PRICE         => 22990,
+	Gear_Engine_CPT::META_MERCHANT      => 'CheapNT',
+	Gear_Engine_CPT::META_EAN           => '7099778',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/nt-cheap',
+);
+$mock_terms[9103][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$p_enr_sib               = new WP_Post();
+$p_enr_sib->ID           = 9104;
+$p_enr_sib->post_title   = 'NordicTrack C 1750 Tredemølle';
+$p_enr_sib->post_content = '';
+$mock_post_meta[9104]    = array(
+	Gear_Engine_CPT::META_PRICE         => 24990,
+	Gear_Engine_CPT::META_MERCHANT      => 'RichNT',
+	Gear_Engine_CPT::META_EAN           => '7099778',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/nt-rich',
+);
+$mock_terms[9104][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$prev_query_posts = $mock_query_posts;
+$mock_query_posts = array( $p_pool_cheap, $p_pool_rich, $p_enr_cheap, $p_enr_sib );
+$pooled_feed      = Gear_Engine_Price_Comparison::get_feed();
+$pooled_by_id     = array();
+foreach ( $pooled_feed as $row ) {
+	$pooled_by_id[ $row['id'] ] = $row;
+}
+$pool_s = $pooled_by_id[9101]['specs'] ?? array();
+$enr_s  = $pooled_by_id[9103]['specs'] ?? array();
+
+assert_test(
+	count( $pooled_feed ) === 2
+	&& ( $pooled_by_id[9101]['currentPrice'] ?? 0 ) == 9990
+	&& ( $pool_s['Toppfart'] ?? '' ) === '20 km/t'
+	&& ( $pool_s['Brukervekt'] ?? '' ) === '155 kg'
+	&& ( $pool_s['Sammenleggbar'] ?? '' ) === 'Ja',
+	'get_feed() pools regex specs from richer EAN sibling onto cheapest winning card'
+);
+assert_test(
+	( $enr_s['Brukervekt'] ?? '' ) === '182 kg',
+	'get_feed() matches curated enriched specs via sibling title sharing same EAN'
+);
+
+$mock_query_posts = $prev_query_posts;
+unset( $mock_post_meta[9101], $mock_post_meta[9102], $mock_post_meta[9103], $mock_post_meta[9104] );
+unset( $mock_terms[9101], $mock_terms[9102], $mock_terms[9103], $mock_terms[9104] );
+
 echo "========================================================\n";
 if ( $failed === 0 ) {
 	echo "ALL PRICE COMPARISON TESTS PASSED ($passed/$passed)\n";

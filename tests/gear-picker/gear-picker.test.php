@@ -33,6 +33,10 @@ $GLOBALS['_test_post_meta'] = array();
 function get_post_meta( $id, $key, $single = false ) {
 	return $GLOBALS['_test_post_meta'][ $id ][ $key ] ?? '';
 }
+function update_post_meta( $id, $key, $value ) {
+	$GLOBALS['_test_post_meta'][ $id ][ $key ] = $value;
+	return true;
+}
 function wp_get_post_terms( $id, $tax, $args = array() ) { return array(); }
 $GLOBALS['_test_get_the_terms'] = array();
 function get_the_terms( $post_id, $taxonomy ) {
@@ -1033,5 +1037,161 @@ t( 'evaluate_post: unscoped NordicTrack Commercial 1750 Tredemølle (2025) resol
 	&& true === ( $comm_tm_eval['item']['enriched'] ?? false )
 	&& 'nordictrack-c-1750-tredemolle' === ( $comm_tm_eval['item']['group_id'] ?? '' )
 	&& 182.0 === ( $comm_tm_eval['item']['specs']['weight'] ?? null ) );
+
+// Del 1: No "ca." estimated specs displayed in gear-picker UI + EAN verified-spec pooling.
+t( 'ui estimates: gear-picker.js hides estimated values instead of showing ca.',
+	false === strpos( $picker_js_src, "'ca. '" )
+	&& false === strpos( $picker_js_src, "isEst( item, 'speed' )" )
+	&& false !== strpos( $picker_js_src, "getFact( item, 'speed' )" ) );
+
+$ean_pool_input = array(
+	array(
+		'id'       => 201,
+		'ean'      => '7099888',
+		'name'     => 'Mølle Billig',
+		'shop'     => 'Shop A',
+		'price'    => 11990.0,
+		'enriched' => false,
+		'specs'    => array( 'speed' => 16.0, 'weight' => 120.0, 'foldable' => false ),
+		'est'      => array( 'speed', 'weight' ),
+	),
+	array(
+		'id'       => 202,
+		'ean'      => '7099888',
+		'name'     => 'Mølle Dyrere',
+		'shop'     => 'Shop B',
+		'price'    => 12990.0,
+		'enriched' => false,
+		'specs'    => array( 'speed' => 20.0, 'weight' => 150.0, 'incline' => 12.0, 'foldable' => true ),
+		'est'      => array( 'incline' ),
+	),
+);
+$ean_pool_out = Gear_Engine_Gear_Picker::dedupe_by_ean( $ean_pool_input );
+t( 'dedupe_by_ean: pools verified specs from sibling store, never copies sibling estimates',
+	count( $ean_pool_out ) === 1
+	&& 201 === $ean_pool_out[0]['id']
+	&& 20.0 === ( $ean_pool_out[0]['specs']['speed'] ?? null )
+	&& 150.0 === ( $ean_pool_out[0]['specs']['weight'] ?? null )
+	&& true === ( $ean_pool_out[0]['specs']['foldable'] ?? null )
+	&& ! isset( $ean_pool_out[0]['specs']['incline'] )
+	&& array() === ( $ean_pool_out[0]['est'] ?? null ) );
+
+$ean_curated_input = array(
+	array(
+		'id'       => 203,
+		'ean'      => '7099889',
+		'name'     => 'Abilica Elite T 950 Tredemølle',
+		'shop'     => 'Shop A',
+		'price'    => 34990.0,
+		'enriched' => true,
+		'specs'    => array( 'weight' => 180.0, 'incline' => null, 'foldable' => false ),
+		'est'      => array(),
+	),
+	array(
+		'id'       => 204,
+		'ean'      => '7099889',
+		'name'     => 'Abilica Elite T 950 Tredemølle',
+		'shop'     => 'Shop B',
+		'price'    => 35990.0,
+		'enriched' => false,
+		'specs'    => array( 'weight' => 150.0, 'incline' => 15.0, 'foldable' => true ),
+		'est'      => array(),
+	),
+);
+$ean_curated_out = Gear_Engine_Gear_Picker::dedupe_by_ean( $ean_curated_input );
+t( 'dedupe_by_ean: never overwrites curated null/false on enriched winner with sibling specs',
+	count( $ean_curated_out ) === 1
+	&& 180.0 === ( $ean_curated_out[0]['specs']['weight'] ?? null )
+	&& array_key_exists( 'incline', $ean_curated_out[0]['specs'] )
+	&& null === $ean_curated_out[0]['specs']['incline']
+	&& false === ( $ean_curated_out[0]['specs']['foldable'] ?? null ) );
+
+// Del 2: Missing-specs export & JSON import in Picker Diagnostics.
+$diag_p1               = $make_mock_gear_post( 701, 'Eksklusiv Mølle Alpha Tredemølle', 14990 );
+$diag_p1->post_excerpt = '';
+$diag_p1->post_content = '';
+$GLOBALS['_test_post_meta'][701][ Gear_Engine_CPT::META_EAN ] = '7097001';
+$GLOBALS['_test_post_types'][701]                             = Gear_Engine_CPT::POST_TYPE;
+
+$diag_p2               = $make_mock_gear_post( 702, 'Eksklusiv Mølle Alpha Tredemølle', 16990 );
+$diag_p2->post_excerpt = 'Toppfart 20 km/t.';
+$diag_p2->post_content = 'Toppfart 20 km/t.';
+$GLOBALS['_test_post_meta'][702][ Gear_Engine_CPT::META_EAN ] = '7097001';
+$GLOBALS['_test_post_types'][702]                             = Gear_Engine_CPT::POST_TYPE;
+
+$diag_p3               = $make_mock_gear_post( 703, 'NordicTrack C 1750 Tredemølle', 24990 );
+$diag_p3->post_excerpt = '';
+$diag_p3->post_content = '';
+$GLOBALS['_test_post_meta'][703][ Gear_Engine_CPT::META_EAN ] = '7097003';
+$GLOBALS['_test_post_types'][703]                             = Gear_Engine_CPT::POST_TYPE;
+
+$diag_p4               = $make_mock_gear_post( 704, 'Abilica Elite T 950 Tredemølle', 34990 );
+$diag_p4->post_excerpt = '';
+$diag_p4->post_content = '';
+$GLOBALS['_test_post_meta'][704][ Gear_Engine_CPT::META_EAN ] = '7097004';
+$GLOBALS['_test_post_types'][704]                             = Gear_Engine_CPT::POST_TYPE;
+
+$diag_missing = $D::collect_missing_specs( array( $diag_p1, $diag_p2, $diag_p3, $diag_p4 ), 'treadmill', 50 );
+t( 'diagnostics export: deduplicates by EAN, pools sibling speed, excludes curated C 1750 and curated null incline',
+	count( $diag_missing ) === 1
+	&& 701 === $diag_missing[0]['post_id']
+	&& ! in_array( 'speed', $diag_missing[0]['missing'], true )
+	&& in_array( 'weight', $diag_missing[0]['missing'], true )
+	&& in_array( 'incline', $diag_missing[0]['missing'], true ) );
+
+$GLOBALS['_test_post_types'][799] = 'post';
+$GLOBALS['_test_update_option_calls'] = 0;
+$import_json = json_encode(
+	array(
+		array(
+			'post_id' => 701,
+			'ean'     => '7097001',
+			'specs'   => array(
+				'weight'   => 182,
+				'speed'    => '20,5',
+				'incline'  => null,
+				'foldable' => true,
+				'app'      => 'nei',
+				'evil_key' => 123,
+			),
+		),
+		array(
+			'post_id' => 701,
+			'ean'     => '',
+			'specs'   => array(
+				'weight' => 9999,
+			),
+		),
+		array(
+			'post_id' => 799,
+			'ean'     => '',
+			'specs'   => array(
+				'weight' => 150,
+			),
+		),
+	)
+);
+$import_res = $D::import_specs_from_json( (string) $import_json, array( $diag_p1, $diag_p2 ) );
+t( 'diagnostics import: saves validated specs to post_id and EAN sibling, rejects bad keys/ranges/post types, flushes cache',
+	is_array( $import_res )
+	&& 2 === $import_res['updated_posts']
+	&& 8 === $import_res['updated_fields']
+	&& 1 === $import_res['skipped_items']
+	&& 2 === $import_res['skipped_fields']
+	&& 182.0 === ( $GLOBALS['_test_post_meta'][701]['_gear_engine_spec_weight'] ?? null )
+	&& 182.0 === ( $GLOBALS['_test_post_meta'][702]['_gear_engine_spec_weight'] ?? null )
+	&& 20.5 === ( $GLOBALS['_test_post_meta'][701]['_gear_engine_spec_speed'] ?? null )
+	&& '1' === ( $GLOBALS['_test_post_meta'][701]['_gear_engine_spec_foldable'] ?? null )
+	&& '0' === ( $GLOBALS['_test_post_meta'][701]['_gear_engine_spec_app'] ?? null )
+	&& ! isset( $GLOBALS['_test_post_meta'][701]['_gear_engine_spec_evil_key'] )
+	&& ! isset( $GLOBALS['_test_post_meta'][799]['_gear_engine_spec_weight'] )
+	&& $GLOBALS['_test_update_option_calls'] >= 1 );
+
+$map_import = $D::import_specs_from_json( json_encode( array( '701' => array( 'weight' => 175 ) ) ) );
+t( 'diagnostics import: supports keyed map format',
+	is_array( $map_import ) && 1 === $map_import['updated_posts'] && 175.0 === ( $GLOBALS['_test_post_meta'][701]['_gear_engine_spec_weight'] ?? null ) );
+
+t( 'diagnostics import: invalid JSON returns WP_Error',
+	$D::import_specs_from_json( '{not valid json' ) instanceof WP_Error );
 
 exit( $failures ? 1 : 0 );

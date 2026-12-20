@@ -615,7 +615,7 @@ class Gear_Engine_Price_Comparison {
 		$enriched_sig  = ( class_exists( 'Gear_Engine_Gear_Picker' ) && method_exists( 'Gear_Engine_Gear_Picker', 'get_all_enriched_signature' ) )
 			? '_' . substr( Gear_Engine_Gear_Picker::get_all_enriched_signature(), 0, 8 )
 			: '';
-		$cache_key     = 'gear_engine_price_comparison_feed_v5_' . $cache_version . $enriched_sig;
+		$cache_key     = 'gear_engine_price_comparison_feed_v6_' . $cache_version . $enriched_sig;
 		$cached        = get_transient( $cache_key );
 
 		if ( is_array( $cached ) && ! empty( $cached ) ) {
@@ -637,6 +637,7 @@ class Gear_Engine_Price_Comparison {
 		$item_counts      = array();
 		$store_groups     = array();
 		$group_post_ids   = array();
+		$group_posts      = array();
 		$best_post_by_key = array();
 		$best_meta_by_key = array();
 		foreach ( $posts as $p ) {
@@ -646,9 +647,11 @@ class Gear_Engine_Price_Comparison {
 				$item_counts[ $key ]    = 0;
 				$store_groups[ $key ]   = array();
 				$group_post_ids[ $key ] = array();
+				$group_posts[ $key ]    = array();
 			}
 			$item_counts[ $key ]++;
 			$group_post_ids[ $key ][] = (int) $p->ID;
+			$group_posts[ $key ][]    = $p;
 
 			$p_price     = (float) get_post_meta( $p->ID, Gear_Engine_CPT::META_PRICE, true );
 			$p_url       = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_AFFILIATE_URL, true );
@@ -752,21 +755,26 @@ class Gear_Engine_Price_Comparison {
 			$total_shops = ! empty( $stores ) ? count( $stores ) : ( $item_counts[ $group_key ] ?? 1 );
 			$other_shops = max( 0, $total_shops - 1 );
 
-			// Resolve specs if set in meta (array or JSON-encoded).
-			$raw_specs = get_post_meta( $post_id, '_gear_engine_specs', true );
-			if ( is_string( $raw_specs ) && '' !== trim( $raw_specs ) ) {
-				$decoded = json_decode( $raw_specs, true );
-				$specs   = is_array( $decoded ) ? $decoded : array();
-			} else {
-				$specs   = is_array( $raw_specs ) ? $raw_specs : array();
+			// Order sibling posts sharing the same EAN/key with the winning post first so its values win.
+			$sibling_posts = array( $post );
+			foreach ( $group_posts[ $group_key ] ?? array() as $sib ) {
+				if ( (int) $sib->ID !== (int) $post_id ) {
+					$sibling_posts[] = $sib;
+				}
 			}
 
-			// Merge individual CPT spec overrides if not already set in _gear_engine_specs.
+			// Resolve specs if set in meta (array or JSON-encoded), pooling missing fields from EAN siblings.
+			$specs    = array();
 			$spec_map = array(
 				'speed'         => array( 'label' => 'Toppfart', 'unit' => ' km/t' ),
 				'weight'        => array( 'label' => 'Brukervekt', 'unit' => ' kg' ),
 				'incline'       => array( 'label' => 'Maks stigning', 'unit' => ' %' ),
 				'flywheel'      => array( 'label' => 'Svinghjul', 'unit' => ' kg' ),
+				'stride'        => array( 'label' => 'Steglengde', 'unit' => ' cm' ),
+				'max_load'      => array( 'label' => 'Maks belastning', 'unit' => ' kg' ),
+				'max_weight'    => array( 'label' => 'Maks vekt', 'unit' => ' kg' ),
+				'stack_weight'  => array( 'label' => 'Vektmagasin', 'unit' => ' kg' ),
+				'user_weight'   => array( 'label' => 'Brukervekt', 'unit' => ' kg' ),
 				'levels'        => array( 'label' => 'Motstand', 'unit' => ' trinn' ),
 				'motor_incline' => array( 'label' => 'Motorisert stigning', 'flag' => true ),
 				'cushion'       => array( 'label' => 'Støtdemping', 'flag' => true ),
@@ -779,31 +787,76 @@ class Gear_Engine_Price_Comparison {
 				'water'         => array( 'label' => 'Vannmotstand', 'flag' => true ),
 				'quiet'         => array( 'label' => 'Stillegående drift', 'flag' => true ),
 			);
-			foreach ( $spec_map as $meta_key => $info ) {
-				$label = $info['label'];
-				if ( empty( $specs[ $label ] ) ) {
-					$val = get_post_meta( $post_id, Gear_Engine_CPT::META_SPEC_PREFIX . $meta_key, true );
-					if ( '' !== $val && false !== $val && null !== $val ) {
-						if ( ! empty( $info['flag'] ) ) {
-							if ( '1' === (string) $val || 'yes' === (string) $val || 'true' === (string) $val ) {
-								$specs[ $label ] = 'Ja';
-							} elseif ( '0' === (string) $val || 'no' === (string) $val ) {
-								$specs[ $label ] = 'Nei';
+			foreach ( $sibling_posts as $sib ) {
+				$sib_id    = (int) $sib->ID;
+				$raw_specs = get_post_meta( $sib_id, '_gear_engine_specs', true );
+				if ( is_string( $raw_specs ) && '' !== trim( $raw_specs ) ) {
+					$decoded   = json_decode( $raw_specs, true );
+					$sib_specs = is_array( $decoded ) ? $decoded : array();
+				} else {
+					$sib_specs = is_array( $raw_specs ) ? $raw_specs : array();
+				}
+				foreach ( $sib_specs as $sk => $sv ) {
+					if ( ! isset( $specs[ $sk ] ) || '' === $specs[ $sk ] ) {
+						$specs[ $sk ] = $sv;
+					}
+				}
+				foreach ( $spec_map as $meta_key => $info ) {
+					$label = $info['label'];
+					if ( empty( $specs[ $label ] ) ) {
+						$val = get_post_meta( $sib_id, Gear_Engine_CPT::META_SPEC_PREFIX . $meta_key, true );
+						if ( '' !== $val && false !== $val && null !== $val ) {
+							if ( ! empty( $info['flag'] ) ) {
+								if ( '1' === (string) $val || 'yes' === (string) $val || 'true' === (string) $val ) {
+									$specs[ $label ] = 'Ja';
+								} elseif ( '0' === (string) $val || 'no' === (string) $val ) {
+									$specs[ $label ] = 'Nei';
+								}
+							} else {
+								$specs[ $label ] = $val . $info['unit'];
 							}
-						} else {
-							$specs[ $label ] = $val . $info['unit'];
 						}
 					}
 				}
 			}
 
-			// Merge curated *_enriched.json specs after manual meta and lock explicit null/false entries.
-			$enriched_result = self::apply_enriched_specs( (string) $post->post_title, $specs, $category );
-			$specs           = $enriched_result['specs'];
-			$curated_locked  = $enriched_result['locked'];
+			// Merge curated *_enriched.json specs after manual meta; try sibling titles when winning title misses.
+			$enriched_result = array(
+				'specs'   => $specs,
+				'locked'  => array(),
+				'matched' => false,
+			);
+			foreach ( $sibling_posts as $sib ) {
+				$candidate = self::apply_enriched_specs( (string) $sib->post_title, $specs, $category );
+				if ( ! empty( $candidate['matched'] ) ) {
+					$enriched_result = $candidate;
+					break;
+				}
+			}
+			$specs          = $enriched_result['specs'];
+			$curated_locked = $enriched_result['locked'];
 
-			// Automatically extract product specs from title, description and category.
-			$specs = self::extract_product_specs( $post->post_title, (string) $post->post_content, $category, (float) $price, $specs );
+			// Pool descriptions (and distinct sibling titles) across EAN siblings so richer merchants fill regex specs.
+			$pooled_content = (string) $post->post_content;
+			$seen_contents  = array( trim( $pooled_content ) );
+			foreach ( $sibling_posts as $sib ) {
+				if ( (int) $sib->ID === (int) $post_id ) {
+					continue;
+				}
+				$sib_title = trim( (string) $sib->post_title );
+				if ( '' !== $sib_title && $sib_title !== trim( (string) $post->post_title ) && ! in_array( $sib_title, $seen_contents, true ) ) {
+					$pooled_content .= "\n" . $sib_title;
+					$seen_contents[] = $sib_title;
+				}
+				$sib_content = trim( (string) $sib->post_content );
+				if ( '' !== $sib_content && ! in_array( $sib_content, $seen_contents, true ) ) {
+					$pooled_content .= "\n" . $sib_content;
+					$seen_contents[] = $sib_content;
+				}
+			}
+
+			// Automatically extract product specs from title, pooled description and category.
+			$specs = self::extract_product_specs( $post->post_title, $pooled_content, $category, (float) $price, $specs );
 
 			// Ensure curated null/false flags are never overwritten by regex extraction.
 			foreach ( $curated_locked as $locked_label ) {
@@ -883,22 +936,24 @@ class Gear_Engine_Price_Comparison {
 	 * @param string               $title    Product title.
 	 * @param array<string,string> $specs    Existing specs from manual post meta.
 	 * @param string               $category Optional category name to scope enriched lookup.
-	 * @return array{specs: array<string,string>, locked: string[]}
+	 * @return array{specs: array<string,string>, locked: string[], matched: bool}
 	 */
 	private static function apply_enriched_specs( string $title, array $specs, string $category = '' ): array {
 		$locked = array();
 		if ( ! class_exists( 'Gear_Engine_Gear_Picker' ) || ! method_exists( 'Gear_Engine_Gear_Picker', 'get_enriched_raw_for_title' ) ) {
 			return array(
-				'specs'  => $specs,
-				'locked' => $locked,
+				'specs'   => $specs,
+				'locked'  => $locked,
+				'matched' => false,
 			);
 		}
 
 		$enriched = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( $title, $category );
 		if ( ! is_array( $enriched ) ) {
 			return array(
-				'specs'  => $specs,
-				'locked' => $locked,
+				'specs'   => $specs,
+				'locked'  => $locked,
+				'matched' => false,
 			);
 		}
 
@@ -966,8 +1021,9 @@ class Gear_Engine_Price_Comparison {
 		}
 
 		return array(
-			'specs'  => $specs,
-			'locked' => $locked,
+			'specs'   => $specs,
+			'locked'  => $locked,
+			'matched' => true,
 		);
 	}
 

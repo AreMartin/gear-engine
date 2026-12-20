@@ -35,6 +35,8 @@ class Gear_Engine_Picker_Diagnostics {
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'register_page' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+		add_action( 'admin_post_gear_engine_export_missing_specs', array( $this, 'handle_export_missing_specs' ) );
+		add_action( 'admin_post_gear_engine_import_specs', array( $this, 'handle_import_specs' ) );
 	}
 
 	/**
@@ -364,12 +366,420 @@ class Gear_Engine_Picker_Diagnostics {
 	}
 
 	/**
-	 * Build the report for every picker type.
+	 * Build the merged allowlist of spec keys across all picker configs.
 	 *
+	 * @return array<string, array{type: string, min: float|null, max: float|null}>
+	 */
+	public static function get_allowed_spec_definitions(): array {
+		$allowed = array(
+			'levels' => array(
+				'type' => 'number',
+				'min'  => 1.0,
+				'max'  => 100.0,
+			),
+		);
+
+		foreach ( Gear_Engine_Gear_Picker::get_types() as $type ) {
+			$config = Gear_Engine_Gear_Picker::get_config( $type );
+			if ( is_wp_error( $config ) || empty( $config['specs'] ) || ! is_array( $config['specs'] ) ) {
+				continue;
+			}
+			foreach ( $config['specs'] as $raw_key => $def ) {
+				$key = sanitize_key( (string) $raw_key );
+				if ( '' === $key || ! is_array( $def ) ) {
+					continue;
+				}
+				$spec_type = ( 'flag' === ( $def['type'] ?? 'number' ) ) ? 'flag' : 'number';
+				$min       = ( 'number' === $spec_type && isset( $def['min'] ) && is_numeric( $def['min'] ) ) ? (float) $def['min'] : null;
+				$max       = ( 'number' === $spec_type && isset( $def['max'] ) && is_numeric( $def['max'] ) ) ? (float) $def['max'] : null;
+
+				if ( ! isset( $allowed[ $key ] ) ) {
+					$allowed[ $key ] = array(
+						'type' => $spec_type,
+						'min'  => $min,
+						'max'  => $max,
+					);
+				} elseif ( 'number' === $allowed[ $key ]['type'] && 'number' === $spec_type ) {
+					if ( null === $min || ( null !== $allowed[ $key ]['min'] && $min < $allowed[ $key ]['min'] ) ) {
+						$allowed[ $key ]['min'] = $min;
+					}
+					if ( null === $max || ( null !== $allowed[ $key ]['max'] && $max > $allowed[ $key ]['max'] ) ) {
+						$allowed[ $key ]['max'] = $max;
+					}
+				}
+			}
+		}
+
+		return $allowed;
+	}
+
+	/**
+	 * Collect qualifying products that still lack verified specs (after EAN pooling).
+	 *
+	 * @param WP_Post[] $posts       All gear posts.
+	 * @param string    $picker_type Optional picker type filter (empty = all types).
+	 * @param int       $limit       Maximum rows to return (0 = unlimited).
 	 * @return array<int, array<string, mixed>>
 	 */
-	public static function build_report(): array {
-		$posts = Gear_Engine_Product_Service::get_raw_posts();
+	public static function collect_missing_specs( array $posts, string $picker_type = '', int $limit = 50 ): array {
+		$picker_type = sanitize_key( $picker_type );
+		$target_types = '' !== $picker_type ? array( $picker_type ) : Gear_Engine_Gear_Picker::get_types();
+		$by_post_id   = array();
+
+		foreach ( $target_types as $type ) {
+			$config = Gear_Engine_Gear_Picker::get_config( $type );
+			if ( is_wp_error( $config ) || empty( $config['specs'] ) || ! is_array( $config['specs'] ) ) {
+				continue;
+			}
+
+			$numeric_keys = array();
+			$flag_keys    = array();
+			foreach ( $config['specs'] as $raw_key => $def ) {
+				$key       = sanitize_key( (string) $raw_key );
+				$spec_type = is_array( $def ) ? (string) ( $def['type'] ?? 'number' ) : 'number';
+				if ( 'flag' === $spec_type ) {
+					$flag_keys[] = $key;
+				} else {
+					$numeric_keys[] = $key;
+				}
+			}
+
+			$items = array();
+			foreach ( $posts as $post ) {
+				$res = Gear_Engine_Gear_Picker::evaluate_post( $post, $config );
+				if ( ! empty( $res['item'] ) && is_array( $res['item'] ) ) {
+					$items[] = $res['item'];
+				}
+			}
+			$items = Gear_Engine_Gear_Picker::dedupe_by_ean( $items );
+
+			foreach ( $items as $item ) {
+				$item_specs = isset( $item['specs'] ) && is_array( $item['specs'] ) ? $item['specs'] : array();
+				$item_est   = isset( $item['est'] ) && is_array( $item['est'] ) ? $item['est'] : array();
+				$is_curated = ! empty( $item['enriched'] );
+				$missing    = array();
+
+				if ( ! empty( $numeric_keys ) ) {
+					foreach ( $numeric_keys as $k ) {
+						$is_est = in_array( $k, $item_est, true );
+						$val    = $item_specs[ $k ] ?? null;
+						if ( $is_est || ( ! $is_curated && ( null === $val || '' === $val ) ) ) {
+							$missing[] = $k;
+						}
+					}
+				} elseif ( ! empty( $flag_keys ) && ! $is_curated ) {
+					$has_verified_true = false;
+					foreach ( $flag_keys as $fk ) {
+						if ( true === ( $item_specs[ $fk ] ?? null ) && ! in_array( $fk, $item_est, true ) ) {
+							$has_verified_true = true;
+							break;
+						}
+					}
+					if ( ! $has_verified_true ) {
+						$missing = $flag_keys;
+					}
+				}
+
+				if ( empty( $missing ) ) {
+					continue;
+				}
+
+				$pid = (int) ( $item['id'] ?? 0 );
+				if ( $pid <= 0 ) {
+					continue;
+				}
+
+				if ( ! isset( $by_post_id[ $pid ] ) ) {
+					$by_post_id[ $pid ] = array(
+						'post_id' => $pid,
+						'ean'     => (string) ( $item['ean'] ?? '' ),
+						'picker'  => (string) $type,
+						'title'   => (string) ( $item['name'] ?? '' ),
+						'shop'    => (string) ( $item['shop'] ?? '' ),
+						'price'   => (float) ( $item['price'] ?? 0 ),
+						'missing' => $missing,
+						'specs'   => array_fill_keys( $missing, null ),
+					);
+				} else {
+					foreach ( $missing as $mk ) {
+						if ( ! in_array( $mk, $by_post_id[ $pid ]['missing'], true ) ) {
+							$by_post_id[ $pid ]['missing'][]     = $mk;
+							$by_post_id[ $pid ]['specs'][ $mk ] = null;
+						}
+					}
+				}
+			}
+		}
+
+		$rows = array_values( $by_post_id );
+		usort(
+			$rows,
+			static function ( array $a, array $b ): int {
+				if ( $a['price'] !== $b['price'] ) {
+					return $b['price'] <=> $a['price'];
+				}
+				return $a['post_id'] <=> $b['post_id'];
+			}
+		);
+
+		if ( $limit > 0 && count( $rows ) > $limit ) {
+			$rows = array_slice( $rows, 0, $limit );
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Validate and persist manually pasted spec JSON to _gear_engine_spec_* post meta.
+	 *
+	 * Accepts both the exported array-of-objects format and a post_id => specs map.
+	 * Flushes picker and price-comparison caches when at least one post is updated.
+	 *
+	 * @param string         $raw_json             Raw JSON string pasted by admin.
+	 * @param WP_Post[]|null $posts_for_ean_lookup Optional pre-loaded posts for EAN sibling matching.
+	 * @return array{updated_posts: int, updated_fields: int, skipped_items: int, skipped_fields: int}|WP_Error
+	 */
+	public static function import_specs_from_json( string $raw_json, ?array $posts_for_ean_lookup = null ) {
+		$raw_json = trim( $raw_json );
+		if ( '' === $raw_json ) {
+			return new WP_Error( 'empty_json', __( 'Paste JSON data before saving.', 'gear-engine' ) );
+		}
+
+		$decoded = json_decode( $raw_json, true );
+		if ( ! is_array( $decoded ) ) {
+			return new WP_Error( 'invalid_json', __( 'Invalid JSON format. Check brackets and quotes and try again.', 'gear-engine' ) );
+		}
+
+		$is_list = array_keys( $decoded ) === range( 0, count( $decoded ) - 1 );
+		$entries = array();
+		$has_ean = false;
+		if ( $is_list ) {
+			foreach ( $decoded as $row ) {
+				if ( ! is_array( $row ) ) {
+					continue;
+				}
+				$ean = trim( (string) ( $row['ean'] ?? '' ) );
+				if ( '' !== $ean ) {
+					$has_ean = true;
+				}
+				$entries[] = array(
+					'post_id' => isset( $row['post_id'] ) ? (int) $row['post_id'] : ( isset( $row['id'] ) ? (int) $row['id'] : 0 ),
+					'ean'     => $ean,
+					'specs'   => isset( $row['specs'] ) && is_array( $row['specs'] ) ? $row['specs'] : array(),
+				);
+			}
+		} else {
+			foreach ( $decoded as $map_key => $map_val ) {
+				if ( ! is_array( $map_val ) ) {
+					continue;
+				}
+				$entries[] = array(
+					'post_id' => ctype_digit( (string) $map_key ) ? (int) $map_key : 0,
+					'ean'     => '',
+					'specs'   => $map_val,
+				);
+			}
+		}
+
+		$ean_to_post_ids = array();
+		if ( $has_ean ) {
+			$lookup_posts = $posts_for_ean_lookup;
+			if ( null === $lookup_posts && class_exists( 'Gear_Engine_Product_Service' ) && method_exists( 'Gear_Engine_Product_Service', 'get_raw_posts' ) ) {
+				$lookup_posts = Gear_Engine_Product_Service::get_raw_posts();
+			}
+			if ( is_array( $lookup_posts ) ) {
+				foreach ( $lookup_posts as $lp ) {
+					if ( ! $lp instanceof WP_Post ) {
+						continue;
+					}
+					$lp_ean = trim( (string) get_post_meta( $lp->ID, Gear_Engine_CPT::META_EAN, true ) );
+					if ( '' !== $lp_ean ) {
+						$ean_to_post_ids[ $lp_ean ][] = (int) $lp->ID;
+					}
+				}
+			}
+		}
+
+		$allowed          = self::get_allowed_spec_definitions();
+		$updated_post_ids = array();
+		$updated_fields   = 0;
+		$skipped_items    = 0;
+		$skipped_fields   = 0;
+
+		foreach ( $entries as $entry ) {
+			$target_ids = array();
+			$pid        = (int) $entry['post_id'];
+			if ( $pid > 0 && Gear_Engine_CPT::POST_TYPE === get_post_type( $pid ) ) {
+				$target_ids[ $pid ] = $pid;
+			}
+			if ( '' !== $entry['ean'] && ! empty( $ean_to_post_ids[ $entry['ean'] ] ) ) {
+				foreach ( $ean_to_post_ids[ $entry['ean'] ] as $ean_pid ) {
+					if ( Gear_Engine_CPT::POST_TYPE === get_post_type( $ean_pid ) ) {
+						$target_ids[ $ean_pid ] = $ean_pid;
+					}
+				}
+			}
+
+			if ( empty( $target_ids ) || empty( $entry['specs'] ) ) {
+				++$skipped_items;
+				continue;
+			}
+
+			foreach ( $entry['specs'] as $raw_key => $raw_val ) {
+				if ( null === $raw_val || '' === $raw_val ) {
+					continue;
+				}
+				$key = sanitize_key( (string) $raw_key );
+				if ( ! isset( $allowed[ $key ] ) ) {
+					++$skipped_fields;
+					continue;
+				}
+				$def = $allowed[ $key ];
+				if ( 'number' === $def['type'] ) {
+					if ( is_bool( $raw_val ) || ! is_scalar( $raw_val ) ) {
+						++$skipped_fields;
+						continue;
+					}
+					$norm = str_replace( ',', '.', trim( (string) $raw_val ) );
+					if ( ! is_numeric( $norm ) ) {
+						++$skipped_fields;
+						continue;
+					}
+					$num = (float) $norm;
+					if ( ( null !== $def['min'] && $num < $def['min'] ) || ( null !== $def['max'] && $num > $def['max'] ) ) {
+						++$skipped_fields;
+						continue;
+					}
+					$meta_val = $num;
+				} else {
+					if ( is_bool( $raw_val ) ) {
+						$meta_val = $raw_val ? '1' : '0';
+					} elseif ( is_scalar( $raw_val ) ) {
+						$flag_str = strtolower( trim( (string) $raw_val ) );
+						if ( in_array( $flag_str, array( '1', 'yes', 'ja', 'true' ), true ) ) {
+							$meta_val = '1';
+						} elseif ( in_array( $flag_str, array( '0', 'no', 'nei', 'false' ), true ) ) {
+							$meta_val = '0';
+						} else {
+							++$skipped_fields;
+							continue;
+						}
+					} else {
+						++$skipped_fields;
+						continue;
+					}
+				}
+
+				foreach ( $target_ids as $target_pid ) {
+					update_post_meta( $target_pid, Gear_Engine_CPT::META_SPEC_PREFIX . $key, $meta_val );
+					$updated_post_ids[ $target_pid ] = true;
+					++$updated_fields;
+				}
+			}
+		}
+
+		if ( ! empty( $updated_post_ids ) ) {
+			Gear_Engine_Gear_Picker::flush_cache();
+			if ( class_exists( 'Gear_Engine_Price_Comparison' ) && method_exists( 'Gear_Engine_Price_Comparison', 'flush_cache' ) ) {
+				Gear_Engine_Price_Comparison::flush_cache();
+			}
+		}
+
+		return array(
+			'updated_posts'  => count( $updated_post_ids ),
+			'updated_fields' => $updated_fields,
+			'skipped_items'  => $skipped_items,
+			'skipped_fields' => $skipped_fields,
+		);
+	}
+
+	/**
+	 * Stream missing-specs JSON download for admins.
+	 *
+	 * @return void
+	 */
+	public function handle_export_missing_specs(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'gear-engine' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gear_engine_export_missing_specs', 'gear_engine_export_nonce' );
+
+		$picker = isset( $_GET['picker'] ) ? sanitize_key( wp_unslash( (string) $_GET['picker'] ) ) : '';
+		$posts  = Gear_Engine_Product_Service::get_raw_posts();
+		$rows   = self::collect_missing_specs( $posts, $picker, 0 );
+		$scope  = '' !== $picker ? $picker : 'all';
+
+		nocache_headers();
+		header( 'Content-Type: application/json; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="gear-engine-missing-specs-' . $scope . '.json"' );
+		echo wp_json_encode( $rows, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE );
+		exit;
+	}
+
+	/**
+	 * Process pasted spec JSON import and redirect back with an admin notice.
+	 *
+	 * @return void
+	 */
+	public function handle_import_specs(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to access this page.', 'gear-engine' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'gear_engine_import_specs', 'gear_engine_import_specs_nonce' );
+
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Validated strictly as JSON schema inside import_specs_from_json().
+		$raw_json   = isset( $_POST['gear_engine_specs_json'] ) ? (string) wp_unslash( $_POST['gear_engine_specs_json'] ) : '';
+		$result     = self::import_specs_from_json( $raw_json );
+		$notice_key = 'gear_engine_spec_import_notice_' . get_current_user_id();
+
+		if ( is_wp_error( $result ) ) {
+			set_transient(
+				$notice_key,
+				array(
+					'type'    => 'error',
+					'message' => $result->get_error_message(),
+				),
+				60
+			);
+		} else {
+			$msg = sprintf(
+				/* translators: 1: updated products, 2: updated fields */
+				__( 'Saved %2$d spec values across %1$d products. Cache was cleared.', 'gear-engine' ),
+				(int) $result['updated_posts'],
+				(int) $result['updated_fields']
+			);
+			if ( (int) $result['skipped_items'] > 0 || (int) $result['skipped_fields'] > 0 ) {
+				$msg .= ' ' . sprintf(
+					/* translators: 1: skipped items, 2: skipped fields */
+					__( '(Skipped %1$d items and %2$d invalid fields.)', 'gear-engine' ),
+					(int) $result['skipped_items'],
+					(int) $result['skipped_fields']
+				);
+			}
+			set_transient(
+				$notice_key,
+				array(
+					'type'    => 'success',
+					'message' => $msg,
+				),
+				60
+			);
+		}
+
+		wp_safe_redirect( admin_url( 'edit.php?post_type=' . Gear_Engine_CPT::POST_TYPE . '&page=' . self::PAGE_SLUG ) );
+		exit;
+	}
+
+	/**
+	 * Build the report for every picker type.
+	 *
+	 * @param WP_Post[]|null $posts Optional pre-fetched gear posts.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function build_report( ?array $posts = null ): array {
+		if ( null === $posts ) {
+			$posts = Gear_Engine_Product_Service::get_raw_posts();
+		}
 		$terms = get_terms( array( 'taxonomy' => Gear_Engine_CPT::TAXONOMY, 'hide_empty' => true ) );
 		$terms = is_wp_error( $terms ) ? array() : array_map(
 			static function ( $t ) {
@@ -432,7 +842,23 @@ class Gear_Engine_Picker_Diagnostics {
 			wp_die( esc_html__( 'You do not have permission to access this page.', 'gear-engine' ), '', array( 'response' => 403 ) );
 		}
 
-		$report = self::build_report();
+		$posts           = Gear_Engine_Product_Service::get_raw_posts();
+		$report          = self::build_report( $posts );
+		$selected_picker = isset( $_GET['missing_picker'] ) ? sanitize_key( wp_unslash( (string) $_GET['missing_picker'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter.
+		$missing_all     = self::collect_missing_specs( $posts, $selected_picker, 0 );
+		$missing_total   = count( $missing_all );
+		$missing_specs   = array_slice( $missing_all, 0, 50 );
+		$notice_key      = 'gear_engine_spec_import_notice_' . get_current_user_id();
+		$import_notice   = get_transient( $notice_key );
+		if ( false !== $import_notice ) {
+			delete_transient( $notice_key );
+		}
+		$picker_options = array();
+		foreach ( $report as $row ) {
+			if ( ! empty( $row['type'] ) ) {
+				$picker_options[ (string) $row['type'] ] = (string) ( $row['label'] ?? $row['type'] );
+			}
+		}
 		include GEAR_ENGINE_PATH . 'modules/gear-picker/templates/diagnostics.php';
 	}
 }

@@ -22,3 +22,7 @@
 .gear-engine-diag__details { margin-top: 10px; }
 .gear-engine-diag__details summary { cursor: pointer; font-weight: 600; }
 .gear-engine-diag__details table { margin-top: 10px; }
+.gear-engine-diag__card--tools { border-left-color: #2271b1; padding-bottom: 20px; }
+.gear-engine-diag__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.gear-engine-diag__textarea { width: 100%; font-family: monospace; font-size: 12px; margin: 8px 0; }
+.gear-engine-diag__copy-status { font-weight: 600; color: #00700f; }

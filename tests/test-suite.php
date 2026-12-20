@@ -2779,6 +2779,62 @@ assert_test(
 	'omnisearch_articles: maybe_flush_articles_cache_on_delete flushes only for post without touching product cache version'
 );
 
+// TEST 28: Extra spec/description field extraction (XML & JSON)
+echo "\nRunning Suite 28: Extra spec/description field extraction...\n";
+$xml_extra_specs = simplexml_load_string(
+	'<item xmlns:g="http://base.google.com/ns/1.0">' .
+		'<title>NordicTrack Test Mølle</title>' .
+		'<description>Kort tekst.</description>' .
+		'<long_description>Full spec: stigning 12 %.</long_description>' .
+		'<g:product_highlight>Sammenleggbar ramme</g:product_highlight>' .
+		'<g:product_detail><g:attribute_name>Brukervekt</g:attribute_name><g:attribute_value>182 kg</g:attribute_value></g:product_detail>' .
+		'<properties>' .
+			'<property name="fromPrice"><value>29990</value></property>' .
+			'<property name="categoryPath"><value>Kondisjon &gt; Tredemøller</value></property>' .
+			'<property name="Toppfart"><value>22 km/t</value></property>' .
+		'</properties>' .
+		'<g:price>24990 NOK</g:price>' .
+		'<g:link>https://example.com/nt</g:link>' .
+	'</item>'
+);
+$xml_extra_item = $sync_engine->extract_item_data( $xml_extra_specs, 'Adtraction' );
+assert_test(
+	false !== strpos( $xml_extra_item['description'], 'Kort tekst.' )
+	&& false !== strpos( $xml_extra_item['description'], 'stigning 12 %' )
+	&& false !== strpos( $xml_extra_item['description'], 'Sammenleggbar ramme' )
+	&& false !== strpos( $xml_extra_item['description'], 'Brukervekt: 182 kg' )
+	&& false !== strpos( $xml_extra_item['description'], 'Toppfart: 22 km/t' )
+	&& false === strpos( $xml_extra_item['description'], 'fromPrice' )
+	&& false === strpos( $xml_extra_item['description'], 'categoryPath' ),
+	'extra_specs_xml: appends long_description, product_highlight, product_detail and non-metadata properties'
+);
+
+$json_extra_item = $sync_engine->extract_json_item_data(
+	array(
+		'name'             => 'Test Sykkel',
+		'description'      => 'Enkel beskrivelse.',
+		'long_description' => 'Stillegående magnetmotstand.',
+		'specifications'   => array(
+			'sku'        => 'ABC-123',
+			'price'      => '9990',
+			'Svinghjul'  => '14 kg',
+			'Brukervekt' => '150 kg',
+		),
+		'price'            => '9990',
+		'url'              => 'https://example.com/bike',
+	),
+	'Generic'
+);
+assert_test(
+	false !== strpos( $json_extra_item['description'], 'Enkel beskrivelse.' )
+	&& false !== strpos( $json_extra_item['description'], 'Stillegående magnetmotstand.' )
+	&& false !== strpos( $json_extra_item['description'], 'Svinghjul: 14 kg' )
+	&& false !== strpos( $json_extra_item['description'], 'Brukervekt: 150 kg' )
+	&& false === strpos( $json_extra_item['description'], 'ABC-123' )
+	&& false === strpos( $json_extra_item['description'], 'price:' ),
+	'extra_specs_json: appends long_description and non-metadata specifications'
+);
+
 echo "========================================================\n";
-echo "ALL TESTS PASSED SUCCESSFULLY! (27/27 suites passed)\n";
+echo "ALL TESTS PASSED SUCCESSFULLY! (28/28 suites passed)\n";
 echo "========================================================\n";

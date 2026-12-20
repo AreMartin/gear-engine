@@ -2084,6 +2084,131 @@ class Gear_Engine_Sync_Engine {
 	}
 
 	/**
+	 * Return true when a feed property/attribute key is pure catalog metadata (not a technical spec).
+	 *
+	 * @param string $key Raw attribute or property key.
+	 * @return bool
+	 */
+	protected function is_metadata_spec_key( string $key ): bool {
+		$normalized = (string) preg_replace( '/[^a-z0-9]/', '', strtolower( $key ) );
+		if ( '' === $normalized ) {
+			return true;
+		}
+		static $skip_keys = array(
+			'id',
+			'sku',
+			'ean',
+			'gtin',
+			'mpn',
+			'url',
+			'link',
+			'producturl',
+			'trackingurl',
+			'originallink',
+			'deeplink',
+			'image',
+			'imageurl',
+			'imageurllarge',
+			'imagelink',
+			'price',
+			'fromprice',
+			'regularprice',
+			'oldprice',
+			'saleprice',
+			'currentprice',
+			'previousprice',
+			'currency',
+			'stock',
+			'instock',
+			'availability',
+			'quantity',
+			'brand',
+			'manufacturer',
+			'merchant',
+			'merchantname',
+			'programname',
+			'shop',
+			'shopname',
+			'category',
+			'categorypath',
+			'categoryname',
+			'producttype',
+			'googleproductcategory',
+			'deliverytime',
+			'delivery',
+			'shipping',
+			'shippingcost',
+			'color',
+			'colour',
+			'size',
+			'gender',
+			'agegroup',
+			'condition',
+			'title',
+			'name',
+			'description',
+			'longdescription',
+			'summary',
+			'desc',
+			'content',
+		);
+		return in_array( $normalized, $skip_keys, true );
+	}
+
+	/**
+	 * Append unique, non-URL technical spec/description fragments to the base description.
+	 *
+	 * Leaves $base_description completely unchanged when no new spec text is found.
+	 *
+	 * @param string   $base_description Primary feed description.
+	 * @param string[] $extra_parts      Extra text/property fragments.
+	 * @return string
+	 */
+	protected function append_extra_spec_text( string $base_description, array $extra_parts ): string {
+		if ( empty( $extra_parts ) ) {
+			return $base_description;
+		}
+
+		$base_trim  = trim( $base_description );
+		$base_lower = function_exists( 'mb_strtolower' ) ? mb_strtolower( $base_trim, 'UTF-8' ) : strtolower( $base_trim );
+		$unique     = array();
+		$seen_lower = array();
+		$appended   = 0;
+		$max_len    = 1500;
+
+		foreach ( $extra_parts as $raw_part ) {
+			$part = trim( (string) $raw_part );
+			if ( '' === $part || 1 === preg_match( '#^https?://#i', $part ) ) {
+				continue;
+			}
+			$part_lower = function_exists( 'mb_strtolower' ) ? mb_strtolower( $part, 'UTF-8' ) : strtolower( $part );
+			if ( isset( $seen_lower[ $part_lower ] ) ) {
+				continue;
+			}
+			if ( '' !== $base_lower && false !== strpos( $base_lower, $part_lower ) ) {
+				continue;
+			}
+			$part_len = strlen( $part );
+			if ( $appended + $part_len > $max_len ) {
+				$remaining = $max_len - $appended;
+				if ( $remaining < 20 ) {
+					break;
+				}
+				$part = substr( $part, 0, $remaining );
+			}
+			$seen_lower[ $part_lower ] = true;
+			$unique[]                  = $part;
+			$appended                 += strlen( $part ) + 1;
+		}
+
+		if ( empty( $unique ) ) {
+			return $base_description;
+		}
+
+		return ( '' !== $base_trim ? $base_trim . "\n" : '' ) . implode( "\n", $unique );
+	}
+
+	/**
 	 * Extract and normalize product data from JSON arrays or objects.
 	 *
 	 * @param array<string, mixed> $raw          Raw product data from JSON.
@@ -2178,8 +2303,48 @@ class Gear_Engine_Sync_Engine {
 		// 2. Title.
 		$title = $find_key( array( 'name', 'title', 'product_name', 'productName', 'article_name' ) );
 
-		// 3. Description.
+		// 3. Description (+ extra spec/highlight fields when present in the JSON feed).
 		$description = $find_key( array( 'description', 'summary', 'desc', 'long_description', 'content' ) );
+		$extra_desc  = array();
+		$long_desc   = $find_key( array( 'long_description', 'longDescription', 'full_description', 'fullDescription', 'detailed_description' ) );
+		if ( '' !== $long_desc ) {
+			$extra_desc[] = $long_desc;
+		}
+		foreach ( array( 'product_highlight', 'productHighlight', 'highlights' ) as $hl_key ) {
+			if ( ! isset( $raw[ $hl_key ] ) ) {
+				continue;
+			}
+			if ( is_string( $raw[ $hl_key ] ) ) {
+				$extra_desc[] = $raw[ $hl_key ];
+			} elseif ( is_array( $raw[ $hl_key ] ) ) {
+				foreach ( $raw[ $hl_key ] as $hl_item ) {
+					if ( is_scalar( $hl_item ) ) {
+						$extra_desc[] = (string) $hl_item;
+					}
+				}
+			}
+		}
+		foreach ( array( 'product_detail', 'productDetail', 'specifications', 'specs', 'attributes', 'fields', 'properties' ) as $spec_key ) {
+			if ( ! isset( $raw[ $spec_key ] ) || ! is_array( $raw[ $spec_key ] ) ) {
+				continue;
+			}
+			foreach ( $raw[ $spec_key ] as $entry_key => $entry_val ) {
+				if ( is_string( $entry_key ) && is_scalar( $entry_val ) ) {
+					$v_str = trim( (string) $entry_val );
+					if ( '' !== $v_str && ! $this->is_metadata_spec_key( $entry_key ) ) {
+						$extra_desc[] = trim( $entry_key ) . ': ' . $v_str;
+					}
+				} elseif ( is_array( $entry_val ) ) {
+					$s_name = trim( (string) ( $entry_val['attribute_name'] ?? $entry_val['name'] ?? $entry_val['key'] ?? $entry_val['label'] ?? '' ) );
+					$s_val  = $entry_val['attribute_value'] ?? $entry_val['value'] ?? $entry_val['val'] ?? '';
+					$s_val  = is_scalar( $s_val ) ? trim( (string) $s_val ) : '';
+					if ( '' !== $s_name && '' !== $s_val && ! $this->is_metadata_spec_key( $s_name ) ) {
+						$extra_desc[] = $s_name . ': ' . $s_val;
+					}
+				}
+			}
+		}
+		$description = $this->append_extra_spec_text( $description, $extra_desc );
 
 		// 4. Prices.
 		$raw_price = $find_key( array( 'price', 'current_price', 'product_price', 'productPrice', 'sale_price' ) );
@@ -2728,8 +2893,68 @@ class Gear_Engine_Sync_Engine {
 		// 2. Title / Name.
 		$title = $find_tag( array( 'name', 'title', 'product_name', 'productName', 'article_name', 'g:title' ) );
 
-		// 3. Description.
+		// 3. Description (+ extra spec/highlight fields when present in XML feed).
 		$description = $find_tag( array( 'description', 'summary', 'desc', 'long_description', 'content', 'g:description' ) );
+		$extra_desc  = array();
+		$long_desc   = $find_tag( array( 'long_description', 'longDescription', 'full_description', 'fullDescription' ) );
+		if ( '' !== $long_desc ) {
+			$extra_desc[] = $long_desc;
+		}
+		$doc_namespaces = $xml->getDocNamespaces( true );
+		$has_g_ns       = is_array( $doc_namespaces ) && array_key_exists( 'g', $doc_namespaces );
+		if ( $has_g_ns ) {
+			$g_children = $xml->children( 'g', true );
+			if ( $g_children instanceof \SimpleXMLElement ) {
+				if ( isset( $g_children->product_highlight ) ) {
+					foreach ( $g_children->product_highlight as $hl_node ) {
+						$extra_desc[] = (string) $hl_node;
+					}
+				}
+				if ( isset( $g_children->product_detail ) ) {
+					foreach ( $g_children->product_detail as $detail_node ) {
+						$d_g     = $detail_node->children( 'g', true );
+						$d_name  = trim( (string) ( $d_g->attribute_name ?? $detail_node->attribute_name ?? '' ) );
+						$d_value = trim( (string) ( $d_g->attribute_value ?? $detail_node->attribute_value ?? '' ) );
+						if ( '' !== $d_name && '' !== $d_value && ! $this->is_metadata_spec_key( $d_name ) ) {
+							$extra_desc[] = $d_name . ': ' . $d_value;
+						}
+					}
+				}
+			}
+		}
+		foreach ( $local_children( $xml, 'product_highlight' ) as $hl_node ) {
+			$extra_desc[] = (string) $hl_node;
+		}
+		foreach ( $local_children( $xml, 'product_detail' ) as $detail_node ) {
+			$d_name  = $find_tag( array( 'attribute_name', 'g:attribute_name', 'name' ), $detail_node );
+			$d_value = $find_tag( array( 'attribute_value', 'g:attribute_value', 'value' ), $detail_node );
+			if ( '' !== $d_name && '' !== $d_value && ! $this->is_metadata_spec_key( $d_name ) ) {
+				$extra_desc[] = $d_name . ': ' . $d_value;
+			}
+		}
+		if ( isset( $xml->properties ) && isset( $xml->properties->property ) ) {
+			foreach ( $xml->properties->property as $prop ) {
+				$prop_name = trim( (string) ( $prop['name'] ?? '' ) );
+				$prop_val  = isset( $prop->value ) ? trim( (string) $prop->value ) : trim( (string) $prop );
+				if ( '' !== $prop_name && '' !== $prop_val && ! $this->is_metadata_spec_key( $prop_name ) ) {
+					$extra_desc[] = $prop_name . ': ' . $prop_val;
+				}
+			}
+		}
+		$fields_node = $local_child( $xml, 'fields' );
+		if ( $fields_node instanceof \SimpleXMLElement ) {
+			foreach ( $local_children( $fields_node, 'field' ) as $field_node ) {
+				$f_name = trim( $attr( $field_node, 'name' ) );
+				$f_val  = trim( (string) $field_node );
+				if ( '' === $f_val ) {
+					$f_val = trim( $attr( $field_node, 'value' ) );
+				}
+				if ( '' !== $f_name && '' !== $f_val && ! $this->is_metadata_spec_key( $f_name ) ) {
+					$extra_desc[] = $f_name . ': ' . $f_val;
+				}
+			}
+		}
+		$description = $this->append_extra_spec_text( $description, $extra_desc );
 
 		// 4. Prices & Discounts.
 		$raw_sale_price = $find_tag( array( 'sale_price', 'g:sale_price', 'salePrice', 'discount_price' ) );
