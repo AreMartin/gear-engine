@@ -652,7 +652,7 @@ class Gear_Engine_Price_Comparison {
 		$enriched_sig  = ( class_exists( 'Gear_Engine_Gear_Picker' ) && method_exists( 'Gear_Engine_Gear_Picker', 'get_all_enriched_signature' ) )
 			? '_' . substr( Gear_Engine_Gear_Picker::get_all_enriched_signature(), 0, 8 )
 			: '';
-		$cache_key     = 'gear_engine_price_comparison_feed_v6_' . $cache_version . $enriched_sig;
+		$cache_key     = 'gear_engine_price_comparison_feed_v7_' . $cache_version . $enriched_sig;
 		$stale_key     = 'gear_engine_price_comparison_feed_stale';
 		$lock_key      = 'gear_engine_pc_feed_building';
 		$cached        = get_transient( $cache_key );
@@ -696,29 +696,53 @@ class Gear_Engine_Price_Comparison {
 		$group_posts      = array();
 		$best_post_by_key = array();
 		$best_meta_by_key = array();
+		$group_has_gtin   = array();
+		$group_shops      = array();
+		$group_canonical  = array();
 		foreach ( $posts as $p ) {
 			$ean = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_EAN, true );
 			$key = ! empty( $ean ) ? 'ean_' . $ean : 'name_' . sanitize_title( $p->post_title );
 			if ( ! isset( $item_counts[ $key ] ) ) {
-				$item_counts[ $key ]    = 0;
-				$store_groups[ $key ]   = array();
-				$group_post_ids[ $key ] = array();
-				$group_posts[ $key ]    = array();
+				$item_counts[ $key ]     = 0;
+				$store_groups[ $key ]    = array();
+				$group_post_ids[ $key ]  = array();
+				$group_posts[ $key ]     = array();
+				$group_has_gtin[ $key ]  = false;
+				$group_shops[ $key ]     = array();
+				$group_canonical[ $key ] = '';
 			}
 			$item_counts[ $key ]++;
 			$group_post_ids[ $key ][] = (int) $p->ID;
 			$group_posts[ $key ][]    = $p;
+			if ( self::is_standard_gtin( $ean ) ) {
+				$group_has_gtin[ $key ] = true;
+			}
 
 			$p_price     = (float) get_post_meta( $p->ID, Gear_Engine_CPT::META_PRICE, true );
 			$p_url       = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_AFFILIATE_URL, true );
 			$p_raw_merch = (string) get_post_meta( $p->ID, Gear_Engine_CPT::META_MERCHANT, true );
 			$p_stock     = (bool) get_post_meta( $p->ID, Gear_Engine_CPT::META_IN_STOCK, true );
+			$p_brand     = '';
 			$p_shop      = $p_raw_merch;
 			if ( preg_match( '/^(.*?)\s*\(([^)]+)\)$/', $p_raw_merch, $m ) ) {
-				$p_shop = trim( $m[2] );
+				$p_brand = trim( $m[1] );
+				$p_shop  = trim( $m[2] );
+			}
+			$p_shop_label = $p_shop ?: 'Nettbutikk';
+			$p_shop_key   = mb_strtolower( trim( $p_shop_label ), 'UTF-8' );
+			if ( '' !== $p_shop_key ) {
+				$group_shops[ $key ][ $p_shop_key ] = true;
+			}
+			if ( '' === $group_canonical[ $key ] ) {
+				$p_category = 'Treningsutstyr';
+				$p_terms    = get_the_terms( $p->ID, Gear_Engine_CPT::TAXONOMY );
+				if ( ! empty( $p_terms ) && ! is_wp_error( $p_terms ) ) {
+					$p_category = $p_terms[0]->name;
+				}
+				$group_canonical[ $key ] = self::build_canonical_model_key( (string) $p->post_title, $p_brand, $p_category );
 			}
 			$store_groups[ $key ][] = array(
-				'shop'    => $p_shop ?: 'Nettbutikk',
+				'shop'    => $p_shop_label,
 				'price'   => $p_price > 0 ? $p_price : 0,
 				'inStock' => $p_stock,
 				'url'     => esc_url_raw( $p_url ?: '#' ),
@@ -751,12 +775,71 @@ class Gear_Engine_Price_Comparison {
 			}
 		}
 
+		// Pass 1.5: Safely merge cross-merchant groups sharing a canonical model key when one uses a non-GTIN SKU
+		// (e.g. TradeTracker 6-digit ID) and another uses a 8-14 digit GTIN/EAN. Never merge conflicting GTINs or same shop.
+		$canonical_buckets = array();
+		foreach ( $group_canonical as $gkey => $ckey ) {
+			if ( '' === $ckey ) {
+				continue;
+			}
+			$canonical_buckets[ $ckey ][] = $gkey;
+		}
+		$key_redirect = array();
+		foreach ( $canonical_buckets as $keys ) {
+			if ( count( $keys ) < 2 ) {
+				continue;
+			}
+			$target_key = $keys[0];
+			foreach ( $keys as $candidate_key ) {
+				if ( ! empty( $group_has_gtin[ $candidate_key ] ) ) {
+					$target_key = $candidate_key;
+					break;
+				}
+			}
+			foreach ( $keys as $cand_key ) {
+				if ( $cand_key === $target_key ) {
+					continue;
+				}
+				if ( ! empty( $group_has_gtin[ $target_key ] ) && ! empty( $group_has_gtin[ $cand_key ] ) ) {
+					continue;
+				}
+				if ( ! empty( array_intersect_key( $group_shops[ $target_key ], $group_shops[ $cand_key ] ) ) ) {
+					continue;
+				}
+				$item_counts[ $target_key ]    += $item_counts[ $cand_key ];
+				$store_groups[ $target_key ]    = array_merge( $store_groups[ $target_key ], $store_groups[ $cand_key ] );
+				$group_post_ids[ $target_key ]  = array_merge( $group_post_ids[ $target_key ], $group_post_ids[ $cand_key ] );
+				$group_posts[ $target_key ]     = array_merge( $group_posts[ $target_key ], $group_posts[ $cand_key ] );
+				$group_shops[ $target_key ]     = $group_shops[ $target_key ] + $group_shops[ $cand_key ];
+				$group_has_gtin[ $target_key ]  = $group_has_gtin[ $target_key ] || $group_has_gtin[ $cand_key ];
+
+				$curr         = $best_meta_by_key[ $target_key ];
+				$cand_meta    = $best_meta_by_key[ $cand_key ];
+				$cand_is_best = false;
+				if ( $cand_meta['inStock'] !== $curr['inStock'] ) {
+					$cand_is_best = $cand_meta['inStock'];
+				} elseif ( ( $cand_meta['price'] > 0 ) !== ( $curr['price'] > 0 ) ) {
+					$cand_is_best = ( $cand_meta['price'] > 0 );
+				} elseif ( $cand_meta['price'] !== $curr['price'] ) {
+					$cand_is_best = ( $cand_meta['price'] < $curr['price'] );
+				} else {
+					$cand_is_best = ( $cand_meta['id'] < $curr['id'] );
+				}
+				if ( $cand_is_best ) {
+					$best_meta_by_key[ $target_key ] = $cand_meta;
+					$best_post_by_key[ $target_key ] = $cand_meta['id'];
+				}
+				$key_redirect[ $cand_key ] = $target_key;
+			}
+		}
+
 		$feed = array();
 
 		foreach ( $posts as $post ) {
 			$post_id       = $post->ID;
 			$ean           = (string) get_post_meta( $post_id, Gear_Engine_CPT::META_EAN, true );
 			$group_key     = ! empty( $ean ) ? 'ean_' . $ean : 'name_' . sanitize_title( $post->post_title );
+			$group_key     = $key_redirect[ $group_key ] ?? $group_key;
 			if ( isset( $best_post_by_key[ $group_key ] ) && (int) $best_post_by_key[ $group_key ] !== (int) $post_id ) {
 				continue;
 			}
@@ -943,17 +1026,58 @@ class Gear_Engine_Price_Comparison {
 						return $price_a <=> $price_b;
 					}
 				);
-				foreach ( $stores as $idx => &$st ) {
-					$st['isBest'] = ( 0 === $idx );
+				$has_in_stock_pos = false;
+				$min_eligible     = 0.0;
+				$max_positive     = 0.0;
+				foreach ( $stores as $st_scan ) {
+					$p_scan = (float) ( $st_scan['price'] ?? 0 );
+					if ( $p_scan > 0 ) {
+						if ( $p_scan > $max_positive ) {
+							$max_positive = $p_scan;
+						}
+						if ( ! empty( $st_scan['inStock'] ) ) {
+							$has_in_stock_pos = true;
+						}
+					}
+				}
+				foreach ( $stores as $st_scan ) {
+					$p_scan = (float) ( $st_scan['price'] ?? 0 );
+					if ( $p_scan <= 0 ) {
+						continue;
+					}
+					if ( $has_in_stock_pos && empty( $st_scan['inStock'] ) ) {
+						continue;
+					}
+					if ( 0.0 === $min_eligible || $p_scan < $min_eligible ) {
+						$min_eligible = $p_scan;
+					}
+				}
+				$has_price_spread = ( $min_eligible > 0.0 && $max_positive > $min_eligible );
+				foreach ( $stores as &$st ) {
+					$p_val        = (float) ( $st['price'] ?? 0 );
+					$eligible     = $has_in_stock_pos ? ! empty( $st['inStock'] ) : true;
+					$st['isBest'] = ( $has_price_spread && $eligible && $p_val > 0 && abs( $p_val - $min_eligible ) < 0.01 );
 				}
 				unset( $st );
+			}
+
+			// Prefer a canonical 8-14 digit GTIN from merged siblings when the winning post only has a merchant SKU.
+			$display_ean = $ean;
+			if ( ! self::is_standard_gtin( $display_ean ) ) {
+				foreach ( $sibling_posts as $sib ) {
+					$sib_ean = (string) get_post_meta( $sib->ID, Gear_Engine_CPT::META_EAN, true );
+					if ( self::is_standard_gtin( $sib_ean ) ) {
+						$display_ean = $sib_ean;
+						break;
+					}
+				}
 			}
 
 			$alt_ids = array_values( array_diff( $group_post_ids[ $group_key ] ?? array(), array( (int) $post_id ) ) );
 
 			$feed_item = array(
 				'id'            => $post_id,
-				'ean'           => $ean,
+				'ean'           => $display_ean,
 				'department'    => $department,
 				'category'      => $category,
 				'brand'         => $brand,
@@ -991,6 +1115,146 @@ class Gear_Engine_Price_Comparison {
 				delete_transient( $lock_key );
 			}
 		}
+	}
+
+	/**
+	 * Check whether an identifier looks like a standard EAN-8/UPC-12/EAN-13/GTIN-14 barcode.
+	 *
+	 * @param string $ean Raw EAN/SKU meta value.
+	 * @return bool
+	 */
+	private static function is_standard_gtin( string $ean ): bool {
+		return 1 === preg_match( '/^\d{8,14}$/', trim( $ean ) );
+	}
+
+	/**
+	 * Map a category/title pair to a safe product-type scope so distinct product types never merge.
+	 *
+	 * @param string $category Category term name.
+	 * @param string $title    Product title.
+	 * @return string
+	 */
+	private static function canonical_category_scope( string $category, string $title ): string {
+		$fold = static function ( string $s ): string {
+			$s = mb_strtolower( trim( $s ), 'UTF-8' );
+			return str_replace( array( 'æ', 'ø', 'å' ), array( 'ae', 'o', 'a' ), $s );
+		};
+
+		$cat_norm = $fold( $category );
+		$match    = static function ( string $haystack ): string {
+			if ( 1 === preg_match( '/tredemoll|treadmill|gamoll|motbakkemoll/', $haystack ) ) {
+				return 'tredemolle';
+			}
+			if ( 1 === preg_match( '/ergometersyk|treningssyk|trimsyk|spinningsyk|exercise[- ]bike/', $haystack ) ) {
+				return 'sykkel';
+			}
+			if ( false !== strpos( $haystack, 'romaskin' ) ) {
+				return 'romaskin';
+			}
+			if ( 1 === preg_match( '/ellipsetren|crosstrainer/', $haystack ) ) {
+				return 'ellipsetrener';
+			}
+			if ( 1 === preg_match( '/knestott|knebandasj/', $haystack ) ) {
+				return 'knestotte';
+			}
+			if ( 1 === preg_match( '/ankelstott|ankelskinn|ankelbandasj/', $haystack ) ) {
+				return 'ankelstotte';
+			}
+			return '';
+		};
+
+		$from_cat = $match( $cat_norm );
+		if ( '' !== $from_cat ) {
+			return $from_cat;
+		}
+		if ( '' === $cat_norm || in_array( $cat_norm, array( 'treningsutstyr', 'annet', 'uncategorized' ), true ) ) {
+			$from_title = $match( $fold( $title ) );
+			if ( '' !== $from_title ) {
+				return $from_title;
+			}
+		}
+
+		$slug = trim( (string) preg_replace( '/[^a-z0-9]+/', '-', $cat_norm ), '-' );
+		return '' !== $slug ? $slug : 'annet';
+	}
+
+	/**
+	 * Build a conservative canonical model key for safe cross-merchant SKU/EAN merging.
+	 *
+	 * Strips only generic category/noise words (preserving model suffixes, weights, and sizes)
+	 * and scopes by category group so distinct models or categories never collide.
+	 *
+	 * @param string $title    Product title.
+	 * @param string $brand    Explicit brand name (if known).
+	 * @param string $category Category term name.
+	 * @return string Canonical key like "sykkel::abilica-voyage-bt", or empty string when too generic.
+	 */
+	private static function build_canonical_model_key( string $title, string $brand, string $category ): string {
+		$fold = static function ( string $s ): string {
+			$s = mb_strtolower( trim( $s ), 'UTF-8' );
+			return str_replace( array( 'æ', 'ø', 'å' ), array( 'ae', 'o', 'a' ), $s );
+		};
+
+		$stop_tokens = array(
+			'tredemolle',
+			'treadmill',
+			'lamelltredemolle',
+			'motbakkemolle',
+			'gamolle',
+			'kontorgamolle',
+			'ergometersykkel',
+			'spinningsykkel',
+			'trimsykkel',
+			'treningssykkel',
+			'romaskin',
+			'ellipsetrener',
+			'crosstrainer',
+			'stakemaskin',
+			'treningsbenk',
+			'vektbenk',
+			'kneboystativ',
+			'knestotte',
+			'ankelstotte',
+			'ankelskinne',
+			'knebandasje',
+			'ankelbandasje',
+			'manualer',
+			'hantler',
+			'vektskive',
+			'vektstang',
+			'modell',
+			'nyhet',
+		);
+
+		$norm = $fold( $title );
+		$norm = (string) preg_replace( '/\bnordictrack[\s-]+commercial[\s-]+(\d+)\b/', 'nordictrack c $1', $norm );
+		$norm = (string) preg_replace( '/\b([a-z])-(\d+)\b/', '$1$2', $norm );
+
+		$raw_tokens = preg_split( '/[^a-z0-9]+/', $norm, -1, PREG_SPLIT_NO_EMPTY );
+		if ( ! is_array( $raw_tokens ) ) {
+			return '';
+		}
+
+		$tokens = array();
+		foreach ( $raw_tokens as $tok ) {
+			if ( in_array( $tok, $stop_tokens, true ) ) {
+				continue;
+			}
+			$tokens[] = $tok;
+		}
+
+		$brand_norm   = $fold( $brand );
+		$brand_tokens = preg_split( '/[^a-z0-9]+/', $brand_norm, -1, PREG_SPLIT_NO_EMPTY );
+		if ( is_array( $brand_tokens ) && ! empty( $brand_tokens ) && ! in_array( $brand_tokens[0], $tokens, true ) ) {
+			$tokens = array_merge( $brand_tokens, $tokens );
+		}
+
+		$model_slug = implode( '-', $tokens );
+		if ( count( $tokens ) < 2 || strlen( $model_slug ) < 6 ) {
+			return '';
+		}
+
+		return self::canonical_category_scope( $category, $title ) . '::' . $model_slug;
 	}
 
 	/**

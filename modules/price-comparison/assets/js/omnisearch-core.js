@@ -1526,31 +1526,50 @@
 	function resolveModalStoreMetrics(normalizedStores, lowestPrice) {
 		var list = Array.isArray(normalizedStores) ? normalizedStores : [];
 		var baseLowest = Number(lowestPrice || 0);
-		var maxPrice = baseLowest;
-		var hasExplicitBest = false;
+		var minPositive = Infinity;
+		var minInStock = Infinity;
+		var maxPrice = 0;
+		var hasInStockPositive = false;
 		var i, st, pVal;
 
 		for (i = 0; i < list.length; i++) {
 			st = list[i];
 			if (!st) continue;
 			pVal = Number(st.price || 0);
-			if (pVal > maxPrice) {
-				maxPrice = pVal;
-			}
-			if (st.isBest) {
-				hasExplicitBest = true;
+			if (pVal > 0) {
+				if (pVal < minPositive) {
+					minPositive = pVal;
+				}
+				if (pVal > maxPrice) {
+					maxPrice = pVal;
+				}
+				if (st.inStock !== false) {
+					hasInStockPositive = true;
+					if (pVal < minInStock) {
+						minInStock = pVal;
+					}
+				}
 			}
 		}
 
-		var markedStores = list.map(function (st, idx) {
-			var isBest = hasExplicitBest
-				? !!st.isBest
-				: (idx === 0 && st.inStock !== false && Number(st.price || 0) === baseLowest);
+		var targetBestPrice = hasInStockPositive
+			? minInStock
+			: (minPositive < Infinity ? minPositive : baseLowest);
+		var hasPriceSpread = targetBestPrice > 0 && maxPrice > targetBestPrice;
+		var samePrice = list.length > 1 && minPositive < Infinity && maxPrice === minPositive;
+
+		var markedStores = list.map(function (st) {
+			var p = Number(st.price || 0);
+			var eligible = hasInStockPositive ? (st.inStock !== false) : true;
+			var isBest = hasPriceSpread && eligible && p > 0 && p === targetBestPrice;
 			return Object.assign({}, st, { isBest: isBest });
 		});
 
 		return {
-			maxPrice: maxPrice,
+			lowestPrice: targetBestPrice > 0 ? targetBestPrice : baseLowest,
+			maxPrice: maxPrice > 0 ? maxPrice : baseLowest,
+			samePrice: samePrice,
+			hasPriceSpread: hasPriceSpread,
 			stores: markedStores
 		};
 	}
@@ -1689,11 +1708,11 @@
 					'<div class="ge-prod-modal-stores-head">' +
 						'<div>' +
 							'<div class="ge-prod-modal-multi-price">' +
-								'<span class="ge-prod-modal-multi-from">Fra ' + formatPrice(lowestPrice) + '</span>' +
+								'<span class="ge-prod-modal-multi-from">' + (storeMetrics.samePrice ? formatPrice(lowestPrice) : ('Fra ' + formatPrice(lowestPrice))) + '</span>' +
 								(save > 0 ? '<span class="ge-m3-savings-chip ge-savings-chip">Spar ' + formatPrice(save) + '</span>' : '') +
 							'</div>' +
 							'<p class="ge-prod-modal-stores-sub">Tilgjengelig hos ' + normalizedStores.length + ' butikker' +
-								(maxPrice > lowestPrice ? ' (' + formatPrice(lowestPrice) + ' – ' + formatPrice(maxPrice) + ')' : '') +
+								(storeMetrics.samePrice ? ' – samme pris' : (maxPrice > lowestPrice ? ' (' + formatPrice(lowestPrice) + ' – ' + formatPrice(maxPrice) + ')' : '')) +
 							'</p>' +
 						'</div>' +
 					'</div>' +

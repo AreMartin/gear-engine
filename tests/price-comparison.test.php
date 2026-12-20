@@ -567,7 +567,7 @@ $p_nt1->post_content = '';
 $mock_post_meta[9001] = array(
 	Gear_Engine_CPT::META_PRICE         => 24999,
 	Gear_Engine_CPT::META_MERCHANT      => 'TestShop A',
-	Gear_Engine_CPT::META_EAN           => '7099001',
+	Gear_Engine_CPT::META_EAN           => '7099000000001',
 	Gear_Engine_CPT::META_IN_STOCK      => 1,
 	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/nt1',
 );
@@ -580,7 +580,7 @@ $p_nt2->post_content = '';
 $mock_post_meta[9002] = array(
 	Gear_Engine_CPT::META_PRICE                  => 25999,
 	Gear_Engine_CPT::META_MERCHANT               => 'TestShop B',
-	Gear_Engine_CPT::META_EAN                    => '7099002',
+	Gear_Engine_CPT::META_EAN                    => '7099000000002',
 	Gear_Engine_CPT::META_IN_STOCK               => 1,
 	Gear_Engine_CPT::META_AFFILIATE_URL          => 'https://example.com/nt2',
 	Gear_Engine_CPT::META_SPEC_PREFIX . 'weight' => '195',
@@ -594,7 +594,7 @@ $p_ab->post_content = 'Stigning opptil 15 % og sammenleggbar design.';
 $mock_post_meta[9003] = array(
 	Gear_Engine_CPT::META_PRICE         => 34999,
 	Gear_Engine_CPT::META_MERCHANT      => 'TestShop C',
-	Gear_Engine_CPT::META_EAN           => '7099003',
+	Gear_Engine_CPT::META_EAN           => '7099000000003',
 	Gear_Engine_CPT::META_IN_STOCK      => 1,
 	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/ab',
 );
@@ -607,7 +607,7 @@ $p_comm->post_content = '';
 $mock_post_meta[9004] = array(
 	Gear_Engine_CPT::META_PRICE         => 24999,
 	Gear_Engine_CPT::META_MERCHANT      => 'TestShop D',
-	Gear_Engine_CPT::META_EAN           => '7099004',
+	Gear_Engine_CPT::META_EAN           => '7099000000004',
 	Gear_Engine_CPT::META_IN_STOCK      => 1,
 	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/comm',
 );
@@ -620,7 +620,7 @@ $p_x24_bike->post_content = '';
 $mock_post_meta[9005] = array(
 	Gear_Engine_CPT::META_PRICE         => 29999,
 	Gear_Engine_CPT::META_MERCHANT      => 'TestShop E',
-	Gear_Engine_CPT::META_EAN           => '7099005',
+	Gear_Engine_CPT::META_EAN           => '7099000000005',
 	Gear_Engine_CPT::META_IN_STOCK      => 1,
 	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/x24bike',
 );
@@ -633,7 +633,7 @@ $p_x24_tm->post_content = '';
 $mock_post_meta[9006] = array(
 	Gear_Engine_CPT::META_PRICE         => 44999,
 	Gear_Engine_CPT::META_MERCHANT      => 'TestShop F',
-	Gear_Engine_CPT::META_EAN           => '7099006',
+	Gear_Engine_CPT::META_EAN           => '7099000000006',
 	Gear_Engine_CPT::META_IN_STOCK      => 1,
 	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/x24tm',
 );
@@ -766,6 +766,119 @@ assert_test(
 $mock_query_posts = $prev_query_posts;
 unset( $mock_post_meta[9101], $mock_post_meta[9102], $mock_post_meta[9103], $mock_post_meta[9104] );
 unset( $mock_terms[9101], $mock_terms[9102], $mock_terms[9103], $mock_terms[9104] );
+
+// Test 28: Fair isBest badge for equal prices and 3-store ties
+$p_eq1               = new WP_Post();
+$p_eq1->ID           = 9201;
+$p_eq1->post_title   = 'Abilica - Bike 20 Ergometersykkel';
+$p_eq1->post_content = '';
+$mock_post_meta[9201] = array(
+	Gear_Engine_CPT::META_EAN           => '7051943746596',
+	Gear_Engine_CPT::META_PRICE         => 5499,
+	Gear_Engine_CPT::META_MERCHANT      => 'Abilica (Gymgrossisten)',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/bike20-gg',
+);
+$mock_terms[9201][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Treningssykler' ) );
+
+$p_eq2               = new WP_Post();
+$p_eq2->ID           = 9202;
+$p_eq2->post_title   = 'Abilica - Bike 20 Ergometersykkel';
+$p_eq2->post_content = '';
+$mock_post_meta[9202] = array(
+	Gear_Engine_CPT::META_EAN           => '7051943746596',
+	Gear_Engine_CPT::META_PRICE         => 5499,
+	Gear_Engine_CPT::META_MERCHANT      => 'Abilica (Treningspartner)',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/bike20-tp',
+);
+$mock_terms[9202][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Treningssykler' ) );
+
+$prev_query_posts = $mock_query_posts;
+$mock_query_posts = array( $p_eq1, $p_eq2 );
+$eq_feed          = Gear_Engine_Price_Comparison::get_feed();
+assert_test(
+	count( $eq_feed ) === 1
+	&& count( $eq_feed[0]['stores'] ) === 2
+	&& empty( $eq_feed[0]['stores'][0]['isBest'] )
+	&& empty( $eq_feed[0]['stores'][1]['isBest'] ),
+	'get_feed() sets isBest=false on all stores when all prices are identical'
+);
+
+$p_eq3               = new WP_Post();
+$p_eq3->ID           = 9203;
+$p_eq3->post_title   = 'Abilica - Bike 20 Ergometersykkel';
+$p_eq3->post_content = '';
+$mock_post_meta[9203] = array(
+	Gear_Engine_CPT::META_EAN           => '7051943746596',
+	Gear_Engine_CPT::META_PRICE         => 5999,
+	Gear_Engine_CPT::META_MERCHANT      => 'Abilica (Sportgymbutikken)',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/bike20-sgb',
+);
+$mock_terms[9203][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Treningssykler' ) );
+
+$mock_query_posts = array( $p_eq1, $p_eq2, $p_eq3 );
+$tie_feed         = Gear_Engine_Price_Comparison::get_feed();
+assert_test(
+	count( $tie_feed ) === 1
+	&& count( $tie_feed[0]['stores'] ) === 3
+	&& ! empty( $tie_feed[0]['stores'][0]['isBest'] )
+	&& ! empty( $tie_feed[0]['stores'][1]['isBest'] )
+	&& empty( $tie_feed[0]['stores'][2]['isBest'] ),
+	'get_feed() marks both tied lowest in-stock stores isBest=true when a pricier store exists'
+);
+
+// Test 29: Safe cross-merchant SKU/EAN merge & collision guards
+$mk_post = static function ( int $id, string $title, string $ean, float $price, string $merchant, string $cat ) use ( &$mock_post_meta, &$mock_terms ): WP_Post {
+	$p               = new WP_Post();
+	$p->ID           = $id;
+	$p->post_title   = $title;
+	$p->post_content = '';
+	$mock_post_meta[ $id ] = array(
+		Gear_Engine_CPT::META_EAN           => $ean,
+		Gear_Engine_CPT::META_PRICE         => $price,
+		Gear_Engine_CPT::META_MERCHANT      => $merchant,
+		Gear_Engine_CPT::META_IN_STOCK      => 1,
+		Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/' . $id,
+	);
+	$mock_terms[ $id ][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => $cat ) );
+	return $p;
+};
+
+$m_tp  = $mk_post( 9301, 'Abilica - Voyage BT Ergometersykkel', '373608', 6999, 'Treningspartner', 'Ergometersykler' );
+$m_gg  = $mk_post( 9302, 'Abilica Voyage BT', '7051943736085', 6999, 'Gymgrossisten', 'Treningssykler' );
+$m_sgb = $mk_post( 9303, 'Trimsykkel Voyage BT', '7051943736085', 6990, 'Abilica (Sportgymbutikken)', 'Treningssykler' );
+$mock_query_posts = array( $m_tp, $m_gg, $m_sgb );
+$merged_feed      = Gear_Engine_Price_Comparison::get_feed();
+assert_test(
+	count( $merged_feed ) === 1
+	&& count( $merged_feed[0]['stores'] ) === 3
+	&& ( $merged_feed[0]['ean'] ?? '' ) === '7051943736085'
+	&& (float) ( $merged_feed[0]['currentPrice'] ?? 0 ) === 6990.0,
+	'get_feed() merges TradeTracker SKU + GTIN listings across merchants and preserves canonical GTIN'
+);
+
+$g_gtin_a  = $mk_post( 9311, 'Abilica Voyage BT', '7051943736085', 6999, 'Gymgrossisten', 'Treningssykler' );
+$g_gtin_b  = $mk_post( 9312, 'Abilica Voyage BT', '7051943736099', 6999, 'Treningspartner', 'Treningssykler' );
+$g_same_a  = $mk_post( 9313, 'Abilica Voyage X', '111111', 5999, 'Treningspartner', 'Treningssykler' );
+$g_same_b  = $mk_post( 9314, 'Abilica Voyage X', '222222', 6499, 'Treningspartner', 'Treningssykler' );
+$g_model_a = $mk_post( 9315, 'Abilica Premium Voyage EMS Ergometersykkel', '416170', 9999, 'Treningspartner', 'Treningssykler' );
+$g_wt_a    = $mk_post( 9316, 'Casall Manual 5 kg', '5001', 299, 'Shop A', 'Manualer' );
+$g_wt_b    = $mk_post( 9317, 'Casall Manual 10 kg', '5002', 499, 'Shop B', 'Manualer' );
+$g_x24_b   = $mk_post( 9318, 'NordicTrack X24', '6001', 29999, 'Shop A', 'Ergometersykler' );
+$g_x24_t   = $mk_post( 9319, 'NordicTrack X24', '6002', 44999, 'Shop B', 'Tredemøller' );
+$mock_query_posts = array( $g_gtin_a, $g_gtin_b, $g_same_a, $g_same_b, $g_model_a, $g_wt_a, $g_wt_b, $g_x24_b, $g_x24_t );
+$guard_feed       = Gear_Engine_Price_Comparison::get_feed();
+assert_test(
+	count( $guard_feed ) === 9,
+	'get_feed() never merges distinct GTINs, same-shop SKUs, distinct models, distinct weights, or bike vs treadmill'
+);
+
+$mock_query_posts = $prev_query_posts;
+foreach ( array( 9201, 9202, 9203, 9301, 9302, 9303, 9311, 9312, 9313, 9314, 9315, 9316, 9317, 9318, 9319 ) as $tmp_id ) {
+	unset( $mock_post_meta[ $tmp_id ], $mock_terms[ $tmp_id ] );
+}
 
 echo "========================================================\n";
 if ( $failed === 0 ) {

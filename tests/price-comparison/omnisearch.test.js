@@ -152,7 +152,7 @@ check('inferDepartment handles multigym, kulde/varme, and word boundaries', func
 });
 
 // 6. AP3: resolveModalStoreMetrics (maxPrice & isBest when out-of-stock store is last)
-check('resolveModalStoreMetrics computes real maxPrice and respects explicit isBest', function () {
+check('resolveModalStoreMetrics computes real maxPrice and respects spread', function () {
 	const stores = [
 		{ shop: 'Shop A', price: 10990, inStock: true, isBest: true },
 		{ shop: 'Shop B', price: 13990, inStock: true, isBest: false },
@@ -160,11 +160,41 @@ check('resolveModalStoreMetrics computes real maxPrice and respects explicit isB
 	];
 	const metrics = api.resolveModalStoreMetrics(stores, 10990);
 	assert.strictEqual(metrics.maxPrice, 13990, 'maxPrice must ignore ordering and use highest store price');
-	assert.strictEqual(metrics.stores[0].isBest, true, 'Shop A (explicit isBest) stays best');
+	assert.strictEqual(metrics.samePrice, false);
+	assert.strictEqual(metrics.hasPriceSpread, true);
+	assert.strictEqual(metrics.stores[0].isBest, true, 'Shop A (lowest in-stock) stays best');
+	assert.strictEqual(metrics.stores[1].isBest, false);
 	assert.strictEqual(metrics.stores[2].isBest, false, 'Out-of-stock Shop C must not be marked best');
 });
 
-check('resolveModalStoreMetrics falls back to index 0 in-stock when isBest is absent', function () {
+check('resolveModalStoreMetrics clears isBest and sets samePrice when all stores match', function () {
+	const stores = [
+		{ shop: 'Gymgrossisten', price: 5499, inStock: true, isBest: true },
+		{ shop: 'Treningspartner', price: 5499, inStock: true, isBest: false }
+	];
+	const metrics = api.resolveModalStoreMetrics(stores, 5499);
+	assert.strictEqual(metrics.maxPrice, 5499);
+	assert.strictEqual(metrics.samePrice, true);
+	assert.strictEqual(metrics.hasPriceSpread, false);
+	assert.strictEqual(metrics.stores[0].isBest, false, 'No single store gets BEST PRIS on identical prices');
+	assert.strictEqual(metrics.stores[1].isBest, false);
+});
+
+check('resolveModalStoreMetrics marks all tied lowest in-stock stores when a pricier store exists', function () {
+	const stores = [
+		{ shop: 'Gymgrossisten', price: 5499, inStock: true },
+		{ shop: 'Treningspartner', price: 5499, inStock: true },
+		{ shop: 'Sportgymbutikken', price: 5999, inStock: true }
+	];
+	const metrics = api.resolveModalStoreMetrics(stores, 5499);
+	assert.strictEqual(metrics.samePrice, false);
+	assert.strictEqual(metrics.hasPriceSpread, true);
+	assert.strictEqual(metrics.stores[0].isBest, true);
+	assert.strictEqual(metrics.stores[1].isBest, true);
+	assert.strictEqual(metrics.stores[2].isBest, false);
+});
+
+check('resolveModalStoreMetrics clears isBest for tied in-stock stores when only cheaper store is out of stock', function () {
 	const stores = [
 		{ shop: 'Shop A', price: 5000, inStock: true },
 		{ shop: 'Shop B', price: 5000, inStock: true },
@@ -172,7 +202,8 @@ check('resolveModalStoreMetrics falls back to index 0 in-stock when isBest is ab
 	];
 	const metrics = api.resolveModalStoreMetrics(stores, 5000);
 	assert.strictEqual(metrics.maxPrice, 5000);
-	assert.strictEqual(metrics.stores[0].isBest, true);
+	assert.strictEqual(metrics.hasPriceSpread, false);
+	assert.strictEqual(metrics.stores[0].isBest, false);
 	assert.strictEqual(metrics.stores[1].isBest, false);
 	assert.strictEqual(metrics.stores[2].isBest, false);
 });
