@@ -102,11 +102,12 @@ class Gear_Engine_Gear_Picker {
 		$css_mtime     = file_exists( $base_path . 'css/gear-picker.css' ) ? filemtime( $base_path . 'css/gear-picker.css' ) : false;
 		$scoring_mtime = file_exists( $base_path . 'js/gear-picker-scoring.js' ) ? filemtime( $base_path . 'js/gear-picker-scoring.js' ) : false;
 		$js_mtime      = file_exists( $base_path . 'js/gear-picker.js' ) ? filemtime( $base_path . 'js/gear-picker.js' ) : false;
+		$hub_js_mtime  = file_exists( $base_path . 'js/gear-picker-hub.js' ) ? filemtime( $base_path . 'js/gear-picker-hub.js' ) : false;
 
-		wp_register_style( 'gear-engine-gear-picker', $base . 'css/gear-picker.css', array( 'gear-engine-tokens', 'gear-engine-google-sans', 'gear-engine-material-symbols' ), false !== $css_mtime ? (string) $css_mtime : GEAR_ENGINE_VERSION );
+		wp_register_style( 'gear-engine-gear-picker', $base . 'css/gear-picker.css', array( 'gear-engine-tokens', 'gear-engine-material-symbols' ), false !== $css_mtime ? (string) $css_mtime : GEAR_ENGINE_VERSION );
 		wp_register_script( 'gear-engine-gear-picker-scoring', $base . 'js/gear-picker-scoring.js', array(), false !== $scoring_mtime ? (string) $scoring_mtime : GEAR_ENGINE_VERSION, true );
 		wp_register_script( 'gear-engine-gear-picker', $base . 'js/gear-picker.js', array( 'gear-engine-gear-picker-scoring' ), false !== $js_mtime ? (string) $js_mtime : GEAR_ENGINE_VERSION, true );
-		wp_register_script( 'gear-engine-gear-picker-hub', $base . 'js/gear-picker-hub.js', array(), false !== $js_mtime ? (string) $js_mtime : GEAR_ENGINE_VERSION, true );
+		wp_register_script( 'gear-engine-gear-picker-hub', $base . 'js/gear-picker-hub.js', array(), false !== $hub_js_mtime ? (string) $hub_js_mtime : GEAR_ENGINE_VERSION, true );
 	}
 
 	/**
@@ -128,9 +129,10 @@ class Gear_Engine_Gear_Picker {
 		if ( class_exists( 'Gear_Engine_Sync_Engine' ) && Gear_Engine_Sync_Engine::is_bulk_syncing() ) {
 			return;
 		}
-		self::$product_counts_cache = null;
-		self::$enriched_cache       = array();
-		self::$enriched_all_cache   = null;
+		self::$product_counts_cache      = null;
+		self::$enriched_cache            = array();
+		self::$enriched_all_cache        = null;
+		self::$enriched_norm_index_cache = array();
 		if ( function_exists( 'update_option' ) ) {
 			update_option( self::OPTION_CACHE_VERSION, time(), false );
 		}
@@ -465,8 +467,22 @@ class Gear_Engine_Gear_Picker {
 	 * @return array{item: array<string, mixed>|null, reason: string}
 	 */
 	public static function evaluate_post( WP_Post $post, array $config, bool $has_scope = false ): array {
-		$terms = wp_get_post_terms( $post->ID, Gear_Engine_CPT::TAXONOMY, array( 'fields' => 'names' ) );
-		$terms = is_wp_error( $terms ) ? array() : $terms;
+		$terms = array();
+		if ( function_exists( 'get_the_terms' ) ) {
+			$raw_terms = get_the_terms( $post->ID, Gear_Engine_CPT::TAXONOMY );
+			if ( ! is_wp_error( $raw_terms ) && is_array( $raw_terms ) ) {
+				foreach ( $raw_terms as $term_obj ) {
+					if ( is_object( $term_obj ) && isset( $term_obj->name ) ) {
+						$terms[] = (string) $term_obj->name;
+					} elseif ( is_string( $term_obj ) ) {
+						$terms[] = $term_obj;
+					}
+				}
+			}
+		} elseif ( function_exists( 'wp_get_post_terms' ) ) {
+			$raw_terms = wp_get_post_terms( $post->ID, Gear_Engine_CPT::TAXONOMY, array( 'fields' => 'names' ) );
+			$terms     = is_wp_error( $raw_terms ) ? array() : (array) $raw_terms;
+		}
 		$title = wp_strip_all_tags( html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' ) );
 
 		$reason = self::match_reason( $title, $terms, (array) $config['match'], $has_scope );
@@ -1654,8 +1670,8 @@ class Gear_Engine_Gear_Picker {
 
 		wp_enqueue_style( 'gear-engine-gear-picker' );
 		wp_enqueue_script( 'gear-engine-gear-picker' );
-		wp_enqueue_style( 'gear-engine-price-comparison' );
-		wp_enqueue_script( 'gear-engine-price-comparison' );
+		wp_enqueue_style( 'gear-engine-omnisearch' );
+		wp_enqueue_script( 'gear-engine-omnisearch' );
 
 		ob_start();
 		include GEAR_ENGINE_PATH . 'modules/gear-picker/templates/picker-container.php';

@@ -4,6 +4,10 @@
  * Run with: C:\php\php.exe tests/price-comparison.test.php
  */
 
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
 define( 'ABSPATH', __DIR__ . '/../' );
 define( 'GEAR_ENGINE_PATH', ABSPATH );
 define( 'GEAR_ENGINE_URL', 'http://example.com/' );
@@ -165,6 +169,14 @@ $module->register_assets();
 $html   = $module->render( array() );
 
 assert_test(
+	$registered_assets['style']['gear-engine-omnisearch'] === (string) filemtime( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/css/omnisearch-modal.css' ),
+	'Omnisearch stylesheet uses file modification time for cache busting'
+);
+assert_test(
+	$registered_assets['script']['gear-engine-omnisearch'] === (string) filemtime( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/js/omnisearch-core.js' ),
+	'Omnisearch script uses file modification time for cache busting'
+);
+assert_test(
 	$registered_assets['style']['gear-engine-price-comparison'] === (string) filemtime( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/css/price-comparison.css' ),
 	'Price comparison stylesheet uses file modification time for cache busting'
 );
@@ -193,9 +205,22 @@ assert_test( $sorted_by_savings[1]['brand'] === 'Concept2', 'Second savings prod
 $sole_savings = $sorted_by_savings[0]['originalPrice'] - $sorted_by_savings[0]['currentPrice'];
 assert_test( $sole_savings === 4394, 'Sole F85 savings calculated to exactly 4394,-' );
 
-// 5. Del 1: UI Assets & markup verification
-$css_content = file_get_contents( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/css/price-comparison.css' );
-$js_content  = file_get_contents( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/js/price-comparison.js' );
+// 5. Del 1: UI Assets & markup verification (split Omnisearch core + Catalog add-on)
+$omni_css_content = file_get_contents( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/css/omnisearch-modal.css' );
+$omni_js_content  = file_get_contents( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/js/omnisearch-core.js' );
+$cat_css_content  = file_get_contents( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/css/price-comparison.css' );
+$cat_js_content   = file_get_contents( GEAR_ENGINE_PATH . 'modules/price-comparison/assets/js/price-comparison.js' );
+$css_content      = $omni_css_content . "\n" . $cat_css_content;
+$js_content       = $omni_js_content . "\n" . $cat_js_content;
+
+assert_test(
+	strpos( $omni_css_content, '.ge-m3-search-suggest' ) !== false
+	&& strpos( $omni_css_content, '.ge-product-modal-card' ) !== false
+	&& strpos( $omni_css_content, '.ge-prod-modal-hero' ) !== false
+	&& strlen( $omni_js_content ) < 110000
+	&& strlen( $omni_css_content ) < 50000,
+	'Split Omnisearch bundle contains search & 840px modal styles at drastically reduced weight'
+);
 
 assert_test( strpos( $css_content, 'ge-comp-view-toggle-wrap' ) !== false, 'CSS contains .ge-comp-view-toggle-wrap' );
 assert_test( strpos( $css_content, 'ge-savings-chip' ) !== false, 'CSS contains .ge-savings-chip styling' );

@@ -3,6 +3,10 @@
  * Gear picker tests. Run with: php tests/gear-picker/gear-picker.test.php
  */
 
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
 define( 'ABSPATH', __DIR__ . '/../../' );
 define( 'GEAR_ENGINE_PATH', ABSPATH );
 define( 'GEAR_ENGINE_URL', 'http://example.com/' );
@@ -901,16 +905,18 @@ Gear_Engine_Gear_Picker::maybe_flush_cache_on_delete( 502, $gear_post );
 t( 'deleted_post: ignores post/page and flushes cache only for exercise_gear',
 	0 === $calls_after_non_gear && 1 === $GLOBALS['_test_update_option_calls'] );
 
-// Asset enqueuing: render() loads gear-picker and shared price-comparison modal assets.
+// Asset enqueuing: render() loads gear-picker and lightweight shared omnisearch/840px modal assets (not full catalog).
 $GLOBALS['_test_enqueued_styles']  = array();
 $GLOBALS['_test_enqueued_scripts'] = array();
 $picker_instance = new Gear_Engine_Gear_Picker();
 $rendered_picker = $picker_instance->render( array( 'type' => 'treadmill' ) );
-t( 'render: enqueues gear-engine-gear-picker and shared gear-engine-price-comparison modal assets',
+t( 'render: enqueues gear-engine-gear-picker and shared gear-engine-omnisearch modal assets (without catalog)',
 	in_array( 'gear-engine-gear-picker', $GLOBALS['_test_enqueued_styles'], true )
 	&& in_array( 'gear-engine-gear-picker', $GLOBALS['_test_enqueued_scripts'], true )
-	&& in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_styles'], true )
-	&& in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_scripts'], true )
+	&& in_array( 'gear-engine-omnisearch', $GLOBALS['_test_enqueued_styles'], true )
+	&& in_array( 'gear-engine-omnisearch', $GLOBALS['_test_enqueued_scripts'], true )
+	&& ! in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_styles'], true )
+	&& ! in_array( 'gear-engine-price-comparison', $GLOBALS['_test_enqueued_scripts'], true )
 	&& false !== strpos( $rendered_picker, 'gear-engine-picker' ) );
 $picker_js_src = (string) file_get_contents( __DIR__ . '/../../modules/gear-picker/assets/js/gear-picker.js' );
 t( 'detail: routes Detaljer button through shared GearEnginePriceComparison.openProductModal with hidePickerLink',
@@ -967,7 +973,7 @@ t( 'get_enriched_raw_for_title: Abilica Elite T 950 preserves explicit null incl
 	&& null === $raw_ab['incline']
 	&& false === ( $raw_ab['foldable'] ?? null ) );
 
-$price_comp_js_src = (string) file_get_contents( __DIR__ . '/../../modules/price-comparison/assets/js/price-comparison.js' );
+$price_comp_js_src = (string) file_get_contents( __DIR__ . '/../../modules/price-comparison/assets/js/omnisearch-core.js' );
 t( 'modal specs: gear-picker.js uses shared buildDetailSpecs in both renderDetailSheet and openProductModal',
 	substr_count( $picker_js_src, 'buildDetailSpecs( prod )' ) >= 2 );
 t( 'modal specs: price-comparison.js preserves passed modalSpecs when opening via standaloneModalCtrl',
@@ -1216,5 +1222,21 @@ t( 'multigym: excludes Keiser Base Floor Mount',
 	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Keiser - Base Floor Mount, Black - Functional Trainer', array( 'Kabelmaskin' ), $mg_cfg['match'] ) );
 t( 'multigym: excludes Inspire Ekstra vektmagasin',
 	'excluded' === Gear_Engine_Gear_Picker::match_reason( 'Inspire fitness - Ekstra vektmagasin 2 x 22,6 kg', array( 'Multigym' ), $mg_cfg['match'] ) );
+
+// Regression (WP1): evaluate_post() uses primed get_the_terms() and flush_cache() clears $enriched_norm_index_cache.
+$GLOBALS['_test_get_the_terms'][705] = array( (object) array( 'name' => 'Tredemølle' ) );
+$term_eval_post = $make_mock_gear_post( 705, 'Abilica Stream Tredemølle', 12990 );
+$eval_res = Gear_Engine_Gear_Picker::evaluate_post( $term_eval_post, Gear_Engine_Gear_Picker::get_config( 'treadmill' ) );
+t( 'evaluate_post: reads category via primed get_the_terms()',
+	null !== $eval_res['item'] && 'Tredemølle' === ( $eval_res['item']['category'] ?? '' ) );
+unset( $GLOBALS['_test_get_the_terms'][705] );
+
+$norm_prop = new ReflectionProperty( 'Gear_Engine_Gear_Picker', 'enriched_norm_index_cache' );
+$norm_prop->setValue( null, array( 'treadmill' => array( 'abc' => array( 'weight' => 150 ) ) ) );
+Gear_Engine_Gear_Picker::flush_cache();
+t( 'flush_cache: clears enriched_norm_index_cache', array() === $norm_prop->getValue() );
+
+$rehab_cfg = Gear_Engine_Gear_Picker::get_config( 'rehab-guide' );
+t( 'rehab-guide: dedupe_variants is enabled', ! empty( $rehab_cfg['match']['dedupe_variants'] ) );
 
 exit( $failures ? 1 : 0 );

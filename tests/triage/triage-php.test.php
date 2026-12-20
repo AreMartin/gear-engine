@@ -5,6 +5,10 @@
  * Covers config validation, base path sanitising, region URLs and picker/quiz rendering.
  */
 
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
 define( 'ABSPATH', __DIR__ . '/../../' );
 define( 'GEAR_ENGINE_PATH', ABSPATH );
 define( 'GEAR_ENGINE_URL', 'http://example.com/wp-content/plugins/gear-engine/' );

@@ -56,7 +56,7 @@ class Gear_Engine_Price_Comparison {
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
 		add_action( 'save_post_' . Gear_Engine_CPT::POST_TYPE, array( __CLASS__, 'flush_cache' ) );
-		add_action( 'save_post_post', array( __CLASS__, 'flush_articles_cache' ) );
+		add_action( 'save_post_post', array( __CLASS__, 'maybe_flush_articles_cache_on_save' ), 10, 2 );
 		add_action( 'deleted_post', array( __CLASS__, 'maybe_flush_cache_on_delete' ), 10, 2 );
 		add_action( 'deleted_post', array( __CLASS__, 'maybe_flush_articles_cache_on_delete' ), 10, 2 );
 	}
@@ -110,28 +110,45 @@ class Gear_Engine_Price_Comparison {
 	 * @return void
 	 */
 	public function register_assets(): void {
-		$base_url  = GEAR_ENGINE_URL . 'modules/price-comparison/assets/';
-		$base_path = GEAR_ENGINE_PATH . 'modules/price-comparison/assets/';
-		$css_path  = $base_path . 'css/price-comparison.css';
-		$js_path   = $base_path . 'js/price-comparison.js';
-		$css_mtime = file_exists( $css_path ) ? filemtime( $css_path ) : false;
-		$js_mtime  = file_exists( $js_path ) ? filemtime( $js_path ) : false;
+		$base_url       = GEAR_ENGINE_URL . 'modules/price-comparison/assets/';
+		$base_path      = GEAR_ENGINE_PATH . 'modules/price-comparison/assets/';
+		$omni_css_path  = $base_path . 'css/omnisearch-modal.css';
+		$omni_js_path   = $base_path . 'js/omnisearch-core.js';
+		$omni_css_mtime = file_exists( $omni_css_path ) ? filemtime( $omni_css_path ) : false;
+		$omni_js_mtime  = file_exists( $omni_js_path ) ? filemtime( $omni_js_path ) : false;
+		$css_path       = $base_path . 'css/price-comparison.css';
+		$js_path        = $base_path . 'js/price-comparison.js';
+		$css_mtime      = file_exists( $css_path ) ? filemtime( $css_path ) : false;
+		$js_mtime       = file_exists( $js_path ) ? filemtime( $js_path ) : false;
 
-		// Note: 'gear-engine-google-sans' is registered centrally in gear_engine_register_shared_assets().
+		// Lightweight shared Omnisearch + 840px Product Detail Modal bundle.
+		wp_register_style(
+			'gear-engine-omnisearch',
+			$base_url . 'css/omnisearch-modal.css',
+			array( 'gear-engine-tokens', 'gear-engine-material-symbols' ),
+			false !== $omni_css_mtime ? (string) $omni_css_mtime : GEAR_ENGINE_VERSION
+		);
 
-		// Note: 'gear-engine-material-symbols' is registered centrally in gear_engine_register_shared_assets().
+		wp_register_script(
+			'gear-engine-omnisearch',
+			$base_url . 'js/omnisearch-core.js',
+			array(),
+			false !== $omni_js_mtime ? (string) $omni_js_mtime : GEAR_ENGINE_VERSION,
+			true
+		);
 
+		// Catalog add-on loaded only by [gear_engine_price_comparison].
 		wp_register_style(
 			'gear-engine-price-comparison',
 			$base_url . 'css/price-comparison.css',
-			array( 'gear-engine-tokens', 'gear-engine-google-sans', 'gear-engine-material-symbols' ),
+			array( 'gear-engine-omnisearch' ),
 			false !== $css_mtime ? (string) $css_mtime : GEAR_ENGINE_VERSION
 		);
 
 		wp_register_script(
 			'gear-engine-price-comparison',
 			$base_url . 'js/price-comparison.js',
-			array(),
+			array( 'gear-engine-omnisearch' ),
 			false !== $js_mtime ? (string) $js_mtime : GEAR_ENGINE_VERSION,
 			true
 		);
@@ -180,6 +197,26 @@ class Gear_Engine_Price_Comparison {
 			return;
 		}
 		self::flush_cache();
+	}
+
+	/**
+	 * Flush articles search index cache on publish/update, ignoring revisions, autosaves, and auto-drafts.
+	 *
+	 * @param int          $post_id Post ID.
+	 * @param WP_Post|null $post    Post object when provided by core.
+	 * @return void
+	 */
+	public static function maybe_flush_articles_cache_on_save( int $post_id, $post = null ): void {
+		if ( function_exists( 'wp_is_post_revision' ) && wp_is_post_revision( $post_id ) ) {
+			return;
+		}
+		if ( function_exists( 'wp_is_post_autosave' ) && wp_is_post_autosave( $post_id ) ) {
+			return;
+		}
+		if ( $post instanceof WP_Post && 'auto-draft' === $post->post_status ) {
+			return;
+		}
+		self::flush_articles_cache();
 	}
 
 	/**
@@ -616,12 +653,27 @@ class Gear_Engine_Price_Comparison {
 			? '_' . substr( Gear_Engine_Gear_Picker::get_all_enriched_signature(), 0, 8 )
 			: '';
 		$cache_key     = 'gear_engine_price_comparison_feed_v6_' . $cache_version . $enriched_sig;
+		$stale_key     = 'gear_engine_price_comparison_feed_stale';
+		$lock_key      = 'gear_engine_pc_feed_building';
 		$cached        = get_transient( $cache_key );
 
-		if ( is_array( $cached ) && ! empty( $cached ) ) {
+		if ( is_array( $cached ) ) {
 			return $cached;
 		}
 
+		// Stampede guard: if another worker is rebuilding, serve stale cached feed when available.
+		$can_lock = function_exists( 'get_transient' ) && function_exists( 'set_transient' ) && function_exists( 'delete_transient' );
+		if ( $can_lock && get_transient( $lock_key ) ) {
+			$stale = get_transient( $stale_key );
+			if ( is_array( $stale ) && ! empty( $stale ) ) {
+				return $stale;
+			}
+		}
+		if ( $can_lock ) {
+			set_transient( $lock_key, 1, 20 );
+		}
+
+		try {
 		$posts = Gear_Engine_Product_Service::get_raw_posts(
 			array(
 				'posts_per_page' => (int) apply_filters( 'gear_engine_price_comparison_max_products', 2500 ),
@@ -629,7 +681,11 @@ class Gear_Engine_Price_Comparison {
 		);
 
 		if ( empty( $posts ) ) {
-			return self::get_fallback_products();
+			$empty_result = apply_filters( 'gear_engine_price_comparison_use_fallback', false ) ? self::get_fallback_products() : array();
+			if ( empty( $empty_result ) ) {
+				set_transient( $cache_key, array(), defined( 'MINUTE_IN_SECONDS' ) ? 5 * MINUTE_IN_SECONDS : 300 );
+			}
+			return $empty_result;
 		}
 
 		// First pass: collect merchant offers per EAN/clean name to build stores array, compute otherShops,
@@ -920,11 +976,21 @@ class Gear_Engine_Price_Comparison {
 		}
 
 		if ( empty( $feed ) ) {
-			$feed = self::get_fallback_products();
+			$empty_result = apply_filters( 'gear_engine_price_comparison_use_fallback', false ) ? self::get_fallback_products() : array();
+			if ( empty( $empty_result ) ) {
+				set_transient( $cache_key, array(), defined( 'MINUTE_IN_SECONDS' ) ? 5 * MINUTE_IN_SECONDS : 300 );
+			}
+			return $empty_result;
 		}
 
 		set_transient( $cache_key, $feed, HOUR_IN_SECONDS );
+		set_transient( $stale_key, $feed, 6 * HOUR_IN_SECONDS );
 		return $feed;
+		} finally {
+			if ( $can_lock ) {
+				delete_transient( $lock_key );
+			}
+		}
 	}
 
 	/**
@@ -1646,8 +1712,8 @@ class Gear_Engine_Price_Comparison {
 		);
 
 		wp_enqueue_style( 'gear-engine-tokens' );
-		wp_enqueue_style( 'gear-engine-price-comparison' );
-		wp_enqueue_script( 'gear-engine-price-comparison' );
+		wp_enqueue_style( 'gear-engine-omnisearch' );
+		wp_enqueue_script( 'gear-engine-omnisearch' );
 
 		$cache_ver            = (int) get_option( self::OPTION_CACHE_VERSION, 0 ) . '_' . (int) get_option( self::OPTION_ARTICLES_CACHE_VERSION, 0 );
 		$base_rest_url        = function_exists( 'rest_url' ) ? rest_url( 'gear-engine/v1/search-feed' ) : ( function_exists( 'home_url' ) ? home_url( '/wp-json/gear-engine/v1/search-feed' ) : '/wp-json/gear-engine/v1/search-feed' );

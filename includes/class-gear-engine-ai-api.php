@@ -45,6 +45,16 @@ class Gear_Engine_AI_API {
 	}
 
 	/**
+	 * Permission callback for Gear Engine AI REST endpoints.
+	 *
+	 * @return bool
+	 */
+	public function check_rest_permission(): bool {
+		$allowed = current_user_can( 'edit_posts' );
+		return (bool) apply_filters( 'gear_engine_ai_api_permission', $allowed );
+	}
+
+	/**
 	 * Register custom REST API routes.
 	 *
 	 * @return void
@@ -56,15 +66,19 @@ class Gear_Engine_AI_API {
 			'/recommendation',
 			array(
 				array(
-					'methods'             => array( 'POST', 'GET' ),
+					'methods'             => 'POST',
 					'callback'            => array( $this, 'handle_recommendation_request' ),
-					'permission_callback' => '__return_true',
+					'permission_callback' => array( $this, 'check_rest_permission' ),
 					'args'                => array(
 						'context'    => array(
 							'required'          => true,
 							'description'       => __( 'Quiz answers, training goals, or user constraints.', 'gear-engine' ),
 							'validate_callback' => function( $param ) {
-								return ! empty( $param );
+								if ( empty( $param ) ) {
+									return false;
+								}
+								$serialized = is_string( $param ) ? $param : wp_json_encode( $param );
+								return is_string( $serialized ) && mb_strlen( $serialized, 'UTF-8' ) <= 2000;
 							},
 						),
 						'product_id' => array(
@@ -98,7 +112,7 @@ class Gear_Engine_AI_API {
 				array(
 					'methods'             => 'GET',
 					'callback'            => array( $this, 'handle_gear_catalog_request' ),
-					'permission_callback' => '__return_true',
+					'permission_callback' => array( $this, 'check_rest_permission' ),
 					'args'                => array(
 						'category'  => array(
 							'required'          => false,
@@ -208,13 +222,17 @@ class Gear_Engine_AI_API {
 		// Cache miss: Call active AI provider for 3-5 variations.
 		$variations = $this->call_google_ai_studio( $product, $context_str );
 
-		// Ensure we have a valid array of variations.
+		// Ensure we have a valid array of variations; never cache fallback responses for 30 days.
+		$is_fallback = false;
 		if ( empty( $variations ) || ! is_array( $variations ) ) {
-			$variations = $this->generate_fallback_variations( $product, $context_str );
+			$variations  = $this->generate_fallback_variations( $product, $context_str );
+			$is_fallback = true;
 		}
 
-		// Store variations array in transient for 30 days.
-		set_transient( $cache_key, $variations, self::CACHE_TTL );
+		// Store real AI variations in transient for 30 days.
+		if ( ! $is_fallback ) {
+			set_transient( $cache_key, $variations, self::CACHE_TTL );
+		}
 
 		// Randomly return one variation.
 		$selected_pitch = $variations[ array_rand( $variations ) ];

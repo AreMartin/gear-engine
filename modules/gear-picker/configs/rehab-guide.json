@@ -2,6 +2,7 @@
 	"id": "rehab-guide",
 	"label": "Rehab & Hjelpemidler",
 	"match": {
+		"dedupe_variants": true,
 		"include": [
 			"knestøtte",
 			"knebandasje",

@@ -26,7 +26,6 @@ class Gear_Engine_Gutenberg_Block {
 	 */
 	public function __construct() {
 		add_action( 'init', array( $this, 'register_block' ) );
-		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_frontend_assets' ) );
 		add_shortcode( 'gear_product', array( $this, 'render_shortcode' ) );
 	}
 
@@ -185,8 +184,16 @@ class Gear_Engine_Gutenberg_Block {
 			return '';
 		}
 
-		// Ensure CSS is loaded.
-		wp_enqueue_style( 'gae-product-card-css', GEAR_ENGINE_URL . 'assets/css/product-card.css', array(), self::get_asset_version( 'assets/css/product-card.css' ) );
+		// Ensure CSS is loaded via the single registered block stylesheet handle.
+		if ( function_exists( 'wp_style_is' ) && ! wp_style_is( 'gae-block-style', 'registered' ) ) {
+			wp_register_style(
+				'gae-block-style',
+				GEAR_ENGINE_URL . 'assets/css/product-card.css',
+				array(),
+				self::get_asset_version( 'assets/css/product-card.css' )
+			);
+		}
+		wp_enqueue_style( 'gae-block-style' );
 
 		// Determine AI insights summary text.
 		$ai_pitch = '';

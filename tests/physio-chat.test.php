@@ -9,6 +9,10 @@
 
 declare(strict_types=1);
 
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
 define( 'ABSPATH', __DIR__ . '/../' );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );

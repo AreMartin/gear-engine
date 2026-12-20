@@ -678,6 +678,7 @@ class Gear_Engine_Settings {
 		if ( ! $chat_on ) {
 			$disabled['Gear_Engine_Physio_Chat']        = true;
 			$disabled['Gear_Engine_Exercise_Selection'] = true;
+			$disabled['Gear_Engine_AI_API']             = true;
 		}
 
 		if ( empty( $disabled ) ) {
@@ -704,9 +705,13 @@ class Gear_Engine_Settings {
 		if ( ! is_scalar( $value ) ) {
 			return '';
 		}
-		$url = html_entity_decode( trim( (string) $value ), ENT_QUOTES, 'UTF-8' );
-		$url = str_replace( '&amp;', '&', $url );
-		return esc_url_raw( $url );
+		$url       = html_entity_decode( trim( (string) $value ), ENT_QUOTES, 'UTF-8' );
+		$url       = str_replace( '&amp;', '&', $url );
+		$sanitized = esc_url_raw( $url, array( 'http', 'https' ) );
+		if ( ! preg_match( '#^https?://#i', $sanitized ) ) {
+			return '';
+		}
+		return $sanitized;
 	}
 
 	/**

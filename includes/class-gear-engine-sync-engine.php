@@ -365,6 +365,9 @@ class Gear_Engine_Sync_Engine {
 				$prev_total_capped          = false;
 				if ( $in_cron && isset( $cursor[ $source_name ]['scanned'] ) && ( time() - (int) ( $cursor[ $source_name ]['ts'] ?? 0 ) ) < 6 * HOUR_IN_SECONDS ) {
 					$feed_rules['start_offset'] = max( 0, (int) $cursor[ $source_name ]['scanned'] );
+					if ( $feed_rules['start_offset'] > 0 && (int) ( $feed_rules['max_scan_items'] ?? 0 ) > 0 ) {
+						$feed_rules['max_scan_items'] = $feed_rules['start_offset'] + (int) $feed_rules['max_scan_items'];
+					}
 					$seen_eans_file             = (string) ( $cursor[ $source_name ]['seen_eans_file'] ?? '' );
 					$prev_had_error             = ! empty( $cursor[ $source_name ]['had_error'] );
 					$prev_total_capped          = ! empty( $cursor[ $source_name ]['total_capped'] );
@@ -441,24 +444,41 @@ class Gear_Engine_Sync_Engine {
 				// Background runs queue a follow-up chunk. Manual dashboard runs
 				// keep their one-shot "this run" semantics and touch no cursors.
 				if ( $in_cron ) {
-					$cursor[ $source_name ] = array(
-						'scanned'        => (int) ( $report['feed_scanned'] ?? 0 ),
-						'ts'             => time(),
-						'seen_eans_file' => $seen_eans_file,
-						'had_error'      => $feed_had_error,
-						'total_capped'   => $feed_total_capped,
-					);
-					if ( ! empty( $completed_feeds ) ) {
-						$cursor['__completed'] = $completed_feeds;
-					}
-					update_option( self::CURSOR_OPTION, $cursor, false );
-					// Prefer Action Scheduler; fall back to WP-Cron when absent.
-					if ( function_exists( 'as_schedule_single_action' ) ) {
-						if ( ! function_exists( 'as_next_scheduled_action' ) || ! as_next_scheduled_action( self::CONTINUE_HOOK ) ) {
-							as_schedule_single_action( time() + 60, self::CONTINUE_HOOK );
+					$start_offset     = max( 0, (int) ( $feed_rules['start_offset'] ?? 0 ) );
+					$new_scanned      = (int) ( $report['feed_scanned'] ?? 0 );
+					$delta_scan       = max( 0, $new_scanned - $start_offset );
+					$only_scan_stall  = ( ! empty( $report['scan_capped'] ) && empty( $report['batch_capped'] ) && 0 === $delta_scan );
+					if ( ! $only_scan_stall ) {
+						$cursor[ $source_name ] = array(
+							'scanned'        => $new_scanned,
+							'ts'             => time(),
+							'seen_eans_file' => $seen_eans_file,
+							'had_error'      => $feed_had_error,
+							'total_capped'   => $feed_total_capped,
+						);
+						if ( ! empty( $completed_feeds ) ) {
+							$cursor['__completed'] = $completed_feeds;
 						}
-					} elseif ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_single_event' ) && ! wp_next_scheduled( self::CONTINUE_HOOK ) ) {
-						wp_schedule_single_event( time() + 60, self::CONTINUE_HOOK );
+						update_option( self::CURSOR_OPTION, $cursor, false );
+						// Prefer Action Scheduler; fall back to WP-Cron when absent.
+						if ( function_exists( 'as_schedule_single_action' ) ) {
+							if ( ! function_exists( 'as_next_scheduled_action' ) || ! as_next_scheduled_action( self::CONTINUE_HOOK, array(), 'gear-engine' ) ) {
+								as_schedule_single_action( time() + 60, self::CONTINUE_HOOK, array(), 'gear-engine' );
+							}
+						} elseif ( function_exists( 'wp_next_scheduled' ) && function_exists( 'wp_schedule_single_event' ) && ! wp_next_scheduled( self::CONTINUE_HOOK ) ) {
+							wp_schedule_single_event( time() + 60, self::CONTINUE_HOOK );
+						}
+					} else {
+						unset( $cursor[ $source_name ] );
+						if ( ! empty( $completed_feeds ) ) {
+							$cursor['__completed'] = $completed_feeds;
+						}
+						if ( ! empty( $cursor ) ) {
+							update_option( self::CURSOR_OPTION, $cursor, false );
+						} else {
+							delete_option( self::CURSOR_OPTION );
+						}
+						$any_feed_capped = false;
 					}
 				}
 
@@ -725,7 +745,7 @@ class Gear_Engine_Sync_Engine {
 	 */
 	public function queue_background_sync(): string {
 		if ( function_exists( 'as_enqueue_async_action' ) ) {
-			as_enqueue_async_action( self::CRON_HOOK );
+			as_enqueue_async_action( self::CRON_HOOK, array(), 'gear-engine' );
 			return 'action_scheduler';
 		}
 		if ( function_exists( 'wp_schedule_single_event' ) ) {
@@ -742,7 +762,7 @@ class Gear_Engine_Sync_Engine {
 	 */
 	public static function ensure_daily_schedule(): void {
 		if ( function_exists( 'as_schedule_recurring_action' ) ) {
-			if ( ! function_exists( 'as_next_scheduled_action' ) || ! as_next_scheduled_action( self::CRON_HOOK ) ) {
+			if ( ! function_exists( 'as_next_scheduled_action' ) || ! as_next_scheduled_action( self::CRON_HOOK, array(), 'gear-engine' ) ) {
 				as_schedule_recurring_action( time() + HOUR_IN_SECONDS, DAY_IN_SECONDS, self::CRON_HOOK, array(), 'gear-engine' );
 			}
 			if ( function_exists( 'wp_clear_scheduled_hook' ) && function_exists( 'wp_next_scheduled' ) && wp_next_scheduled( self::CRON_HOOK ) ) {
@@ -1115,9 +1135,33 @@ class Gear_Engine_Sync_Engine {
 				}
 				$session['tmp_file'] = $this->adopt_temp_file( (string) $download_result );
 				$session['is_tmp']   = true;
-			} else {
+			} elseif ( 'cli' === PHP_SAPI || ( defined( 'GEAR_ENGINE_TESTING' ) && GEAR_ENGINE_TESTING ) ) {
 				$session['tmp_file'] = $feed_source;
 				$session['is_tmp']   = false;
+			} else {
+				$err_msg                       = sprintf( '[%s] Invalid feed URL (only http/https URLs are allowed).', $source_name );
+				$session['totals']['errors'][] = $err_msg;
+				$this->update_feed_stat(
+					$source_name,
+					array(
+						'last_synced'         => current_time( 'mysql' ),
+						'scanned'             => 0,
+						'inserted'            => 0,
+						'updated'             => 0,
+						'unchanged'           => 0,
+						'skipped'             => 0,
+						'marked_out_of_stock' => 0,
+						'last_error'          => $err_msg,
+					)
+				);
+				$session['feed_index']++;
+				$session['offset']      = 0;
+				$session['byte_offset'] = 0;
+				if ( ! empty( $session['seen_eans_file'] ) && file_exists( (string) $session['seen_eans_file'] ) ) {
+					@unlink( (string) $session['seen_eans_file'] ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
+				}
+				$session['seen_eans_file'] = '';
+				return $this->finalize_chunk_response( $transient_key, $session );
 			}
 		}
 
@@ -1270,6 +1314,9 @@ class Gear_Engine_Sync_Engine {
 			if ( $full_clean_pass ) {
 				$feed_marked_oos                           = $this->upscaler()->mark_missing_out_of_stock( $source_name, $seen_eans );
 				$session['totals']['marked_out_of_stock'] += $feed_marked_oos;
+				if ( $feed_marked_oos > 0 ) {
+					$this->flush_consumer_caches();
+				}
 			}
 			if ( '' !== $seen_file && file_exists( $seen_file ) ) {
 				@unlink( $seen_file ); // phpcs:ignore Generic.PHP.NoSilencedErrors.Discouraged
@@ -1367,20 +1414,43 @@ class Gear_Engine_Sync_Engine {
 	}
 
 	public function get_catalog_product_count(): int {
-		if ( function_exists( 'wp_count_posts' ) ) {
-			$counts = wp_count_posts( Gear_Engine_CPT::POST_TYPE );
-			return (int) ( $counts->publish ?? 0 );
+		global $wpdb;
+
+		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_var' ) && method_exists( $wpdb, 'prepare' ) && ! empty( $wpdb->posts ) && ! empty( $wpdb->postmeta ) ) {
+			$count = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(DISTINCT p.ID) FROM {$wpdb->posts} p
+					LEFT JOIN {$wpdb->postmeta} pm ON (p.ID = pm.post_id AND pm.meta_key = %s)
+					WHERE p.post_type = %s AND p.post_status = 'publish'
+					AND (pm.meta_value IS NULL OR pm.meta_value != '0')",
+					Gear_Engine_CPT::META_IN_STOCK,
+					Gear_Engine_CPT::POST_TYPE
+				)
+			);
+			return (int) $count;
 		}
 		if ( isset( $GLOBALS['wp_posts'] ) && is_array( $GLOBALS['wp_posts'] ) ) {
 			$count = 0;
 			foreach ( $GLOBALS['wp_posts'] as $post ) {
-				$pt = is_object( $post ) ? ( $post->post_type ?? '' ) : ( $post['post_type'] ?? '' );
-				$ps = is_object( $post ) ? ( $post->post_status ?? 'publish' ) : ( $post['post_status'] ?? 'publish' );
-				if ( $pt === Gear_Engine_CPT::POST_TYPE && 'publish' === $ps ) {
-					$count++;
+				$pt  = is_object( $post ) ? ( $post->post_type ?? '' ) : ( $post['post_type'] ?? '' );
+				$ps  = is_object( $post ) ? ( $post->post_status ?? 'publish' ) : ( $post['post_status'] ?? 'publish' );
+				$pid = is_object( $post ) ? (int) ( $post->ID ?? 0 ) : (int) ( $post['ID'] ?? 0 );
+				if ( $pt !== Gear_Engine_CPT::POST_TYPE || 'publish' !== $ps ) {
+					continue;
 				}
+				if ( isset( $GLOBALS['wp_postmeta'][ $pid ][ Gear_Engine_CPT::META_IN_STOCK ] ) ) {
+					$stock = $GLOBALS['wp_postmeta'][ $pid ][ Gear_Engine_CPT::META_IN_STOCK ];
+					if ( '0' === $stock || 0 === $stock || false === $stock ) {
+						continue;
+					}
+				}
+				$count++;
 			}
 			return $count;
+		}
+		if ( function_exists( 'wp_count_posts' ) ) {
+			$counts = wp_count_posts( Gear_Engine_CPT::POST_TYPE );
+			return (int) ( $counts->publish ?? 0 );
 		}
 		return 0;
 	}
@@ -1460,8 +1530,11 @@ class Gear_Engine_Sync_Engine {
 			}
 			$tmp_file    = $download_result;
 			$stream_path = $tmp_file;
-		} else {
+		} elseif ( 'cli' === PHP_SAPI || ( defined( 'GEAR_ENGINE_TESTING' ) && GEAR_ENGINE_TESTING ) ) {
 			$stream_path = $feed_source;
+		} else {
+			$report['errors'][] = sprintf( '[%s] Invalid feed URL (only http/https URLs are allowed).', $source_name );
+			return;
 		}
 
 		if ( ! file_exists( $stream_path ) || ! is_readable( $stream_path ) ) {
@@ -1723,7 +1796,7 @@ class Gear_Engine_Sync_Engine {
 				}
 
 				if ( ! $xml_element ) {
-					$has_node = $reader->read();
+					$has_node = $reader->next();
 					continue;
 				}
 
@@ -1738,6 +1811,10 @@ class Gear_Engine_Sync_Engine {
 					$report['time_capped'] = true;
 					break;
 				}
+
+				// Advance past the entire product element subtree without descending into child tags.
+				$has_node = $reader->next();
+				continue;
 			}
 
 			$has_node = $reader->read();
@@ -3300,6 +3377,10 @@ class Gear_Engine_Sync_Engine {
 		// Trigger PHP garbage collector.
 		if ( function_exists( 'gc_collect_cycles' ) ) {
 			gc_collect_cycles();
+		}
+
+		if ( $this->is_locked() ) {
+			$this->refresh_lock();
 		}
 	}
 

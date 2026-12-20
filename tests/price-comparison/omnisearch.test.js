@@ -11,7 +11,8 @@ const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
 
-const jsPath = path.resolve(__dirname, '../../modules/price-comparison/assets/js/price-comparison.js');
+const jsPath = path.resolve(__dirname, '../../modules/price-comparison/assets/js/omnisearch-core.js');
+const catalogJsPath = path.resolve(__dirname, '../../modules/price-comparison/assets/js/price-comparison.js');
 const jsSource = fs.readFileSync(jsPath, 'utf8');
 
 const dispatchedEvents = [];
@@ -213,6 +214,35 @@ check('scoreArticleForQuery ranks exact title > starts with > title words > cate
 	assert(sStart > sTitle, 'startsWith (' + sStart + ') must beat wordsInTitle (' + sTitle + ')');
 	assert(sTitle > sCat, 'wordsInTitle (' + sTitle + ') must beat category (' + sCat + ')');
 	assert(sCat > sExcerpt, 'category (' + sCat + ') must beat excerpt (' + sExcerpt + ')');
+});
+
+// 9. Arbeidspakke 1 regressions: no fabricated specs, safeUrl allowlist, encoded favicon domain
+check('ensureProductSpecs never fabricates specs from price', function () {
+	const empty = { name: 'Ukjent Tredemølle Pro', category: 'Tredemølle', currentPrice: 29990, specs: {} };
+	const one = { name: 'Concept2 RowErg', category: 'Romaskin', currentPrice: 12990, specs: { Motstand: 'Luftmotstand' } };
+	assert.deepStrictEqual(api.ensureProductSpecs(empty), {});
+	assert.deepStrictEqual(api.ensureProductSpecs(one), { Motstand: 'Luftmotstand' });
+});
+
+check('safeUrl blocks javascript:/data: and allows https:/relative paths', function () {
+	assert.strictEqual(api.safeUrl('javascript:alert(1)'), '#');
+	assert.strictEqual(api.safeUrl('data:text/html,<script>alert(1)</script>'), '#');
+	assert.strictEqual(api.safeUrl('//evil.example/x'), '#');
+	assert.strictEqual(api.safeUrl('https://fysionett.no/test'), 'https://fysionett.no/test');
+	assert.strictEqual(api.safeUrl('/utstyrsvelgere/?type=treadmill'), '/utstyrsvelgere/?type=treadmill');
+});
+
+check('getMerchantFavicon encodes domain safely', function () {
+	const fav = api.getMerchantFavicon('butikk&evil=1.no');
+	assert(fav.includes('domain=butikk%26evil%3D1.no&sz=128'), 'Expected encoded domain, got: ' + fav);
+});
+
+// 10. Catalog add-on attaches cleanly on top of omnisearch-core.js
+check('price-comparison.js catalog add-on attaches QUICK_FILTER_DEFS and init on top of omnisearch-core.js', function () {
+	const catalogSource = fs.readFileSync(catalogJsPath, 'utf8');
+	vm.runInNewContext(catalogSource, sandbox, { filename: 'price-comparison.js' });
+	assert(api.QUICK_FILTER_DEFS && Array.isArray(api.QUICK_FILTER_DEFS.universal), 'QUICK_FILTER_DEFS.universal must exist after loading catalog add-on');
+	assert.strictEqual(typeof api.init, 'function');
 });
 
 console.log('ALL OMNISEARCH AP2+AP3+ARTICLES TESTS PASSED (' + passed + '/' + passed + ')');

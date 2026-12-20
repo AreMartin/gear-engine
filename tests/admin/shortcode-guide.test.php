@@ -3,6 +3,10 @@
  * Shortcode guide tests. Run with: php tests/admin/shortcode-guide.test.php
  */
 
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
 define( 'ABSPATH', __DIR__ . '/../../' );
 define( 'GEAR_ENGINE_PATH', ABSPATH );
 define( 'GEAR_ENGINE_URL', 'http://example.com/wp-content/plugins/gear-engine/' );

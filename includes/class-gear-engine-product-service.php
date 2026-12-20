@@ -28,6 +28,12 @@ class Gear_Engine_Product_Service {
 		if ( class_exists( 'Gear_Engine_Sync_Engine' ) && Gear_Engine_Sync_Engine::is_bulk_syncing() ) {
 			return;
 		}
+		if ( function_exists( 'get_option' ) && function_exists( 'delete_transient' ) ) {
+			$old_ver = (string) get_option( self::OPTION_SEARCH_CACHE_VERSION, '' );
+			if ( '' !== $old_ver ) {
+				delete_transient( 'gear_engine_prod_idx_v' . $old_ver );
+			}
+		}
 		if ( function_exists( 'update_option' ) ) {
 			update_option( self::OPTION_SEARCH_CACHE_VERSION, (string) time(), false );
 		}
@@ -62,7 +68,7 @@ class Gear_Engine_Product_Service {
 	 *
 	 * @param array $args {
 	 *     Optional. Query criteria.
-	 *     @type int   $posts_per_page Maximum posts to return (default 1000, capped at 2000).
+	 *     @type int   $posts_per_page Maximum posts to return (default 1000, capped at 2500).
 	 *     @type array $category       gear_category term slugs to restrict the query to.
 	 * }
 	 * @return \WP_Post[] Published gear posts.
@@ -91,6 +97,9 @@ class Gear_Engine_Product_Service {
 		}
 
 		$query = new WP_Query( $query_args );
+		if ( function_exists( 'update_post_thumbnail_cache' ) ) {
+			update_post_thumbnail_cache( $query );
+		}
 
 		return is_array( $query->posts ) ? $query->posts : array();
 	}
@@ -249,7 +258,7 @@ class Gear_Engine_Product_Service {
 		$query_args = array(
 			'post_type'              => Gear_Engine_CPT::POST_TYPE,
 			'post_status'            => 'publish',
-			'posts_per_page'         => 2000,
+			'posts_per_page'         => 2500,
 			'no_found_rows'          => true,
 			'update_post_term_cache' => false,
 			'update_post_meta_cache' => true,
@@ -298,6 +307,9 @@ class Gear_Engine_Product_Service {
 		$query = new WP_Query( $query_args );
 		if ( ! $query->have_posts() ) {
 			return array();
+		}
+		if ( function_exists( 'update_post_thumbnail_cache' ) ) {
+			update_post_thumbnail_cache( $query );
 		}
 
 		$items = array();

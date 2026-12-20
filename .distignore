@@ -1,0 +1,14 @@
+.git/
+.gitignore
+.distignore
+.kilo/
+blueprint.json
+data-pipeline/
+scratch/
+tests/
+tools/
+starter-content/
+agents.md
+AGENTS.md
+implementeringsplan-fysionett.md
+oppskrift-forside-generateblocks.md

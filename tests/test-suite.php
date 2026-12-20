@@ -9,6 +9,10 @@
  * - Horizontal flexbox product card rendering with high-contrast green CTA
  */
 
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
 define( 'ABSPATH', __DIR__ . '/../' );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
@@ -2835,6 +2839,92 @@ assert_test(
 	'extra_specs_json: appends long_description and non-metadata specifications'
 );
 
+// TEST 29: Arbeidspakke 1 (Bølge 1 Production Hardening)
+echo "\nRunning Suite 29: Bølge 1 production hardening regressions...\n";
+
+// 29.1 sanitize_feed_url rejects local paths and non-http(s) schemes.
+assert_test( '' === $settings_module->sanitize_feed_url( '/etc/passwd' ), 'wp1_feed_url: rejects absolute local file path' );
+assert_test( '' === $settings_module->sanitize_feed_url( 'file:///etc/passwd' ), 'wp1_feed_url: rejects file:// scheme' );
+assert_test( 'https://feeds.example.com/gear.xml?a=1&b=2' === $settings_module->sanitize_feed_url( 'https://feeds.example.com/gear.xml?a=1&amp;b=2' ), 'wp1_feed_url: allows https URLs and decodes &amp;' );
+
+// 29.2 run_sync() continuation advances max_scan_items past start_offset instead of looping at 0 delta.
+$wp1_xml = '<?xml version="1.0" encoding="UTF-8"?><products>'
+	. '<product><EAN>9991000000001</EAN><name>WP1 Item 1</name><price>1990</price><category>Tredemølle</category><URL>https://example.com/wp1-1</URL><inStock>1</inStock></product>'
+	. '<product><EAN>9991000000002</EAN><name>WP1 Item 2</name><price>2990</price><category>Tredemølle</category><URL>https://example.com/wp1-2</URL><inStock>1</inStock></product>'
+	. '<product><EAN>9991000000003</EAN><name>WP1 Item 3</name><price>3990</price><category>Tredemølle</category><URL>https://example.com/wp1-3</URL><inStock>1</inStock></product>'
+	. '</products>';
+$wp1_feed_file = tempnam( sys_get_temp_dir(), 'gae_wp1_' );
+file_put_contents( $wp1_feed_file, $wp1_xml );
+$GLOBALS['wp_options']['gae_feeds']              = array( array( 'name' => 'WP1ScanCap', 'network' => 'Adtraction', 'url' => $wp1_feed_file, 'mode' => 'all', 'enabled' => 1 ) );
+$GLOBALS['wp_options']['gae_max_items_per_sync'] = 100;
+$GLOBALS['wp_options']['gae_max_total_products'] = 0;
+$GLOBALS['wp_options']['gae_max_scan_items']     = 1;
+delete_option( Gear_Engine_Sync_Engine::CURSOR_OPTION );
+
+$sync_engine->run_background_sync();
+$wp1_rep1 = $GLOBALS['wp_options']['gae_last_sync_report'];
+assert_test( 1 === (int) ( $wp1_rep1['feed_scanned'] ?? 0 ) && ! empty( $wp1_rep1['scan_capped'] ), 'wp1_continue: first scan_capped chunk scans 1 item' );
+$sync_engine->run_continue_sync();
+$wp1_rep2 = $GLOBALS['wp_options']['gae_last_sync_report'];
+assert_test( 2 === (int) ( $wp1_rep2['feed_scanned'] ?? 0 ) && (int) ( $wp1_rep2['inserted'] ?? 0 ) === 1, 'wp1_continue: continuation advances max_scan_items past start_offset (scans item 2)' );
+$sync_engine->run_continue_sync();
+$wp1_rep3 = $GLOBALS['wp_options']['gae_last_sync_report'];
+assert_test( 3 === (int) ( $wp1_rep3['feed_scanned'] ?? 0 ) && (int) ( $wp1_rep3['inserted'] ?? 0 ) === 1, 'wp1_continue: third continuation scans item 3' );
+
+@unlink( $wp1_feed_file );
+unset( $GLOBALS['wp_options']['gae_feeds'], $GLOBALS['wp_options']['gae_max_items_per_sync'], $GLOBALS['wp_options']['gae_max_total_products'], $GLOBALS['wp_options']['gae_max_scan_items'], $GLOBALS['wp_options']['gae_last_sync_report'] );
+delete_option( Gear_Engine_Sync_Engine::CURSOR_OPTION );
+
+// 29.3 get_catalog_product_count() excludes published out-of-stock posts (_in_stock = '0').
+$wp1_count_before = $sync_engine->get_catalog_product_count();
+$wp1_oos_id       = 991234;
+$GLOBALS['wp_posts'][ $wp1_oos_id ] = (object) array( 'ID' => $wp1_oos_id, 'post_type' => Gear_Engine_CPT::POST_TYPE, 'post_status' => 'publish', 'post_title' => 'OOS Test Item' );
+$GLOBALS['wp_postmeta'][ $wp1_oos_id ][ Gear_Engine_CPT::META_IN_STOCK ] = '0';
+assert_test( $wp1_count_before === $sync_engine->get_catalog_product_count(), 'wp1_oos_cap: get_catalog_product_count ignores published OOS items' );
+$GLOBALS['wp_postmeta'][ $wp1_oos_id ][ Gear_Engine_CPT::META_IN_STOCK ] = '1';
+assert_test( ( $wp1_count_before + 1 ) === $sync_engine->get_catalog_product_count(), 'wp1_oos_cap: get_catalog_product_count counts in-stock items' );
+unset( $GLOBALS['wp_posts'][ $wp1_oos_id ], $GLOBALS['wp_postmeta'][ $wp1_oos_id ] );
+
+// 29.4 filter_active_module_classes() disables Gear_Engine_AI_API when physio_chat is off.
+$wp1_mods = array( 'Gear_Engine_Settings', 'Gear_Engine_AI_API', 'Gear_Engine_Physio_Chat', 'Gear_Engine_Gear_Picker' );
+$GLOBALS['wp_options'][ Gear_Engine_Settings::OPTION_ACTIVE_MODULES ] = $settings_module->sanitize_active_modules( array( '_saved' => 1 ) );
+$wp1_filtered = Gear_Engine_Settings::filter_active_module_classes( $wp1_mods );
+assert_test( ! in_array( 'Gear_Engine_AI_API', $wp1_filtered, true ), 'wp1_ai_api: disabled when physio_chat module is off' );
+$GLOBALS['wp_options'][ Gear_Engine_Settings::OPTION_ACTIVE_MODULES ] = $settings_module->sanitize_active_modules( array( 'physio_chat' => 1 ) );
+$wp1_filtered_on = Gear_Engine_Settings::filter_active_module_classes( $wp1_mods );
+assert_test( in_array( 'Gear_Engine_AI_API', $wp1_filtered_on, true ), 'wp1_ai_api: enabled when physio_chat module is on' );
+
+// TEST 30: Arbeidspakke 2 (Backend Slimming & Cache Hygiene)
+echo "\nRunning Suite 30: Backend slimming & cache hygiene...\n";
+
+// 30.1 Gutenberg block no longer hooks global frontend wp_enqueue_scripts.
+$wp2_block_src = (string) file_get_contents( ABSPATH . 'includes/class-gear-engine-gutenberg-block.php' );
+assert_test(
+	false === strpos( $wp2_block_src, "add_action( 'wp_enqueue_scripts'" )
+	&& false !== strpos( $wp2_block_src, "wp_enqueue_style( 'gae-block-style' )" ),
+	'wp2_block: product-card CSS is loaded on demand via single gae-block-style handle'
+);
+
+// 30.2 gear_engine_admin_only_options() includes WP 6.6+ slimmed options and modern autoload query.
+$wp2_boot_src = (string) file_get_contents( ABSPATH . 'gear-engine.php' );
+assert_test(
+	false !== strpos( $wp2_boot_src, "'gear_engine_claude_effort'" )
+	&& false !== strpos( $wp2_boot_src, "'gae_last_sync_report'" )
+	&& false !== strpos( $wp2_boot_src, "'gae_sync_cursor'" )
+	&& false !== strpos( $wp2_boot_src, "autoload IN ('yes', 'on', 'auto', 'auto-on')" )
+	&& false !== strpos( $wp2_boot_src, 'wp_set_option_autoload_values' ),
+	'wp2_autoload: admin-only option list includes claude effort, last sync report, cursor, and WP 6.6+ autoload values'
+);
+
+// 30.3 Gear_Engine_Product_Service::flush_search_cache() deletes orphaned previous transient.
+$GLOBALS['wp_options'][ Gear_Engine_Product_Service::OPTION_SEARCH_CACHE_VERSION ] = '123456';
+$GLOBALS['wp_transients']['gear_engine_prod_idx_v123456']                          = array( 'dummy' );
+Gear_Engine_Product_Service::flush_search_cache();
+assert_test(
+	! isset( $GLOBALS['wp_transients']['gear_engine_prod_idx_v123456'] ),
+	'wp2_search_cache: flush_search_cache deletes previous transient key'
+);
+
 echo "========================================================\n";
-echo "ALL TESTS PASSED SUCCESSFULLY! (28/28 suites passed)\n";
+echo "ALL TESTS PASSED SUCCESSFULLY! (30/30 suites passed)\n";
 echo "========================================================\n";

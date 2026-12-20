@@ -585,7 +585,11 @@ class Gear_Engine_Picker_Diagnostics {
 		if ( $has_ean ) {
 			$lookup_posts = $posts_for_ean_lookup;
 			if ( null === $lookup_posts && class_exists( 'Gear_Engine_Product_Service' ) && method_exists( 'Gear_Engine_Product_Service', 'get_raw_posts' ) ) {
-				$lookup_posts = Gear_Engine_Product_Service::get_raw_posts();
+				$lookup_posts = Gear_Engine_Product_Service::get_raw_posts(
+					array(
+						'posts_per_page' => (int) apply_filters( 'gear_engine_price_comparison_max_products', 2500 ),
+					)
+				);
 			}
 			if ( is_array( $lookup_posts ) ) {
 				foreach ( $lookup_posts as $lp ) {
@@ -705,7 +709,11 @@ class Gear_Engine_Picker_Diagnostics {
 		check_admin_referer( 'gear_engine_export_missing_specs', 'gear_engine_export_nonce' );
 
 		$picker = isset( $_GET['picker'] ) ? sanitize_key( wp_unslash( (string) $_GET['picker'] ) ) : '';
-		$posts  = Gear_Engine_Product_Service::get_raw_posts();
+		$posts  = Gear_Engine_Product_Service::get_raw_posts(
+			array(
+				'posts_per_page' => (int) apply_filters( 'gear_engine_price_comparison_max_products', 2500 ),
+			)
+		);
 		$rows   = self::collect_missing_specs( $posts, $picker, 0 );
 		$scope  = '' !== $picker ? $picker : 'all';
 
@@ -778,7 +786,11 @@ class Gear_Engine_Picker_Diagnostics {
 	 */
 	public static function build_report( ?array $posts = null ): array {
 		if ( null === $posts ) {
-			$posts = Gear_Engine_Product_Service::get_raw_posts();
+			$posts = Gear_Engine_Product_Service::get_raw_posts(
+				array(
+					'posts_per_page' => (int) apply_filters( 'gear_engine_price_comparison_max_products', 2500 ),
+				)
+			);
 		}
 		$terms = get_terms( array( 'taxonomy' => Gear_Engine_CPT::TAXONOMY, 'hide_empty' => true ) );
 		$terms = is_wp_error( $terms ) ? array() : array_map(
@@ -842,7 +854,11 @@ class Gear_Engine_Picker_Diagnostics {
 			wp_die( esc_html__( 'You do not have permission to access this page.', 'gear-engine' ), '', array( 'response' => 403 ) );
 		}
 
-		$posts           = Gear_Engine_Product_Service::get_raw_posts();
+		$posts           = Gear_Engine_Product_Service::get_raw_posts(
+			array(
+				'posts_per_page' => (int) apply_filters( 'gear_engine_price_comparison_max_products', 2500 ),
+			)
+		);
 		$report          = self::build_report( $posts );
 		$selected_picker = isset( $_GET['missing_picker'] ) ? sanitize_key( wp_unslash( (string) $_GET['missing_picker'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only filter.
 		$missing_all     = self::collect_missing_specs( $posts, $selected_picker, 0 );

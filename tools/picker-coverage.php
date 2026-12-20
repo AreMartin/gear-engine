@@ -14,6 +14,10 @@
  * @package GearEngine
  */
 
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
 if ( ! defined( 'ABSPATH' ) ) {
 	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- CLI bootstrap.
 	$gae_cli_root = dirname( __DIR__ ) . '/';

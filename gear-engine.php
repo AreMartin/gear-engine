@@ -103,8 +103,35 @@ function gear_engine_init_plugin(): void {
 		'gear_engine_modules',
 		Gear_Engine_Settings::filter_active_module_classes( gear_engine_default_modules() )
 	);
+	$is_admin_ctx = function_exists( 'is_admin' ) && is_admin();
+	$is_sync_ctx  = $is_admin_ctx
+		|| ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() )
+		|| ( defined( 'DOING_CRON' ) && DOING_CRON )
+		|| ( defined( 'WP_CLI' ) && WP_CLI )
+		|| ( defined( 'GEAR_ENGINE_TESTING' ) && GEAR_ENGINE_TESTING );
+
+	$admin_only_modules = array(
+		'Gear_Engine_Settings'           => true,
+		'Gear_Engine_Picker_Diagnostics' => true,
+		'Gear_Engine_Shortcode_Guide'    => true,
+		'Gear_Engine_Protocol_Manager'   => true,
+		'Gear_Engine_Protocol_Autofill'  => true,
+		'Gear_Engine_Coverage_Report'    => true,
+		'Gear_Engine_Rehab_Setup'        => true,
+		'Gear_Engine_Exercise_Importer'  => true,
+	);
+
 	foreach ( (array) $modules as $module ) {
-		if ( is_string( $module ) && class_exists( $module ) ) {
+		if ( ! is_string( $module ) ) {
+			continue;
+		}
+		if ( isset( $admin_only_modules[ $module ] ) && ! $is_admin_ctx ) {
+			continue;
+		}
+		if ( 'Gear_Engine_Sync_Engine' === $module && ! $is_sync_ctx ) {
+			continue;
+		}
+		if ( class_exists( $module ) ) {
 			new $module();
 		}
 	}
@@ -147,6 +174,11 @@ function gear_engine_admin_only_options(): array {
 		'gae_min_discount_pct',
 		'gae_only_in_stock',
 		'gae_feed_stats',
+		'gae_last_sync_report',
+		'gae_sync_cursor',
+		'gear_engine_claude_effort',
+		'gear_engine_disable_general_exercises',
+		'gear_engine_enable_protocols',
 	);
 }
 
@@ -160,31 +192,40 @@ function gear_engine_admin_only_options(): array {
  * @return void
  */
 function gear_engine_optimize_option_autoload(): void {
+	if ( function_exists( 'get_transient' ) && get_transient( 'gear_engine_autoload_opt_v2' ) ) {
+		return;
+	}
+
 	global $wpdb;
 
-	$names      = gear_engine_admin_only_options();
-	$in         = implode( ',', array_fill( 0, count( $names ), '%s' ) );
-	$still_hot  = $wpdb->get_col(
+	$names     = gear_engine_admin_only_options();
+	$in        = implode( ',', array_fill( 0, count( $names ), '%s' ) );
+	$still_hot = $wpdb->get_col(
 		$wpdb->prepare(
-			"SELECT option_name FROM {$wpdb->options} WHERE autoload = 'yes' AND option_name IN ($in)",
+			"SELECT option_name FROM {$wpdb->options} WHERE autoload IN ('yes', 'on', 'auto', 'auto-on') AND option_name IN ($in)",
 			...$names
 		)
 	);
 
-	if ( empty( $still_hot ) ) {
-		return;
+	if ( ! empty( $still_hot ) ) {
+		if ( function_exists( 'wp_set_option_autoload_values' ) ) {
+			wp_set_option_autoload_values( array_fill_keys( $still_hot, false ) );
+		} else {
+			foreach ( $still_hot as $name ) {
+				$wpdb->update(
+					$wpdb->options,
+					array( 'autoload' => 'no' ),
+					array( 'option_name' => $name )
+				);
+			}
+			wp_cache_delete( 'alloptions', 'options' );
+			wp_cache_delete( 'notoptions', 'options' );
+		}
 	}
 
-	foreach ( $still_hot as $name ) {
-		$wpdb->update(
-			$wpdb->options,
-			array( 'autoload' => 'no' ),
-			array( 'option_name' => $name )
-		);
+	if ( function_exists( 'set_transient' ) ) {
+		set_transient( 'gear_engine_autoload_opt_v2', 1, DAY_IN_SECONDS );
 	}
-
-	wp_cache_delete( 'alloptions', 'options' );
-	wp_cache_delete( 'notoptions', 'options' );
 }
 add_action( 'admin_init', 'gear_engine_optimize_option_autoload', 20 );
 
@@ -201,12 +242,21 @@ function gear_engine_activate_plugin(): void {
 	$exercise_cpt->register_content_types();
 	$protocols = new Gear_Engine_Protocols();
 	$protocols->register_taxonomy();
-	Gear_Engine_Exercises_CPT::seed_sample_exercises();
 	flush_rewrite_rules();
 
-	// Seed 2 sample test products for immediate Gutenberg block testing.
-	// Sample seeding is skipped on live installs (run via tests if needed).
-	// Sample seeding flag left unset on live installs.
+	// Initialize safe Bølge 1 module toggles on fresh installs (no-op if already configured).
+	add_option(
+		Gear_Engine_Settings::OPTION_ACTIVE_MODULES,
+		array(
+			'_saved'           => 1,
+			'price_comparison' => 0,
+			'triage'           => 0,
+			'protocols'        => 0,
+			'physio_chat'      => 0,
+		),
+		'',
+		true
+	);
 
 	// Schedule daily sync (Action Scheduler preferred, WP-Cron fallback).
 	Gear_Engine_Sync_Engine::ensure_daily_schedule();

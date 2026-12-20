@@ -10,6 +10,10 @@
  * @package GearEngine
  */
 
+if ( PHP_SAPI !== 'cli' ) {
+	exit( 1 );
+}
+
 $root = dirname( __DIR__ );
 
 $failures = 0;
