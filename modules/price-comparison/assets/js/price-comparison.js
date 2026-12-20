@@ -4503,6 +4503,10 @@
 				return false;
 			})[0];
 			if (found) {
+				if (isObj && productOrId.modalSpecs && typeof productOrId.modalSpecs === 'object' && Object.keys(productOrId.modalSpecs).length > 0) {
+					var merged = Object.assign({}, found, { specs: productOrId.modalSpecs });
+					return standaloneModalCtrl.open(merged.id, [merged], standaloneModalCtrl.searchIndex, true, { hidePickerLink: hidePickerLink });
+				}
 				return standaloneModalCtrl.open(found.id, standaloneModalCtrl.products, standaloneModalCtrl.searchIndex, true, { hidePickerLink: hidePickerLink });
 			}
 		}

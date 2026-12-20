@@ -1064,6 +1064,99 @@
 			return h;
 		}
 
+		function canonicalSpecKey( label ) {
+			var norm = String( label || '' ).toLowerCase().replace( /\s+/g, ' ' ).trim();
+			var aliases = {
+				'maks brukervekt': 'weight',
+				'brukervekt': 'weight',
+				'maks vekt': 'weight',
+				'toppfart': 'speed',
+				'hastighet': 'speed',
+				'topphastighet': 'speed',
+				'stigning': 'incline',
+				'maks stigning': 'incline',
+				'justerbar stigning': 'incline',
+				'motorisert stigning': 'motor_incline',
+				'svinghjul': 'flywheel',
+				'sammenleggbar': 'foldable',
+				'plassbesparende': 'foldable',
+				'veggmontert / foldbar': 'foldable',
+				'app / bt': 'app',
+				'app / bluetooth': 'app',
+				'app-støtte': 'app',
+				'touchskjerm': 'screen',
+				'skjerm': 'screen',
+				'med lcd-display': 'screen',
+				'steglengde': 'stride',
+				'magnetisk motstand': 'magnetic',
+				'myk magnetmotstand': 'magnetic',
+				'stillegående': 'quiet',
+				'stillegående drift': 'quiet',
+				'maks belastning': 'max_load',
+				'vannmotstand': 'water',
+				'luftmotstand': 'air',
+				'støtdemping': 'cushion',
+				'rehabilitering': 'rehab'
+			};
+			return Object.prototype.hasOwnProperty.call( aliases, norm ) ? aliases[ norm ] : norm;
+		}
+
+		function buildDetailSpecs( prod ) {
+			var rows = [];
+			var seenCanonical = {};
+			if ( ! prod ) { return rows; }
+
+			// 1. Primary source: prod.specs (manual meta -> curated *_enriched.json -> verified regex).
+			( ( config && config.pills ) || [] ).forEach( function ( pDef ) {
+				var val = getSpec( prod, pDef.field );
+				if ( val === null || val === undefined || val === '' ) { return; }
+				var guessed = isEst( prod, pDef.field );
+				if ( guessed && typeof val === 'boolean' ) { return; }
+				var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
+				var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
+				var txt;
+				if ( typeof val === 'boolean' ) {
+					txt = val ? 'Ja' : 'Nei';
+				} else {
+					var tpl = pDef.text || String( val );
+					var colonIdx = tpl.indexOf( ':' );
+					if ( colonIdx !== -1 && tpl.indexOf( '{v}' ) > colonIdx ) {
+						tpl = tpl.slice( colonIdx + 1 ).trim();
+					}
+					txt = tpl.replace( '{v}', guessed ? ( 'ca. ' + val ) : String( val ) );
+					var suffix = ' ' + rawLabel.trim();
+					if ( suffix.length > 1 && txt.toLowerCase().slice( -suffix.length ) === suffix.toLowerCase() ) {
+						txt = txt.slice( 0, txt.length - suffix.length ).trim();
+					}
+				}
+				rows.push( { label: label, value: txt } );
+				seenCanonical[ pDef.field ] = true;
+				seenCanonical[ canonicalSpecKey( label ) ] = true;
+			} );
+
+			// 2. Append only non-duplicate extra fields from prod.modal_specs.
+			if ( prod.modal_specs && typeof prod.modal_specs === 'object' ) {
+				Object.keys( prod.modal_specs ).forEach( function ( label ) {
+					if ( label === 'Kategori' || label === 'Merke' ) { return; }
+					var rawVal = prod.modal_specs[ label ];
+					if ( rawVal === null || rawVal === undefined || rawVal === '' ) { return; }
+					var txt = typeof rawVal === 'boolean' ? ( rawVal ? 'Ja' : 'Nei' ) : String( rawVal ).trim();
+					if ( ! txt ) { return; }
+					if ( label === 'Kvalitet' && txt === 'Testet og godkjent' ) { return; }
+					if ( label === 'Garanti' && txt === 'Norsk forbrukergaranti' ) { return; }
+					var canon = canonicalSpecKey( label );
+					if ( seenCanonical[ canon ] ) { return; }
+					if ( prod.enriched && prod.specs && Object.prototype.hasOwnProperty.call( prod.specs, canon ) && ( prod.specs[ canon ] === null || prod.specs[ canon ] === false ) ) {
+						return;
+					}
+					seenCanonical[ canon ] = true;
+					rows.push( { label: label, value: txt } );
+				} );
+			}
+
+			return rows;
+		}
+
 		/* --- Product Detail Bottom Sheet Modal (self-contained, no price-comparison dep) --- */
 		function renderDetailSheet() {
 			if ( state.sheet !== 'detail' || ! state.detailId ) { return ''; }
@@ -1101,34 +1194,9 @@
 					'</div></div>';
 			}
 
-			var specRows = [];
-			if ( prod.modal_specs && typeof prod.modal_specs === 'object' && Object.keys( prod.modal_specs ).length > 0 ) {
-				Object.keys( prod.modal_specs ).forEach( function ( label ) {
-					var rawVal = prod.modal_specs[ label ];
-					if ( rawVal === null || rawVal === undefined || rawVal === '' ) { return; }
-					var txt = typeof rawVal === 'boolean' ? ( rawVal ? 'Ja' : 'Nei' ) : String( rawVal );
-					specRows.push( '<tr><th>' + esc( label ) + '</th><td>' + esc( txt ) + '</td></tr>' );
-				} );
-			} else {
-				( ( config && config.pills ) || [] ).forEach( function ( pDef ) {
-					var val = getSpec( prod, pDef.field );
-					if ( val === null || val === undefined || val === '' ) { return; }
-					var guessed = isEst( prod, pDef.field );
-					if ( guessed && typeof val === 'boolean' ) { return; }
-					var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
-					var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
-					var txt;
-					if ( typeof val === 'boolean' ) {
-						txt = val ? 'Ja' : 'Nei';
-					} else {
-						txt = pDef.text || String( val );
-						if ( typeof val === 'number' || typeof val === 'string' ) {
-							txt = txt.replace( '{v}', guessed ? ( 'ca. ' + val ) : val );
-						}
-					}
-					specRows.push( '<tr><th>' + esc( label ) + '</th><td>' + esc( txt ) + '</td></tr>' );
-				} );
-			}
+			var specRows = buildDetailSpecs( prod ).map( function ( row ) {
+				return '<tr><th>' + esc( row.label ) + '</th><td>' + esc( row.value ) + '</td></tr>';
+			} );
 
 			var specsHtml = specRows.length
 				? '<div class="ge-detail-section"><h4 class="ge-detail-section-title">Spesifikasjoner</h4><table class="cmp"><tbody>' + specRows.join( '' ) + '</tbody></table></div>'
@@ -1331,32 +1399,9 @@
 					var openedRichModal = false;
 					if ( prod && window.GearEnginePriceComparison && typeof window.GearEnginePriceComparison.openProductModal === 'function' ) {
 						var formattedSpecs = {};
-						if ( prod.modal_specs && typeof prod.modal_specs === 'object' && Object.keys( prod.modal_specs ).length > 0 ) {
-							formattedSpecs = prod.modal_specs;
-						} else {
-							( ( config && config.pills ) || [] ).forEach( function ( pDef ) {
-								var val = getSpec( prod, pDef.field );
-								if ( val === null || val === undefined || val === '' ) {
-									return;
-								}
-								var guessed = isEst( prod, pDef.field );
-								if ( guessed && typeof val === 'boolean' ) {
-									return;
-								}
-								var rawLabel = pDef.label || ( pDef.text ? pDef.text.replace( /:\s*\{v\}.*$/, '' ).replace( /\{v\}%?\s*/, '' ) : pDef.field );
-								var label = rawLabel.charAt( 0 ).toUpperCase() + rawLabel.slice( 1 );
-								var txt;
-								if ( typeof val === 'boolean' ) {
-									txt = val ? 'Ja' : 'Nei';
-								} else {
-									txt = pDef.text || String( val );
-									if ( typeof val === 'number' || typeof val === 'string' ) {
-										txt = txt.replace( '{v}', guessed ? ( 'ca. ' + val ) : val );
-									}
-								}
-								formattedSpecs[ label ] = txt;
-							} );
-						}
+						buildDetailSpecs( prod ).forEach( function ( row ) {
+							formattedSpecs[ row.label ] = row.value;
+						} );
 						openedRichModal = !! window.GearEnginePriceComparison.openProductModal(
 							{
 								id: prod.id,

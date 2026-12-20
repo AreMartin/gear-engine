@@ -72,6 +72,14 @@ class Gear_Engine_Gear_Picker {
 	private static $enriched_all_cache = null;
 
 	/**
+	 * Per-request normalized slug fallback index, keyed by scope ('_all' or 'type:<slug>').
+	 * Maps normalized_slug => canonical group_id (or false when ambiguous across > 1 slug).
+	 *
+	 * @var array<string, array<string, string|false>>
+	 */
+	private static $enriched_norm_index_cache = array();
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -497,22 +505,26 @@ class Gear_Engine_Gear_Picker {
 		$enriched    = self::get_enriched( (string) ( $config['id'] ?? '' ) );
 		$group_id    = self::compute_group_id( $title );
 		$is_enriched = false;
-		if ( is_array( $enriched ) && isset( $enriched[ $group_id ] ) && is_array( $enriched[ $group_id ] ) ) {
-			$is_enriched = true;
-			foreach ( (array) $config['specs'] as $spec_key => $spec_def ) {
-				if ( ! array_key_exists( $spec_key, $enriched[ $group_id ] ) ) {
-					continue;
+		if ( is_array( $enriched ) ) {
+			$matched = self::resolve_enriched_match( $enriched, $group_id, 'type:' . sanitize_key( (string) ( $config['id'] ?? '' ) ) );
+			if ( is_array( $matched ) ) {
+				$group_id    = $matched['slug'];
+				$is_enriched = true;
+				foreach ( (array) $config['specs'] as $spec_key => $spec_def ) {
+					if ( ! array_key_exists( $spec_key, $matched['specs'] ) ) {
+						continue;
+					}
+					$value     = $matched['specs'][ $spec_key ];
+					$spec_type = is_array( $spec_def ) ? (string) ( $spec_def['type'] ?? 'number' ) : 'number';
+					if ( null === $value ) {
+						$read['specs'][ $spec_key ] = null; // Curated unknown: never fall back to a guess.
+					} elseif ( 'flag' === $spec_type ) {
+						$read['specs'][ $spec_key ] = (bool) $value;
+					} else {
+						$read['specs'][ $spec_key ] = (float) $value;
+					}
+					$read['est'] = array_values( array_diff( $read['est'], array( $spec_key ) ) );
 				}
-				$value     = $enriched[ $group_id ][ $spec_key ];
-				$spec_type = is_array( $spec_def ) ? (string) ( $spec_def['type'] ?? 'number' ) : 'number';
-				if ( null === $value ) {
-					$read['specs'][ $spec_key ] = null; // Curated unknown: never fall back to a guess.
-				} elseif ( 'flag' === $spec_type ) {
-					$read['specs'][ $spec_key ] = (bool) $value;
-				} else {
-					$read['specs'][ $spec_key ] = (float) $value;
-				}
-				$read['est'] = array_values( array_diff( $read['est'], array( $spec_key ) ) );
 			}
 		}
 
@@ -776,6 +788,26 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
+	 * Combined cache-busting signature across all *_enriched.json files.
+	 *
+	 * @return string MD5 hash of readable enriched file metadata, or empty string.
+	 */
+	public static function get_all_enriched_signature(): string {
+		$files = glob( GEAR_ENGINE_PATH . 'modules/gear-picker/configs/*_enriched.json' );
+		if ( ! is_array( $files ) || empty( $files ) ) {
+			return '';
+		}
+		sort( $files );
+		$parts = array();
+		foreach ( $files as $file ) {
+			if ( is_readable( $file ) ) {
+				$parts[] = basename( $file ) . ':' . (string) filemtime( $file ) . ':' . (string) filesize( $file );
+			}
+		}
+		return empty( $parts ) ? '' : md5( implode( '|', $parts ) );
+	}
+
+	/**
 	 * Deterministic slug mirroring slugify() in data-pipeline/prepare_feed.py.
 	 *
 	 * @param string $text Text to slugify.
@@ -805,15 +837,174 @@ class Gear_Engine_Gear_Picker {
 	}
 
 	/**
-	 * Look up curated Norwegian spec highlights for a product title across all *_enriched.json files.
+	 * Normalize a slug for tolerant matching against *_enriched.json keys.
 	 *
-	 * @param string $title Product title.
-	 * @return array<string, string|bool|int|float>
+	 * Canonicalizes known brand/series aliases (e.g. NordicTrack Commercial -> C),
+	 * removes generic category/noise tokens and 4-digit model years (2020-2029),
+	 * and collapses single-letter + digit hyphens (e.g. f-85 -> f85, c-1750 -> c1750).
+	 *
+	 * @param string $slug Lowercase hyphenated group_id slug.
+	 * @return string Normalized slug, or empty string if too generic to match safely.
 	 */
-	public static function get_enriched_specs_for_title( string $title ): array {
+	public static function normalize_enriched_slug( string $slug ): string {
+		$slug = (string) preg_replace( '/(?:^|-)nordictrack-commercial-(\d+)(?=-|$)/', '-nordictrack-c-$1', $slug );
+		$slug = (string) preg_replace( '/(?:^|-)nordictrack-commercial-([a-z]\d+)(?=-|$)/', '-nordictrack-$1', $slug );
+		$slug = (string) preg_replace( '/(?:^|-)best-i-test(?=-|$)/', '-', $slug );
+		$slug = (string) preg_replace( '/(?:^|-)exercise-bike(?=-|$)/', '-', $slug );
+
+		$stop_tokens = array(
+			'tredemolle',
+			'treadmill',
+			'lamelltredemolle',
+			'motbakkemolle',
+			'gamolle',
+			'kontorgamolle',
+			'ergometersykkel',
+			'spinningsykkel',
+			'trimsykkel',
+			'treningssykkel',
+			'knestotte',
+			'ankelstotte',
+			'ankelskinne',
+			'knebandasje',
+			'ankelbandasje',
+			'modell',
+			'nyhet',
+		);
+
+		$parts = array();
+		foreach ( explode( '-', $slug ) as $part ) {
+			if ( '' === $part || in_array( $part, $stop_tokens, true ) ) {
+				continue;
+			}
+			if ( 1 === preg_match( '/^202[0-9]$/', $part ) ) {
+				continue;
+			}
+			$parts[] = $part;
+		}
+
+		$out = implode( '-', $parts );
+		$out = (string) preg_replace( '/(?<=^|-)([a-z])-(\d+)/', '$1$2', $out );
+		$out = trim( (string) preg_replace( '/-+/', '-', $out ), '-' );
+
+		if ( '' === $out || strlen( $out ) < 2 ) {
+			return '';
+		}
+		if ( false === strpos( $out, '-' ) && 1 !== preg_match( '/\d/', $out ) ) {
+			return '';
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Resolve a group_id against an enriched map: exact match first, then unique normalized match.
+	 *
+	 * Ambiguous normalized collisions across multiple slugs in the same scope are marked false
+	 * so we never guess between distinct products (e.g. NordicTrack X24 treadmill vs spin bike).
+	 *
+	 * @param array<string, mixed> $enriched Enriched map keyed by canonical slug.
+	 * @param string               $group_id Raw group_id computed from title.
+	 * @param string               $scope    Cache scope key ('_all' or 'type:<slug>').
+	 * @return array{slug: string, specs: array<string, mixed>}|null
+	 */
+	private static function resolve_enriched_match( array $enriched, string $group_id, string $scope ): ?array {
+		if ( '' === $group_id ) {
+			return null;
+		}
+
+		if ( isset( $enriched[ $group_id ] ) && is_array( $enriched[ $group_id ] ) ) {
+			return array(
+				'slug'  => $group_id,
+				'specs' => $enriched[ $group_id ],
+			);
+		}
+
+		if ( ! isset( self::$enriched_norm_index_cache[ $scope ] ) ) {
+			$index = array();
+			foreach ( $enriched as $slug => $specs ) {
+				if ( ! is_string( $slug ) || ! is_array( $specs ) ) {
+					continue;
+				}
+				$norm = self::normalize_enriched_slug( $slug );
+				if ( '' === $norm ) {
+					continue;
+				}
+				if ( ! array_key_exists( $norm, $index ) ) {
+					$index[ $norm ] = $slug;
+				} elseif ( $index[ $norm ] !== $slug ) {
+					$index[ $norm ] = false; // Ambiguous across multiple slugs: never guess.
+				}
+			}
+			self::$enriched_norm_index_cache[ $scope ] = $index;
+		}
+
+		$target_norm = self::normalize_enriched_slug( $group_id );
+		if ( '' !== $target_norm && isset( self::$enriched_norm_index_cache[ $scope ][ $target_norm ] ) ) {
+			$matched_slug = self::$enriched_norm_index_cache[ $scope ][ $target_norm ];
+			if ( is_string( $matched_slug ) && isset( $enriched[ $matched_slug ] ) && is_array( $enriched[ $matched_slug ] ) ) {
+				return array(
+					'slug'  => $matched_slug,
+					'specs' => $enriched[ $matched_slug ],
+				);
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Infer picker enriched file type from a product category label.
+	 *
+	 * @param string $category Category name.
+	 * @return string Picker type slug, or empty string when unrecognized.
+	 */
+	private static function infer_enriched_type_from_category( string $category ): string {
+		$cat = self::lower( trim( $category ) );
+		if ( '' === $cat ) {
+			return '';
+		}
+		if ( false !== strpos( $cat, 'tredemøll' ) || false !== strpos( $cat, 'tredemoll' ) || false !== strpos( $cat, 'treadmill' ) || false !== strpos( $cat, 'gåmøll' ) || false !== strpos( $cat, 'gamoll' ) || false !== strpos( $cat, 'motbakkemøll' ) || false !== strpos( $cat, 'motbakkemoll' ) ) {
+			return 'treadmill';
+		}
+		if ( false !== strpos( $cat, 'ergometersyk' ) || false !== strpos( $cat, 'spinningsyk' ) || false !== strpos( $cat, 'trimsyk' ) || false !== strpos( $cat, 'treningssyk' ) ) {
+			return 'ergometersykkel';
+		}
+		if ( false !== strpos( $cat, 'knestøtt' ) || false !== strpos( $cat, 'knestott' ) || false !== strpos( $cat, 'knebandasj' ) || false !== strpos( $cat, 'knestropp' ) ) {
+			return 'knestotte';
+		}
+		if ( false !== strpos( $cat, 'ankelstøtt' ) || false !== strpos( $cat, 'ankelstott' ) || false !== strpos( $cat, 'ankelskinn' ) || false !== strpos( $cat, 'ankelbandasj' ) ) {
+			return 'ankelstotte';
+		}
+		return '';
+	}
+
+	/**
+	 * Look up the raw curated record (including explicit nulls and false flags) for a product title
+	 * across *_enriched.json files. When $category is supplied, the matching category file is tried first
+	 * to avoid cross-category collisions (e.g. NordicTrack X24 treadmill vs spin bike).
+	 *
+	 * @param string $title    Product title.
+	 * @param string $category Optional category name to scope lookup safely.
+	 * @return array<string, mixed>|null
+	 */
+	public static function get_enriched_raw_for_title( string $title, string $category = '' ): ?array {
 		$group_id = self::compute_group_id( $title );
 		if ( '' === $group_id ) {
-			return array();
+			return null;
+		}
+
+		if ( '' !== $category ) {
+			$inferred_type = self::infer_enriched_type_from_category( $category );
+			if ( '' !== $inferred_type ) {
+				$typed = self::get_enriched( $inferred_type );
+				if ( is_array( $typed ) ) {
+					$matched = self::resolve_enriched_match( $typed, $group_id, 'type:' . sanitize_key( $inferred_type ) );
+					if ( is_array( $matched ) ) {
+						return $matched['specs'];
+					}
+				}
+			}
 		}
 
 		if ( null === self::$enriched_all_cache ) {
@@ -837,11 +1028,23 @@ class Gear_Engine_Gear_Picker {
 			}
 		}
 
-		if ( ! isset( self::$enriched_all_cache[ $group_id ] ) ) {
+		$matched = self::resolve_enriched_match( self::$enriched_all_cache, $group_id, '_all' );
+		return is_array( $matched ) ? $matched['specs'] : null;
+	}
+
+	/**
+	 * Look up curated Norwegian spec highlights for a product title across all *_enriched.json files.
+	 *
+	 * @param string $title    Product title.
+	 * @param string $category Optional category name to scope lookup safely.
+	 * @return array<string, string|bool|int|float>
+	 */
+	public static function get_enriched_specs_for_title( string $title, string $category = '' ): array {
+		$raw = self::get_enriched_raw_for_title( $title, $category );
+		if ( null === $raw ) {
 			return array();
 		}
 
-		$raw              = self::$enriched_all_cache[ $group_id ];
 		$formatted        = array();
 		$numeric_units    = array(
 			'speed'    => array( 'key' => 'toppfart', 'unit' => ' km/t' ),
@@ -1047,7 +1250,7 @@ class Gear_Engine_Gear_Picker {
 			: (string) json_encode( array( $config['match'] ?? array(), $config['specs'] ?? array() ) );
 		$config_sig = md5( $encoded . '|' . self::get_enriched_signature( $type ) );
 		$cache_ver  = function_exists( 'get_option' ) ? get_option( self::OPTION_CACHE_VERSION, 0 ) : 0;
-		return 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . $cache_ver . '|' . $config_sig . '|modal_v1' );
+		return 'gear_engine_picker_' . md5( $type . '|' . implode( ',', $category ) . '|' . $cache_ver . '|' . $config_sig . '|modal_v3' );
 	}
 
 	/**

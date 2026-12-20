@@ -947,4 +947,91 @@ t( 'dedupe_by_ean: collapses same EAN to cheapest item, merges sizes, preserves 
 	&& 13 === $ean_dedupe_out[2]['id']
 	&& 14 === $ean_dedupe_out[3]['id'] );
 
+// Raw enriched lookup (shared SSOT with Price Comparison) + modal spec priority guards.
+$raw_nt = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'NordicTrack C 1750 Tredemølle' );
+t( 'get_enriched_raw_for_title: NordicTrack C 1750 returns curated specs',
+	is_array( $raw_nt )
+	&& 182 === ( $raw_nt['weight'] ?? null )
+	&& 20 === ( $raw_nt['speed'] ?? null )
+	&& 12 === ( $raw_nt['incline'] ?? null )
+	&& true === ( $raw_nt['foldable'] ?? null ) );
+
+$raw_ab = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'Abilica Elite T 950 Tredemølle' );
+t( 'get_enriched_raw_for_title: Abilica Elite T 950 preserves explicit null incline and false foldable',
+	is_array( $raw_ab )
+	&& array_key_exists( 'incline', $raw_ab )
+	&& null === $raw_ab['incline']
+	&& false === ( $raw_ab['foldable'] ?? null ) );
+
+$price_comp_js_src = (string) file_get_contents( __DIR__ . '/../../modules/price-comparison/assets/js/price-comparison.js' );
+t( 'modal specs: gear-picker.js uses shared buildDetailSpecs in both renderDetailSheet and openProductModal',
+	substr_count( $picker_js_src, 'buildDetailSpecs( prod )' ) >= 2 );
+t( 'modal specs: price-comparison.js preserves passed modalSpecs when opening via standaloneModalCtrl',
+	false !== strpos( $price_comp_js_src, 'Object.assign({}, found, { specs: productOrId.modalSpecs })' ) );
+
+// Tolerant slug matching & collision safety against *_enriched.json.
+$raw_comm_1750 = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'NordicTrack Commercial 1750' );
+t( 'tolerant match: NordicTrack Commercial 1750 resolves to C 1750 specs',
+	is_array( $raw_comm_1750 )
+	&& 182 === ( $raw_comm_1750['weight'] ?? null )
+	&& 20 === ( $raw_comm_1750['speed'] ?? null )
+	&& 12 === ( $raw_comm_1750['incline'] ?? null ) );
+
+$raw_year_1750 = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'NordicTrack C 1750 (2025)' );
+t( 'tolerant match: NordicTrack C 1750 (2025) strips year and matches',
+	is_array( $raw_year_1750 )
+	&& 182 === ( $raw_year_1750['weight'] ?? null )
+	&& 20 === ( $raw_year_1750['speed'] ?? null ) );
+
+$raw_compact_1750 = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'NordicTrack C1750 Tredemølle' );
+t( 'tolerant match: NordicTrack C1750 Tredemølle collapses letter-digit hyphen',
+	is_array( $raw_compact_1750 )
+	&& 182 === ( $raw_compact_1750['weight'] ?? null )
+	&& 20 === ( $raw_compact_1750['speed'] ?? null ) );
+
+$raw_comm_2450 = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'NordicTrack Commercial 2450' );
+t( 'tolerant match: NordicTrack Commercial 2450 matches 2450 (not 1750)',
+	is_array( $raw_comm_2450 )
+	&& 22 === ( $raw_comm_2450['speed'] ?? null )
+	&& 182 === ( $raw_comm_2450['weight'] ?? null ) );
+
+$raw_sole_f85 = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'Sole F-85' );
+t( 'tolerant match: Sole F-85 matches sole-f85-tredemolle',
+	is_array( $raw_sole_f85 )
+	&& 170 === ( $raw_sole_f85['weight'] ?? null )
+	&& 22 === ( $raw_sole_f85['speed'] ?? null ) );
+
+$raw_x24_none = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'NordicTrack X24' );
+$raw_x24_tm   = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'NordicTrack X24', 'Tredemøller' );
+$raw_x24_bike = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'NordicTrack X24', 'Ergometersykler' );
+t( 'ambiguity guard: NordicTrack X24 without category returns null',
+	null === $raw_x24_none );
+t( 'ambiguity guard: NordicTrack X24 with Tredemøller returns treadmill specs',
+	is_array( $raw_x24_tm ) && 19 === ( $raw_x24_tm['speed'] ?? null ) && ! isset( $raw_x24_tm['spinning'] ) );
+t( 'ambiguity guard: NordicTrack X24 with Ergometersykler returns bike specs',
+	is_array( $raw_x24_bike ) && true === ( $raw_x24_bike['spinning'] ?? null ) && ! isset( $raw_x24_bike['speed'] ) );
+
+t( 'generic word guard: Tredemølle Pro does not fuzzy-match',
+	null === Gear_Engine_Gear_Picker::get_enriched_raw_for_title( 'Tredemølle Pro' ) );
+
+$comm_post               = $make_mock_gear_post( 462, 'NordicTrack Commercial 1750 (2025)', 24999 );
+$comm_post->post_excerpt = '';
+$comm_post->post_content = '';
+$comm_eval               = Gear_Engine_Gear_Picker::evaluate_post( $comm_post, $config, true );
+t( 'evaluate_post: scoped NordicTrack Commercial 1750 (2025) resolves canonical group_id and 182 kg',
+	null !== $comm_eval['item']
+	&& true === ( $comm_eval['item']['enriched'] ?? false )
+	&& 'nordictrack-c-1750-tredemolle' === ( $comm_eval['item']['group_id'] ?? '' )
+	&& 182.0 === ( $comm_eval['item']['specs']['weight'] ?? null ) );
+
+$comm_tm_post               = $make_mock_gear_post( 463, 'NordicTrack Commercial 1750 Tredemølle (2025)', 24999 );
+$comm_tm_post->post_excerpt = '';
+$comm_tm_post->post_content = '';
+$comm_tm_eval               = Gear_Engine_Gear_Picker::evaluate_post( $comm_tm_post, $config );
+t( 'evaluate_post: unscoped NordicTrack Commercial 1750 Tredemølle (2025) resolves canonical group_id and 182 kg',
+	null !== $comm_tm_eval['item']
+	&& true === ( $comm_tm_eval['item']['enriched'] ?? false )
+	&& 'nordictrack-c-1750-tredemolle' === ( $comm_tm_eval['item']['group_id'] ?? '' )
+	&& 182.0 === ( $comm_tm_eval['item']['specs']['weight'] ?? null ) );
+
 exit( $failures ? 1 : 0 );

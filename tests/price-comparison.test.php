@@ -124,7 +124,9 @@ require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-autoloader.php';
 require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-cpt.php';
 require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-product-service.php';
 require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-product-upscaler.php';
+require_once GEAR_ENGINE_PATH . 'includes/class-gear-engine-config-loader.php';
 require_once GEAR_ENGINE_PATH . 'modules/price-comparison/class-gear-engine-price-comparison.php';
+require_once GEAR_ENGINE_PATH . 'modules/gear-picker/class-gear-engine-gear-picker.php';
 
 $passed = 0;
 $failed = 0;
@@ -504,6 +506,161 @@ assert_test(
 	&& strpos( $js_content, 'Søk i alle artikler' ) !== false,
 	'JS implements article scoring, selection telemetry, and /?s= fallback'
 );
+
+// Test 25: No fabricated price-based specs in extract_product_specs() + massage-gun unit fix
+assert_test(
+	Gear_Engine_Price_Comparison::extract_product_specs( 'NordicTrack C 1750 Tredemølle', '', 'Tredemøller', 24990.0, array() ) === array(),
+	'extract_product_specs does not fabricate 160 kg or other specs for treadmills without text evidence'
+);
+$nt_specs = Gear_Engine_Price_Comparison::extract_product_specs( 'NordicTrack C 1750 Tredemølle', 'Toppfart 20 km/t, maks brukervekt 182 kg, stigning 12 %, sammenleggbar.', 'Tredemøller', 24990.0, array() );
+assert_test(
+	( $nt_specs['Toppfart'] ?? '' ) === '20 km/t'
+	&& ( $nt_specs['Brukervekt'] ?? '' ) === '182 kg'
+	&& ( $nt_specs['Maks stigning'] ?? '' ) === '12 %'
+	&& ( $nt_specs['Sammenleggbar'] ?? '' ) === 'Ja',
+	'extract_product_specs extracts explicit treadmill specs accurately'
+);
+assert_test(
+	Gear_Engine_Price_Comparison::extract_product_specs( 'Romaskin Pro', '', 'Romaskiner', 14990.0, array() ) === array(),
+	'extract_product_specs does not fabricate 227 kg for rowers'
+);
+$mg_specs = Gear_Engine_Price_Comparison::extract_product_specs( 'Massasjepistol X', 'Batteritid: 3 timer, 48 dB.', 'Massasjepistoler', 3990.0, array() );
+assert_test(
+	( $mg_specs['Batteritid'] ?? '' ) === '3 timer' && ( $mg_specs['Lydnivå'] ?? '' ) === '48 dB',
+	'extract_product_specs preserves timer unit and explicit dB for massage guns'
+);
+assert_test(
+	Gear_Engine_Price_Comparison::extract_product_specs( 'Treningsbenk Basic', '', 'Styrke', 1990.0, array() ) === array(),
+	'extract_product_specs does not fabricate 350 kg or Massivt stål for strength gear'
+);
+
+// Test 26: get_feed() enriched SSOT & precedence (manual meta > *_enriched.json > regex)
+$p_nt1               = new WP_Post();
+$p_nt1->ID           = 9001;
+$p_nt1->post_title   = 'NordicTrack C 1750 Tredemølle';
+$p_nt1->post_content = '';
+$mock_post_meta[9001] = array(
+	Gear_Engine_CPT::META_PRICE         => 24999,
+	Gear_Engine_CPT::META_MERCHANT      => 'TestShop A',
+	Gear_Engine_CPT::META_EAN           => '7099001',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/nt1',
+);
+$mock_terms[9001][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$p_nt2               = new WP_Post();
+$p_nt2->ID           = 9002;
+$p_nt2->post_title   = 'NordicTrack C 1750 Tredemølle';
+$p_nt2->post_content = '';
+$mock_post_meta[9002] = array(
+	Gear_Engine_CPT::META_PRICE                  => 25999,
+	Gear_Engine_CPT::META_MERCHANT               => 'TestShop B',
+	Gear_Engine_CPT::META_EAN                    => '7099002',
+	Gear_Engine_CPT::META_IN_STOCK               => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL          => 'https://example.com/nt2',
+	Gear_Engine_CPT::META_SPEC_PREFIX . 'weight' => '195',
+);
+$mock_terms[9002][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$p_ab               = new WP_Post();
+$p_ab->ID           = 9003;
+$p_ab->post_title   = 'Abilica Elite T 950 Tredemølle';
+$p_ab->post_content = 'Stigning opptil 15 % og sammenleggbar design.';
+$mock_post_meta[9003] = array(
+	Gear_Engine_CPT::META_PRICE         => 34999,
+	Gear_Engine_CPT::META_MERCHANT      => 'TestShop C',
+	Gear_Engine_CPT::META_EAN           => '7099003',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/ab',
+);
+$mock_terms[9003][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$p_comm               = new WP_Post();
+$p_comm->ID           = 9004;
+$p_comm->post_title   = 'NordicTrack Commercial 1750 (2025)';
+$p_comm->post_content = '';
+$mock_post_meta[9004] = array(
+	Gear_Engine_CPT::META_PRICE         => 24999,
+	Gear_Engine_CPT::META_MERCHANT      => 'TestShop D',
+	Gear_Engine_CPT::META_EAN           => '7099004',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/comm',
+);
+$mock_terms[9004][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$p_x24_bike               = new WP_Post();
+$p_x24_bike->ID           = 9005;
+$p_x24_bike->post_title   = 'NordicTrack X24';
+$p_x24_bike->post_content = '';
+$mock_post_meta[9005] = array(
+	Gear_Engine_CPT::META_PRICE         => 29999,
+	Gear_Engine_CPT::META_MERCHANT      => 'TestShop E',
+	Gear_Engine_CPT::META_EAN           => '7099005',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/x24bike',
+);
+$mock_terms[9005][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Ergometersykler' ) );
+
+$p_x24_tm               = new WP_Post();
+$p_x24_tm->ID           = 9006;
+$p_x24_tm->post_title   = 'NordicTrack X24';
+$p_x24_tm->post_content = '';
+$mock_post_meta[9006] = array(
+	Gear_Engine_CPT::META_PRICE         => 44999,
+	Gear_Engine_CPT::META_MERCHANT      => 'TestShop F',
+	Gear_Engine_CPT::META_EAN           => '7099006',
+	Gear_Engine_CPT::META_IN_STOCK      => 1,
+	Gear_Engine_CPT::META_AFFILIATE_URL => 'https://example.com/x24tm',
+);
+$mock_terms[9006][ Gear_Engine_CPT::TAXONOMY ] = array( (object) array( 'name' => 'Tredemøller' ) );
+
+$prev_query_posts = $mock_query_posts;
+$mock_query_posts = array( $p_nt1, $p_nt2, $p_ab, $p_comm, $p_x24_bike, $p_x24_tm );
+$enriched_feed    = Gear_Engine_Price_Comparison::get_feed();
+$by_post_id       = array();
+foreach ( $enriched_feed as $row ) {
+	$by_post_id[ $row['id'] ] = $row;
+}
+$nt1_s      = $by_post_id[9001]['specs'] ?? array();
+$nt2_s      = $by_post_id[9002]['specs'] ?? array();
+$ab_s       = $by_post_id[9003]['specs'] ?? array();
+$comm_s     = $by_post_id[9004]['specs'] ?? array();
+$x24_bike_s = $by_post_id[9005]['specs'] ?? array();
+$x24_tm_s   = $by_post_id[9006]['specs'] ?? array();
+
+assert_test(
+	( $nt1_s['Brukervekt'] ?? '' ) === '182 kg'
+	&& ( $nt1_s['Toppfart'] ?? '' ) === '20 km/t'
+	&& ( $nt1_s['Maks stigning'] ?? '' ) === '12 %'
+	&& ( $nt1_s['Sammenleggbar'] ?? '' ) === 'Ja',
+	'get_feed() enriches NordicTrack C 1750 from treadmill_enriched.json even with empty description'
+);
+assert_test(
+	( $nt2_s['Brukervekt'] ?? '' ) === '195 kg',
+	'get_feed() manual _gear_engine_spec_weight overrides enriched 182 kg'
+);
+assert_test(
+	( $ab_s['Brukervekt'] ?? '' ) === '180 kg'
+	&& ! isset( $ab_s['Maks stigning'] )
+	&& ( $ab_s['Sammenleggbar'] ?? '' ) === 'Nei',
+	'get_feed() curated null blocks regex incline and curated false wins over regex foldable'
+);
+assert_test(
+	( $comm_s['Brukervekt'] ?? '' ) === '182 kg'
+	&& ( $comm_s['Toppfart'] ?? '' ) === '20 km/t',
+	'get_feed() resolves NordicTrack Commercial 1750 (2025) to C 1750 curated specs'
+);
+assert_test(
+	( $x24_bike_s['Spinningsykkel'] ?? '' ) === 'Ja'
+	&& ! isset( $x24_bike_s['Toppfart'] )
+	&& ( $x24_tm_s['Toppfart'] ?? '' ) === '19 km/t'
+	&& ! isset( $x24_tm_s['Spinningsykkel'] ),
+	'get_feed() scopes NordicTrack X24 by category to prevent treadmill/bike collision'
+);
+
+$mock_query_posts = $prev_query_posts;
+unset( $mock_post_meta[9001], $mock_post_meta[9002], $mock_post_meta[9003], $mock_post_meta[9004], $mock_post_meta[9005], $mock_post_meta[9006] );
+unset( $mock_terms[9001], $mock_terms[9002], $mock_terms[9003], $mock_terms[9004], $mock_terms[9005], $mock_terms[9006] );
 
 echo "========================================================\n";
 if ( $failed === 0 ) {

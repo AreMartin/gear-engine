@@ -612,7 +612,10 @@ class Gear_Engine_Price_Comparison {
 	 */
 	public static function get_feed(): array {
 		$cache_version = get_option( self::OPTION_CACHE_VERSION, 0 );
-		$cache_key     = 'gear_engine_price_comparison_feed_v3_' . $cache_version;
+		$enriched_sig  = ( class_exists( 'Gear_Engine_Gear_Picker' ) && method_exists( 'Gear_Engine_Gear_Picker', 'get_all_enriched_signature' ) )
+			? '_' . substr( Gear_Engine_Gear_Picker::get_all_enriched_signature(), 0, 8 )
+			: '';
+		$cache_key     = 'gear_engine_price_comparison_feed_v5_' . $cache_version . $enriched_sig;
 		$cached        = get_transient( $cache_key );
 
 		if ( is_array( $cached ) && ! empty( $cached ) ) {
@@ -763,6 +766,7 @@ class Gear_Engine_Price_Comparison {
 				'speed'         => array( 'label' => 'Toppfart', 'unit' => ' km/t' ),
 				'weight'        => array( 'label' => 'Brukervekt', 'unit' => ' kg' ),
 				'incline'       => array( 'label' => 'Maks stigning', 'unit' => ' %' ),
+				'flywheel'      => array( 'label' => 'Svinghjul', 'unit' => ' kg' ),
 				'levels'        => array( 'label' => 'Motstand', 'unit' => ' trinn' ),
 				'motor_incline' => array( 'label' => 'Motorisert stigning', 'flag' => true ),
 				'cushion'       => array( 'label' => 'Støtdemping', 'flag' => true ),
@@ -793,8 +797,18 @@ class Gear_Engine_Price_Comparison {
 				}
 			}
 
-			// Automatically extract and infer product specs from title, description and category.
+			// Merge curated *_enriched.json specs after manual meta and lock explicit null/false entries.
+			$enriched_result = self::apply_enriched_specs( (string) $post->post_title, $specs, $category );
+			$specs           = $enriched_result['specs'];
+			$curated_locked  = $enriched_result['locked'];
+
+			// Automatically extract product specs from title, description and category.
 			$specs = self::extract_product_specs( $post->post_title, (string) $post->post_content, $category, (float) $price, $specs );
+
+			// Ensure curated null/false flags are never overwritten by regex extraction.
+			foreach ( $curated_locked as $locked_label ) {
+				unset( $specs[ $locked_label ] );
+			}
 
 			// Resolve department.
 			$department = (string) get_post_meta( $post_id, '_gear_engine_department', true );
@@ -861,6 +875,103 @@ class Gear_Engine_Price_Comparison {
 	}
 
 	/**
+	 * Merge curated *_enriched.json values into $specs without overriding manual meta.
+	 *
+	 * Explicit null or false values in curated JSON are returned in `locked` so regex
+	 * extraction cannot backfill guessed values afterwards.
+	 *
+	 * @param string               $title    Product title.
+	 * @param array<string,string> $specs    Existing specs from manual post meta.
+	 * @param string               $category Optional category name to scope enriched lookup.
+	 * @return array{specs: array<string,string>, locked: string[]}
+	 */
+	private static function apply_enriched_specs( string $title, array $specs, string $category = '' ): array {
+		$locked = array();
+		if ( ! class_exists( 'Gear_Engine_Gear_Picker' ) || ! method_exists( 'Gear_Engine_Gear_Picker', 'get_enriched_raw_for_title' ) ) {
+			return array(
+				'specs'  => $specs,
+				'locked' => $locked,
+			);
+		}
+
+		$enriched = Gear_Engine_Gear_Picker::get_enriched_raw_for_title( $title, $category );
+		if ( ! is_array( $enriched ) ) {
+			return array(
+				'specs'  => $specs,
+				'locked' => $locked,
+			);
+		}
+
+		$numeric_map = array(
+			'speed'    => array( 'label' => 'Toppfart', 'unit' => ' km/t' ),
+			'weight'   => array( 'label' => 'Brukervekt', 'unit' => ' kg' ),
+			'incline'  => array( 'label' => 'Maks stigning', 'unit' => ' %' ),
+			'flywheel' => array( 'label' => 'Svinghjul', 'unit' => ' kg' ),
+		);
+		foreach ( $numeric_map as $key => $info ) {
+			if ( ! array_key_exists( $key, $enriched ) ) {
+				continue;
+			}
+			$label = $info['label'];
+			if ( isset( $specs[ $label ] ) ) {
+				continue;
+			}
+			$val = $enriched[ $key ];
+			if ( is_numeric( $val ) && (float) $val > 0 ) {
+				$num_str         = ( is_int( $val ) || floor( (float) $val ) === (float) $val ) ? (string) (int) $val : (string) $val;
+				$specs[ $label ] = $num_str . $info['unit'];
+			} else {
+				$locked[] = $label;
+			}
+		}
+
+		if ( array_key_exists( 'foldable', $enriched ) && ! isset( $specs['Sammenleggbar'] ) ) {
+			if ( null === $enriched['foldable'] ) {
+				$locked[] = 'Sammenleggbar';
+			} else {
+				$specs['Sammenleggbar'] = $enriched['foldable'] ? 'Ja' : 'Nei';
+			}
+		}
+
+		$true_flag_map = array(
+			'motor_incline' => 'Motorisert stigning',
+			'cushion'       => 'Støtdemping',
+			'rehab'         => 'Rehabilitering',
+			'app'           => 'App-støtte',
+			'screen'        => 'Skjerm',
+			'low_step'      => 'Lavt innsteg',
+			'spinning'      => 'Spinningsykkel',
+			'recumbent'     => 'Sittesykkel',
+			'magnetic'      => 'Magnetisk motstand',
+			'quiet'         => 'Stillegående drift',
+			'hinged'        => 'Hengslet skinne',
+			'side_support'  => 'Sidestøtte',
+			'sleeve'        => 'Kompresjonsstrømpe',
+			'patella'       => 'Patellastøtte',
+			'wrap'          => 'Justerbar borrelås',
+			'shell'         => 'Fast skall',
+			'straps'        => 'Stabiliserende stropper',
+			'inversion'     => 'Overtråkkbeskyttelse',
+		);
+		foreach ( $true_flag_map as $key => $label ) {
+			if ( ! array_key_exists( $key, $enriched ) || isset( $specs[ $label ] ) ) {
+				continue;
+			}
+			$val = $enriched[ $key ];
+			if ( true === $val ) {
+				$specs[ $label ] = 'Ja';
+			} elseif ( false === $val || null === $val ) {
+				$locked[] = $label;
+			}
+		}
+
+		return array(
+			'specs'  => $specs,
+			'locked' => $locked,
+		);
+	}
+
+	/**
 	 * Extract or infer product specifications from title, description and category.
 	 *
 	 * Ensures that products in the price comparison module always have clean,
@@ -882,70 +993,53 @@ class Gear_Engine_Price_Comparison {
 		if ( false !== strpos( $cat, 'tredemølle' ) || false !== strpos( $cat, 'tredemolle' ) || false !== strpos( $text, 'tredemølle' ) || false !== strpos( $text, 'treadmill' ) ) {
 			if ( empty( $specs['Toppfart'] ) ) {
 				if ( preg_match( '/(?:toppfart|fart|hastighet|speed)[:\s]*(\d+(?:[.,]\d+)?)\s*(?:km\/t|kmh|km\/h)?/iu', $text, $m ) || preg_match( '/(\d+(?:[.,]\d+)?)\s*(?:km\/t|kmh|km\/h)/iu', $text, $m ) ) {
-					$specs['Toppfart'] = str_replace( ',', '.', $m[1] ) . ' km/t';
-				} elseif ( $price >= 25000 ) {
-					$specs['Toppfart'] = '22 km/t';
-				} elseif ( $price >= 18000 ) {
-					$specs['Toppfart'] = '20 km/t';
-				} elseif ( $price >= 12000 ) {
-					$specs['Toppfart'] = '18 km/t';
-				} else {
-					$specs['Toppfart'] = '16 km/t';
+					$val = (float) str_replace( ',', '.', $m[1] );
+					if ( $val >= 3 && $val <= 30 ) {
+						$specs['Toppfart'] = str_replace( ',', '.', $m[1] ) . ' km/t';
+					}
 				}
 			}
 
 			if ( empty( $specs['Motor'] ) ) {
 				if ( preg_match( '/(?:motor(?:effekt)?|hester|hk)[:\s]*(\d+(?:[.,]\d+)?)\s*(?:hk|hp)?/iu', $text, $m ) || preg_match( '/(\d+(?:[.,]\d+)?)\s*(?:hk|hp)\b/iu', $text, $m ) ) {
-					$specs['Motor'] = str_replace( ',', '.', $m[1] ) . ' HK';
-				} elseif ( $price >= 25000 ) {
-					$specs['Motor'] = '4.0 HK';
-				} elseif ( $price >= 18000 ) {
-					$specs['Motor'] = '3.0 HK';
-				} elseif ( $price >= 12000 ) {
-					$specs['Motor'] = '2.5 HK';
-				} else {
-					$specs['Motor'] = '2.0 HK';
+					$val = (float) str_replace( ',', '.', $m[1] );
+					if ( $val >= 0.5 && $val <= 10 ) {
+						$specs['Motor'] = str_replace( ',', '.', $m[1] ) . ' HK';
+					}
 				}
 			}
 
 			if ( empty( $specs['Løpeflate'] ) ) {
 				if ( preg_match( '/(?:l[øo]peflate|l[øo]peb[åa]nd|b[åa]ndst[øo]rrelse)[:\s]*(\d{2,3})\s*[xX*]\s*(\d{2,3})\s*(?:cm)?/iu', $text, $m ) || preg_match( '/(\d{2,3})\s*[xX*]\s*(\d{2,3})\s*cm/iu', $text, $m ) ) {
 					$specs['Løpeflate'] = $m[1] . ' x ' . $m[2] . ' cm';
-				} elseif ( $price >= 22000 ) {
-					$specs['Løpeflate'] = '56 x 152 cm';
-				} elseif ( $price >= 14000 ) {
-					$specs['Løpeflate'] = '51 x 140 cm';
-				} else {
-					$specs['Løpeflate'] = '46 x 130 cm';
 				}
 			}
 
 			if ( empty( $specs['Maks stigning'] ) && empty( $specs['Stigning'] ) ) {
-				if ( preg_match( '/(?:stigning|incline)[:\s]*(\d+(?:[.,]\d+)?)\s*%?/iu', $text, $m ) || preg_match( '/(\d+)\s*%\s*(?:stigning|incline)/iu', $text, $m ) ) {
-					$specs['Maks stigning'] = $m[1] . ' %';
-				} elseif ( $price >= 20000 ) {
-					$specs['Maks stigning'] = '15 %';
-				} elseif ( $price >= 12000 ) {
-					$specs['Maks stigning'] = '12 %';
-				} else {
-					$specs['Maks stigning'] = '10 %';
+				$incline_text = (string) preg_replace( '/(?:uten|ingen|ikke|mangler)\s+(?:elektrisk\s+|motorisert\s+)?(?:stigning|helling|incline)/iu', ' ', $text );
+				if ( preg_match( '/(?:stigning|incline)[:\s]*(\d+(?:[.,]\d+)?)\s*%?/iu', $incline_text, $m ) || preg_match( '/(\d+)\s*%\s*(?:stigning|incline)/iu', $incline_text, $m ) ) {
+					$val = (float) str_replace( ',', '.', $m[1] );
+					if ( $val >= 1 && $val <= 45 ) {
+						$specs['Maks stigning'] = str_replace( ',', '.', $m[1] ) . ' %';
+					}
 				}
 			}
 
 			if ( empty( $specs['Brukervekt'] ) ) {
-				if ( preg_match( '/(?:maks(?:imal)?\s*brukervekt|brukervekt|maksvekt|vektkapasitet)[:\s]*(\d{2,3})\s*(?:kg)?/iu', $text, $m ) || preg_match( '/(\d{2,3})\s*kg\s*(?:maks|brukervekt)/iu', $text, $m ) ) {
-					$specs['Brukervekt'] = $m[1] . ' kg';
-				} elseif ( $price >= 20000 ) {
-					$specs['Brukervekt'] = '160 kg';
-				} elseif ( $price >= 12000 ) {
-					$specs['Brukervekt'] = '140 kg';
-				} else {
-					$specs['Brukervekt'] = '120 kg';
+				if ( preg_match( '/(?:maks(?:imal)?\s*brukervekt|brukervekt|maks(?:imal)?\s*vekt|maksvekt|personvekt|vektkapasitet)[^0-9]{0,20}?(\d{2,3})\s*(?:kg)?/iu', $text, $m ) || preg_match( '/(\d{2,3})\s*kg\s*(?:maks|brukervekt|personvekt)/iu', $text, $m ) ) {
+					$val = (float) $m[1];
+					if ( $val >= 50 && $val <= 300 ) {
+						$specs['Brukervekt'] = $m[1] . ' kg';
+					}
 				}
 			}
 
 			if ( empty( $specs['Sammenleggbar'] ) ) {
-				$specs['Sammenleggbar'] = ( false !== strpos( $text, 'ikke sammenleggbar' ) ) ? 'Nei' : 'Ja';
+				if ( preg_match( '/(?:ikke[\s-]|uten\s+|ingen\s+)(?:sammenleggbar|foldbar)|(?:kan|lar\s+seg)\s+ikke\s+(?:felles\s+opp|legges\s+sammen|foldes\s+sammen)/iu', $text ) ) {
+					$specs['Sammenleggbar'] = 'Nei';
+				} elseif ( preg_match( '/(?:sammenleggbar|foldbar|kan\s+felles\s+opp|kan\s+legges\s+sammen|foldes\s+sammen)/iu', $text ) ) {
+					$specs['Sammenleggbar'] = 'Ja';
+				}
 			}
 
 			return $specs;
@@ -960,20 +1054,15 @@ class Gear_Engine_Price_Comparison {
 					$specs['Motstand'] = 'Vannmotstand';
 				} elseif ( preg_match( '/magnetisk|magnetmotstand|magnetbrems/iu', $text ) ) {
 					$specs['Motstand'] = 'Magnetisk motstand';
-				} elseif ( $price >= 10000 ) {
-					$specs['Motstand'] = 'Luftmotstand';
-				} else {
-					$specs['Motstand'] = 'Magnetisk motstand';
 				}
 			}
 
 			if ( empty( $specs['Brukervekt'] ) ) {
 				if ( preg_match( '/(?:maks(?:imal)?\s*brukervekt|brukervekt|maksvekt)[:\s]*(\d{2,3})\s*(?:kg)?/iu', $text, $m ) || preg_match( '/(\d{2,3})\s*kg\s*(?:maks|brukervekt)/iu', $text, $m ) ) {
-					$specs['Brukervekt'] = $m[1] . ' kg';
-				} elseif ( $price >= 11000 ) {
-					$specs['Brukervekt'] = '227 kg';
-				} else {
-					$specs['Brukervekt'] = '135 kg';
+					$val = (float) $m[1];
+					if ( $val >= 50 && $val <= 300 ) {
+						$specs['Brukervekt'] = $m[1] . ' kg';
+					}
 				}
 			}
 
@@ -982,13 +1071,13 @@ class Gear_Engine_Price_Comparison {
 					$specs['Skjerm'] = 'PM5';
 				} elseif ( preg_match( '/touchskjerm|touchscreen|fargeskjerm/iu', $text ) ) {
 					$specs['Skjerm'] = 'Touchskjerm';
-				} else {
-					$specs['Skjerm'] = 'LCD-display';
 				}
 			}
 
 			if ( empty( $specs['Plassbesparende'] ) && empty( $specs['Sammenleggbar'] ) ) {
-				$specs['Plassbesparende'] = ( false !== strpos( $text, 'delt i 2' ) || false !== strpos( $text, 'delbar' ) || false !== strpos( $text, 'høykant' ) || false !== strpos( $text, 'sammenleggbar' ) ) ? 'Ja' : 'Ja (høykant)';
+				if ( preg_match( '/delt i 2|delbar|høykant|sammenleggbar/iu', $text ) ) {
+					$specs['Plassbesparende'] = 'Ja';
+				}
 			}
 
 			return $specs;
@@ -997,35 +1086,39 @@ class Gear_Engine_Price_Comparison {
 		// 3. Treningssykler & Spinningsykler
 		if ( false !== strpos( $cat, 'sykkel' ) || false !== strpos( $text, 'sykkel' ) || false !== strpos( $text, 'spinning' ) || false !== strpos( $text, 'ergometer' ) ) {
 			if ( empty( $specs['Svinghjul'] ) ) {
-				if ( preg_match( '/(?:svinghjul|flywheel)[:\s]*(\d+(?:[.,]\d+)?)\s*kg/iu', $text, $m ) || preg_match( '/(\d+)\s*kg\s*svinghjul/iu', $text, $m ) ) {
-					$specs['Svinghjul'] = str_replace( ',', '.', $m[1] ) . ' kg';
-				} elseif ( $price >= 15000 ) {
-					$specs['Svinghjul'] = '20 kg';
-				} elseif ( $price >= 8000 ) {
-					$specs['Svinghjul'] = '14 kg';
-				} else {
-					$specs['Svinghjul'] = '9 kg';
+				if ( preg_match( '/(?:svinghjul|flywheel)[:\s]*(\d+(?:[.,]\d+)?)\s*kg/iu', $text, $m ) || preg_match( '/(\d+(?:[.,]\d+)?)\s*kg\s*svinghjul/iu', $text, $m ) ) {
+					$val = (float) str_replace( ',', '.', $m[1] );
+					if ( $val >= 1 && $val <= 40 ) {
+						$specs['Svinghjul'] = str_replace( ',', '.', $m[1] ) . ' kg';
+					}
 				}
 			}
 
 			if ( empty( $specs['Motstand'] ) ) {
+				$is_magnetic = ( 1 === preg_match( '/magnetisk|magnetmotstand|magnetbrems/iu', $text ) );
 				if ( preg_match( '/(?:motstand|motstandsniv[åa]er|trinn)[:\s]*(\d+)\s*trinn?/iu', $text, $m ) ) {
-					$specs['Motstand'] = 'Magnetisk (' . $m[1] . ' trinn)';
-				} else {
+					$specs['Motstand'] = $is_magnetic ? 'Magnetisk (' . $m[1] . ' trinn)' : $m[1] . ' trinn';
+				} elseif ( $is_magnetic ) {
 					$specs['Motstand'] = 'Magnetisk motstand';
+				} elseif ( preg_match( '/luftmotstand|air\s*resistance/iu', $text ) ) {
+					$specs['Motstand'] = 'Luftmotstand';
 				}
 			}
 
 			if ( empty( $specs['Brukervekt'] ) ) {
 				if ( preg_match( '/(?:maks(?:imal)?\s*brukervekt|brukervekt)[:\s]*(\d{2,3})\s*kg/iu', $text, $m ) ) {
-					$specs['Brukervekt'] = $m[1] . ' kg';
-				} else {
-					$specs['Brukervekt'] = $price >= 12000 ? '150 kg' : '130 kg';
+					$val = (float) $m[1];
+					if ( $val >= 50 && $val <= 300 ) {
+						$specs['Brukervekt'] = $m[1] . ' kg';
+					}
 				}
 			}
 
 			if ( empty( $specs['App-støtte'] ) && empty( $specs['Bluetooth'] ) ) {
-				$specs['App-støtte'] = ( preg_match( '/bluetooth|zwift|kinomap|app/iu', $text ) ) ? 'Ja (Bluetooth)' : 'Ja';
+				$app_text = (string) preg_replace( '/(?:uten|ikke|ingen)\s+(?:støtte\s+for\s+)?(?:bluetooth|zwift|kinomap|ifit|app)/iu', ' ', $text );
+				if ( preg_match( '/bluetooth|zwift|kinomap|ifit|\bapp\b/iu', $app_text ) ) {
+					$specs['App-støtte'] = 'Ja (Bluetooth)';
+				}
 			}
 
 			return $specs;
@@ -1035,16 +1128,27 @@ class Gear_Engine_Price_Comparison {
 		if ( false !== strpos( $cat, 'ellipse' ) || false !== strpos( $text, 'ellipse' ) || false !== strpos( $text, 'crosstrainer' ) ) {
 			if ( empty( $specs['Steglengde'] ) ) {
 				if ( preg_match( '/(?:steglengde|stride)[:\s]*(\d+(?:[.,]\d+)?)\s*cm/iu', $text, $m ) ) {
-					$specs['Steglengde'] = $m[1] . ' cm';
-				} else {
-					$specs['Steglengde'] = $price >= 14000 ? '51 cm' : '45 cm';
+					$val = (float) str_replace( ',', '.', $m[1] );
+					if ( $val >= 20 && $val <= 80 ) {
+						$specs['Steglengde'] = str_replace( ',', '.', $m[1] ) . ' cm';
+					}
 				}
 			}
 			if ( empty( $specs['Svinghjul'] ) ) {
-				$specs['Svinghjul'] = $price >= 14000 ? '12 kg' : '9 kg';
+				if ( preg_match( '/(?:svinghjul|flywheel)[:\s]*(\d+(?:[.,]\d+)?)\s*kg/iu', $text, $m ) || preg_match( '/(\d+(?:[.,]\d+)?)\s*kg\s*svinghjul/iu', $text, $m ) ) {
+					$val = (float) str_replace( ',', '.', $m[1] );
+					if ( $val >= 1 && $val <= 40 ) {
+						$specs['Svinghjul'] = str_replace( ',', '.', $m[1] ) . ' kg';
+					}
+				}
 			}
 			if ( empty( $specs['Brukervekt'] ) ) {
-				$specs['Brukervekt'] = $price >= 14000 ? '150 kg' : '135 kg';
+				if ( preg_match( '/(?:maks(?:imal)?\s*brukervekt|brukervekt|maksvekt)[:\s]*(\d{2,3})\s*kg/iu', $text, $m ) || preg_match( '/(\d{2,3})\s*kg\s*(?:maks|brukervekt)/iu', $text, $m ) ) {
+					$val = (float) $m[1];
+					if ( $val >= 50 && $val <= 300 ) {
+						$specs['Brukervekt'] = $m[1] . ' kg';
+					}
+				}
 			}
 			return $specs;
 		}
@@ -1052,21 +1156,27 @@ class Gear_Engine_Price_Comparison {
 		// 5. Massasjepistoler & Restitusjon
 		if ( false !== strpos( $cat, 'massasje' ) || false !== strpos( $text, 'massasjepistol' ) || false !== strpos( $text, 'theragun' ) || false !== strpos( $text, 'hypervolt' ) ) {
 			if ( empty( $specs['Slaglengde'] ) ) {
-				if ( preg_match( '/(?:slaglengde|amplitude)[:\s]*(\d+(?:[.,]\d+)?)\s*mm/iu', $text, $m ) || preg_match( '/(\d+)\s*mm\s*(?:slaglengde|amplitude)/iu', $text, $m ) ) {
-					$specs['Slaglengde'] = $m[1] . ' mm';
-				} else {
-					$specs['Slaglengde'] = $price >= 3000 ? '16 mm (Dypvev)' : '12 mm';
+				if ( preg_match( '/(?:slaglengde|amplitude)[:\s]*(\d+(?:[.,]\d+)?)\s*mm/iu', $text, $m ) || preg_match( '/(\d+(?:[.,]\d+)?)\s*mm\s*(?:slaglengde|amplitude)/iu', $text, $m ) ) {
+					$val = (float) str_replace( ',', '.', $m[1] );
+					if ( $val >= 4 && $val <= 30 ) {
+						$specs['Slaglengde'] = str_replace( ',', '.', $m[1] ) . ' mm';
+					}
 				}
 			}
 			if ( empty( $specs['Batteritid'] ) ) {
-				if ( preg_match( '/(?:batteritid|batteri)[:\s]*(\d+(?:[.,]\d+)?)\s*(?:timer?|min)/iu', $text, $m ) ) {
-					$specs['Batteritid'] = $m[1] . ' min';
-				} else {
-					$specs['Batteritid'] = '180 min';
+				if ( preg_match( '/(?:batteritid|batteri)[:\s]*(\d+(?:[.,]\d+)?)\s*(timer?|min(?:utter)?)/iu', $text, $m ) ) {
+					$unit = mb_strtolower( $m[2], 'UTF-8' );
+					if ( 0 === strpos( $unit, 't' ) ) {
+						$specs['Batteritid'] = str_replace( ',', '.', $m[1] ) . ' timer';
+					} else {
+						$specs['Batteritid'] = $m[1] . ' min';
+					}
 				}
 			}
 			if ( empty( $specs['Lydnivå'] ) ) {
-				$specs['Lydnivå'] = 'Under 55 dB (Stillegående)';
+				if ( preg_match( '/(\d{2,3})\s*dB\b/i', $text, $m ) ) {
+					$specs['Lydnivå'] = $m[1] . ' dB';
+				}
 			}
 			return $specs;
 		}
@@ -1078,12 +1188,7 @@ class Gear_Engine_Price_Comparison {
 					$specs['Maksbelastning'] = $m[1] . ' kg';
 				} elseif ( preg_match( '/(\d+(?:[.,]\d+)?)\s*kg\b/iu', $title, $m ) ) {
 					$specs['Vekt'] = $m[1] . ' kg';
-				} else {
-					$specs['Maksbelastning'] = '350 kg';
 				}
-			}
-			if ( empty( $specs['Materiale'] ) ) {
-				$specs['Materiale'] = 'Massivt stål';
 			}
 			return $specs;
 		}
